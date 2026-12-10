@@ -1,0 +1,1106 @@
+﻿<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>K画布 v5 · 顶部菜单靠右，工作台左看右写</title>
+<style>
+  :root {
+    --r-sm: 6px; --r-md: 8px; --r-lg: 12px; --r-xl: 14px;
+    --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-7: 32px;
+    --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+    --dur: 140ms;
+  }
+  html[data-theme="dark"] {
+    --bg: #0c0e11; --surface: #14171c; --surface-2: #1a1e24; --surface-3: #222831;
+    --border: #272d36; --border-soft: #1e232a;
+    --text: #e9ebee; --text-2: #a8aeb8; --text-3: #8a929d;
+    --brand: #3f5de0; --brand-ink: #ffffff; --brand-soft: rgba(63,93,224,.2);
+    --ok: #3fb950; --warn: #d29922; --err: #c33a33;
+    --brand-text: #9db1ff; --err-text: #ff9b95; --chip-on: #2c333d;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 18px 48px rgba(0,0,0,.5);
+    --thumb: linear-gradient(135deg,#232a34,#161a20 60%,#1d232c);
+  }
+  html[data-theme="light"] {
+    --bg: #eef0f3; --surface: #ffffff; --surface-2: #f7f8fa; --surface-3: #eceff3;
+    --border: #dfe3e9; --border-soft: #eaedf1;
+    --text: #14171c; --text-2: #5a6472; --text-3: #697180;
+    --brand: #3a5bf0; --brand-ink: #ffffff; --brand-soft: rgba(58,91,240,.12);
+    --ok: #1a7f37; --warn: #9a6700; --err: #cf222e;
+    --brand-text: #2b46c8; --err-text: #b3261e; --chip-on: #ffffff;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 16px 40px rgba(16,24,40,.1);
+    --thumb: linear-gradient(135deg,#e6eaf0,#f3f5f8 60%,#e9edf3);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: var(--font); font-size: 13px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .i { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .chrome {
+    display: flex; align-items: center; gap: var(--s-3);
+    padding: 9px var(--s-6); border-bottom: 1px solid var(--border-soft);
+    font-size: 12px; color: var(--text-2);
+  }
+  .chrome strong { color: var(--text); font-weight: 600; }
+  .chrome .push { margin-left: auto; }
+  .ghost {
+    display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+    background: transparent; border: 1px solid var(--border); border-radius: var(--r-md);
+    color: var(--text-2); cursor: pointer;
+  }
+  .ghost:hover { background: var(--surface-2); color: var(--text); }
+
+  .stage { padding: var(--s-6) var(--s-6) 56px; display: flex; justify-content: center; }
+  .shell { width: min(1180px, 100%); }
+
+  .tabstrip { display: flex; align-items: flex-end; gap: 2px; padding: 0 var(--s-4); border-bottom: 1px solid var(--border); }
+  .tabstrip .tab {
+    display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px;
+    background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
+    color: var(--text-3); cursor: pointer; font-size: 13px; white-space: nowrap; flex: 0 0 auto;
+  }
+  .tabstrip .tab.is-on { color: var(--text); border-bottom-color: var(--brand); font-weight: 600; }
+  .tabstrip .tab .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+
+  .panel { background: var(--surface); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 var(--r-xl) var(--r-xl); box-shadow: var(--shadow); overflow: hidden; }
+  .panel-head { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-4); padding: 10px var(--s-5); border-bottom: 1px solid var(--border-soft); }
+  .panel-head .push { margin-left: auto; }
+  .tabs { display: flex; gap: 2px; }
+  .tabs .tab {
+    display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+    background: none; border: 1px solid transparent; border-radius: var(--r-md);
+    color: var(--text-2); cursor: pointer; white-space: nowrap;
+  }
+  .tabs .tab:hover { background: var(--surface-2); color: var(--text); }
+  .tabs .tab[aria-selected="true"] { background: var(--surface-3); border-color: var(--border); color: var(--text); font-weight: 600; }
+
+  .views { min-height: 470px; }
+  .view { display: none; padding: var(--s-5) var(--s-5) var(--s-5); }
+  .view.is-on { display: block; }
+
+  .row { display: flex; align-items: center; gap: var(--s-2); }
+  .push { margin-left: auto; }
+  .hint { font-size: 12px; color: var(--text-3); }
+  .label { font-size: 11px; letter-spacing: .04em; color: var(--text-3); font-weight: 600; }
+
+  .sel {
+    height: 32px; padding: 0 24px 0 10px; border: 1px solid var(--border); border-radius: var(--r-md);
+    background: var(--surface) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b93a0' stroke-width='2'><path d='M6 9l6 6 6-6'/></svg>") no-repeat right 7px center;
+    appearance: none; cursor: pointer; font-size: 12.5px; color: var(--text);
+  }
+  .seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); }
+  .seg button { height: 24px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-2); cursor: pointer; font-size: 12px; white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); font-weight: 600; }
+  .chip {
+    height: 28px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px;
+    border: 1px solid var(--border); border-radius: 999px; background: transparent;
+    color: var(--text-2); cursor: pointer; font-size: 12px; white-space: nowrap;
+  }
+  .chip:hover { color: var(--text); border-color: var(--text-3); }
+  .chip[aria-pressed="true"] { background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 45%, transparent); color: var(--text); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 32px; padding: 0 13px; border: 1px solid var(--border); border-radius: var(--r-md);
+    background: var(--surface-2); color: var(--text); cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { background: var(--surface-3); }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.next { background: transparent; border-color: color-mix(in srgb, var(--brand) 55%, var(--border)); color: var(--brand-text); font-weight: 600; }
+  .btn.next:hover { background: var(--brand-soft); }
+  .btn.icon { width: 30px; padding: 0; }
+
+
+  /* ---------- 工作台：三种做法，分段控件 ---------- */
+  .modes {
+    display: inline-flex; gap: 2px; padding: 3px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+  }
+  .mode {
+    display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 18px;
+    border: 0; border-radius: 7px; background: transparent; color: var(--text-3);
+    font-size: 13px; cursor: pointer;
+    transition: background var(--dur) ease, color var(--dur) ease;
+  }
+  .mode .i { width: 15px; height: 15px; }
+  .mode:hover { color: var(--text-2); }
+  .mode[aria-selected="true"] {
+    background: var(--chip-on); color: var(--text); font-weight: 600;
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .mode[aria-selected="true"] .i { color: var(--brand-text); }
+  .mode-panel { display: none; }
+  .mode-panel.is-on { display: block; }
+
+  /* ---------- 左写右看 ---------- */
+  .bencols { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 24px; margin-top: 20px; align-items: start; }
+  .col-h { display: flex; align-items: center; gap: 7px; margin-bottom: 9px; }
+  .col-h .t { font-size: 13px; font-weight: 600; }
+  .col-h .h { font-size: 11.5px; color: var(--text-3); }
+
+  .promptbox {
+    width: 100%; min-height: 88px; padding: 11px 13px; border: 1px solid var(--border); border-radius: var(--r-md);
+    background: var(--surface-2); outline: none; font-size: 13px; line-height: 1.6; resize: none;
+  }
+  .promptbox:focus { border-color: color-mix(in srgb, var(--brand) 55%, var(--border)); }
+  .promptbox::placeholder { color: var(--text-3); }
+
+  .chipsrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .chipsrow .hint { margin-right: 1px; }
+
+  /* ---------- 参数表（标签列 + 控件列，单一对齐线） ---------- */
+  .pform { display: block; }
+  .prow { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 34px; }
+  .prow + .prow { margin-top: 3px; }
+  .prow.wide { grid-template-columns: minmax(0, 1fr); }
+  .prow.head { min-height: 36px; }
+  .prow.head > .pk { font-size: 13px; font-weight: 600; color: var(--text); }
+  .prow.head .sel { height: 36px; font-size: 13px; font-weight: 600; width: auto; flex: 1 1 auto; min-width: 0; }
+  .prow.head .pv { flex-wrap: nowrap; }
+  .pval { font-size: 13px; color: var(--text-2); }
+  .sizes { display: grid; gap: 8px; width: 100%; }
+  .sizes.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sizes.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sizes button {
+    height: 36px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface-2); color: var(--text-2); cursor: pointer;
+    font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .sizes button:hover { color: var(--text); }
+  .sizes button[aria-pressed="true"] { background: var(--chip-on); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--border); }
+  .mnote { font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+  .prow.block { align-items: start; }
+  .prow.block > .pk { padding-top: 10px; }
+  .pk { font-size: 12px; line-height: 1.5; color: var(--text-3); }
+  .pv { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+  .pv > .promptbox { width: 100%; }
+  .pv > .chipsrow { margin-top: 2px; }
+  .pg-h { display: flex; align-items: center; gap: 10px; margin: 16px 0 6px; font-size: 11px; letter-spacing: .08em; color: var(--text-3); }
+  .pg-h::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--border-soft); }
+  .prow.is-off { opacity: .38; }
+  .prow.is-off .pills, .prow.is-off .sel, .prow.is-off .inp { pointer-events: none; }
+  .psum { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--border-soft); font-size: 11.5px; color: var(--text-3); }
+  .pills { display: inline-flex; padding: 3px; gap: 3px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; }
+  .pills button { height: 29px; padding: 0 13px; border: 0; border-radius: 6px; background: none; color: var(--text-2); cursor: pointer; font-size: 12.5px; white-space: nowrap; }
+  .pills button:hover { color: var(--text); }
+  .pills button:disabled { cursor: default; }
+  .pills.dense button { padding: 0 9px; }
+  .pills button[aria-pressed="true"] { background: var(--chip-on); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--border); }
+  .pv .sel { width: 100%; }
+  .pv .inp { height: 32px; }
+  .pv .inp.num { width: 76px; }
+  .slots { display: flex; gap: 8px; }
+  .slot {
+    width: 92px; height: 60px; display: grid; place-items: center; align-content: center; gap: 2px;
+    border: 1px dashed var(--border); border-radius: 9px; background: var(--surface-2);
+    color: var(--text-3); font-size: 11px; cursor: pointer;
+  }
+  .slot:hover { border-color: var(--brand); color: var(--text-2); }
+  .slot .i { width: 14px; height: 14px; }
+  .slot.filled { border-style: solid; border-color: var(--border); background-size: cover; background-position: center; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.75); box-shadow: inset 0 0 0 60px rgba(8,10,13,.46); }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .gen { width: 100%; height: 42px; margin-top: 20px; font-size: 13.5px; }
+  .fine { margin: 8px 0 0; font-size: 11.5px; color: var(--text-3); }
+
+  .frame { position: relative; border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; background: #000; }
+  .frame .pic { position: relative; aspect-ratio: 16 / 9; background: var(--thumb); }
+  .frame .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .bigplay { position: absolute; inset: 0; display: grid; place-items: center; }
+  .bigplay span { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: rgba(8,10,13,.55); color: #fff; backdrop-filter: blur(6px); }
+  .playbar { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-top: 1px solid var(--border-soft); background: var(--surface-2); font-size: 11px; color: var(--text-2); }
+  .scrub { flex: 1 1 auto; height: 3px; border-radius: 2px; background: var(--surface-3); position: relative; }
+  .scrub::before { content: ""; position: absolute; inset: 0 62% 0 0; background: var(--brand); border-radius: 2px; }
+  .outacts { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .outacts .btn { height: 36px; }
+  .outacts .btn.next { flex: 1 1 auto; }
+
+  .imgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .imgpick { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: var(--thumb); cursor: pointer; padding: 0; }
+  .imgpick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .imgpick[aria-selected="true"] { outline: 2px solid var(--brand); outline-offset: 1px; border-color: transparent; }
+  .imgpick .pin { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 5px; background: rgba(6,8,10,.7); color: #fff; font-size: 11px; }
+
+  .cliplist { display: grid; gap: 6px; }
+  .clip {
+    display: grid; grid-template-columns: 18px 62px minmax(0,1fr) 22px; gap: 9px; align-items: center;
+    padding: 5px 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2);
+  }
+  .clip .num { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+  .clip .pic { aspect-ratio: 16 / 9; border-radius: 5px; overflow: hidden; background: var(--thumb); }
+  .clip .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .clip .cn { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .clip .tt { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .clip .dd { font-size: 11px; color: var(--text-3); white-space: nowrap; }
+  .clip .x { width: 22px; height: 22px; border: 0; border-radius: 5px; background: none; color: var(--text-3); cursor: pointer; font-size: 14px; line-height: 1; }
+  .clip .x:hover { background: var(--surface-3); color: var(--text); }
+  .addrow { display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 11px; margin-top: 8px; border: 1px dashed var(--border); border-radius: 9px; background: transparent; color: var(--text-3); font-size: 12.5px; cursor: pointer; width: 100%; }
+  .addrow:hover { border-color: var(--brand); color: var(--text-2); }
+  /* ---------- 网格与卡片 ---------- */
+  .filterbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .search { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); color: var(--text-3); }
+  .search input { border: 0; background: none; outline: none; width: 170px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .card {
+    border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2);
+    overflow: hidden; display: block; width: 100%; text-align: left; color: inherit; cursor: pointer;
+    transition: transform var(--dur) ease, border-color var(--dur) ease;
+  }
+  .card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--brand) 45%, var(--border)); }
+  .thumb { position: relative; aspect-ratio: 16 / 9; background: var(--thumb); overflow: hidden; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 180ms ease; }
+  .card:hover .thumb img { transform: scale(1.02); }
+  .pill { position: absolute; bottom: 6px; right: 6px; padding: 1px 6px; border-radius: 5px; background: rgba(6,8,10,.72); color: #e9ebee; font-size: 11px; }
+  .tag { position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 5px; font-size: 11px; background: rgba(6,8,10,.72); color: #fff; }
+  .tag.chat { background: color-mix(in srgb, var(--brand) 82%, #000); }
+  .card .body { padding: 8px 9px 9px; }
+  .card .t { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .m { margin-top: 2px; font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acts { display: flex; align-items: center; gap: 2px; margin-top: 6px; }
+  .acts button {
+    height: 24px; padding: 0 6px; border: 0; border-radius: 5px; background: none;
+    color: var(--text-2); cursor: pointer; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .acts button:hover { background: var(--surface-3); color: var(--text); }
+  .acts button.next { color: var(--brand-text); font-weight: 600; }
+  .acts .push { margin-left: auto; }
+  .card { position: relative; }
+  .card:not(.menu-open) .menu { display: none; }
+  .card.menu-open { overflow: visible; }
+  .card.menu-open .thumb { border-top-left-radius: var(--r-lg); border-top-right-radius: var(--r-lg); }
+  .menu {
+    position: absolute; right: 10px; bottom: 40px; width: 196px; padding: 5px;
+    background: var(--surface-3); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); z-index: 5;
+  }
+  .menu button {
+    display: grid; gap: 1px; width: 100%; padding: 7px 9px; border: 0; border-radius: 7px;
+    background: none; color: var(--text); text-align: left; font-size: 12.5px; cursor: pointer;
+  }
+  .menu button:hover { background: var(--surface-2); }
+  .menu .s { font-size: 11px; color: var(--text-3); }
+  .menu button.danger { color: var(--err-text); }
+  .menu button.danger .s { color: var(--err-text); opacity: .7; }
+
+  /* ---------- 灵感 ---------- */
+  .inp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .idea { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); }
+  .idea .k { font-size: 12.5px; font-weight: 600; }
+  .idea .v { font-size: 12px; color: var(--text-2); line-height: 1.5; min-height: 36px; }
+  .idea .f { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-3); }
+  .idea .f button { margin-left: auto; height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text-2); cursor: pointer; font-size: 11.5px; }
+  .idea .f button:hover { border-color: var(--brand); color: var(--text); }
+
+  /* ---------- 收藏 ---------- */
+  .fav { display: grid; grid-template-columns: 176px minmax(0,1fr); gap: 16px; }
+  .folders { display: grid; gap: 2px; align-content: start; }
+  .folders button { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-2); cursor: pointer; text-align: left; }
+  .folders button:hover { background: var(--surface-2); color: var(--text); }
+  .folders button[aria-current="true"] { background: var(--surface-3); color: var(--text); font-weight: 600; }
+  .empty { display: grid; place-items: center; gap: 8px; padding: 52px 24px; text-align: center; border: 1px dashed var(--border); border-radius: var(--r-lg); color: var(--text-3); }
+  .empty .big { font-size: 13.5px; color: var(--text-2); font-weight: 600; }
+
+  /* ---------- 设置 ---------- */
+  .setgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .setcard { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); padding: 14px; display: grid; gap: 10px; align-content: start; }
+  .setcard .hd { font-size: 12.5px; font-weight: 650; }
+  .fld { display: grid; gap: 5px; }
+  .fld > .t { font-size: 12px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
+  .fld > .t .push { margin-left: auto; }
+  .inp { height: 32px; width: 100%; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); font-size: 12.5px; outline: none; }
+  .inp::placeholder { color: var(--text-3); }
+  .okline { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ok); }
+  .dotok { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media (max-width: 1080px) {
+    .bencols { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .grid, .inp-grid { grid-template-columns: repeat(3, 1fr); }
+    .setgrid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-4 4 3 3-2 4 3"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 12l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4l2.4 5.2 5.6.7-4.1 3.9 1 5.6-4.9-2.7-4.9 2.7 1-5.6L4 9.9l5.6-.7z"/></symbol>
+  <symbol id="i-motion" viewBox="0 0 24 24"><path d="M4 12h10M10 8l4 4-4 4M16 6l4 6-4 6"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 4.9L19 9.7l-4.2 2.9L15.6 18 12 15.2 8.4 18l.8-5.4L5 9.7l5.2-1.8z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-stack" viewBox="0 0 24 24"><rect x="3" y="9" width="13" height="10" rx="2"/><path d="M7 9V6.5A1.5 1.5 0 0 1 8.5 5H19a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-1.5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M4.2 7.8l1.7 1M18.1 15.2l1.7 1M4.2 16.2l1.7-1M18.1 8.8l1.7-1"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-empty" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 10l3 2.2L15 10v5H9z"/></symbol>
+</svg>
+
+<div class="chrome">
+  <strong>K画布 v5</strong>
+  <span>工作台：左边看结果，右边写提示词和参数。</span>
+  <span class="push"></span>
+  <button class="ghost" id="themeBtn" type="button">浅色</button>
+</div>
+
+<div class="stage">
+  <div class="shell">
+    <div class="tabstrip">
+      <button class="tab" type="button">对话</button>
+      <button class="tab" type="button">轨迹</button>
+      <button class="tab" type="button">上下文</button>
+      <button class="tab" type="button">画廊</button>
+      <button class="tab is-on" type="button"><svg class="i"><use href="#i-film"/></svg>K画布<span class="dot"></span></button>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="tabs" role="tablist" aria-label="K画布">
+          <button class="tab" role="tab" aria-selected="false" data-tab="work" type="button"><svg class="i"><use href="#i-film"/></svg>作品</button>
+          <button class="tab" role="tab" aria-selected="true" data-tab="bench" type="button"><svg class="i"><use href="#i-spark"/></svg>工作台</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="insp" type="button"><svg class="i"><use href="#i-star"/></svg>灵感</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="fav" type="button"><svg class="i"><use href="#i-folder"/></svg>收藏</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="set" type="button"><svg class="i"><use href="#i-gear"/></svg>设置</button>
+        </div>
+      </div>
+
+      <div class="views">
+
+        <!-- ==================== 作品 ==================== -->
+        <section class="view" id="v-work" role="tabpanel">
+          <div class="filterbar">
+            <label class="search"><svg class="i"><use href="#i-search"/></svg><input placeholder="搜提示词" /></label>
+            <div class="seg" role="group" aria-label="类型">
+              <button aria-pressed="true" type="button">全部</button>
+              <button aria-pressed="false" type="button">视频</button>
+              <button aria-pressed="false" type="button">图片</button>
+            </div>
+            <span class="push"></span>
+            <button class="btn icon" type="button" aria-label="管理"><svg class="i"><use href="#i-gear"/></svg></button>
+          </div>
+
+          <div class="grid">
+            <article class="card menu-open">
+              <div class="thumb"><img src="frames/f1.jpg" alt="" /><span class="pill">5 秒 · 1280×720</span></div>
+              <div class="body"><div class="t">晨光里的咖啡杯，缓慢推近</div><div class="m">今天 14:02</div>
+                <div class="acts"><button class="next" type="button"><svg class="i" style="width:12px;height:12px"><use href="#i-plus"/></svg>加入编排</button><span class="push"></span><button type="button" aria-label="下载"><svg class="i" style="width:13px;height:13px"><use href="#i-down"/></svg></button><button type="button" aria-label="收藏"><svg class="i" style="width:13px;height:13px"><use href="#i-star"/></svg></button><button type="button" aria-label="更多"><svg class="i" style="width:13px;height:13px"><use href="#i-more"/></svg></button></div></div>
+
+                          <div class="menu" role="menu">
+                <button type="button" role="menuitem">移出作品库<span class="s">文件留在磁盘</span></button>
+                <button type="button" role="menuitem" class="danger">删除文件<span class="s">作品标为缺失</span></button>
+              </div></article>
+            <article class="card">
+              <div class="thumb"><img src="frames/f2.jpg" alt="" /><span class="pill">5 秒 · 1280×720</span></div>
+              <div class="body"><div class="t">雨夜霓虹街头，环绕运镜</div><div class="m">今天 13:41</div>
+                <div class="acts"><button class="next" type="button"><svg class="i" style="width:12px;height:12px"><use href="#i-plus"/></svg>加入编排</button><span class="push"></span><button type="button" aria-label="下载"><svg class="i" style="width:13px;height:13px"><use href="#i-down"/></svg></button><button type="button" aria-label="收藏"><svg class="i" style="width:13px;height:13px"><use href="#i-star"/></svg></button><button type="button" aria-label="更多"><svg class="i" style="width:13px;height:13px"><use href="#i-more"/></svg></button></div></div>
+
+            </article>
+            <article class="card">
+              <div class="thumb"><img src="frames/f3.jpg" alt="" /><span class="pill">5 秒 · 1680×720</span></div>
+              <div class="body"><div class="t">海浪拍岸，慢动作特写</div><div class="m">今天 12:20</div>
+                <div class="acts"><button class="next" type="button"><svg class="i" style="width:12px;height:12px"><use href="#i-plus"/></svg>加入编排</button><span class="push"></span><button type="button" aria-label="下载"><svg class="i" style="width:13px;height:13px"><use href="#i-down"/></svg></button><button type="button" aria-label="收藏"><svg class="i" style="width:13px;height:13px"><use href="#i-star"/></svg></button><button type="button" aria-label="更多"><svg class="i" style="width:13px;height:13px"><use href="#i-more"/></svg></button></div></div>
+
+            </article>
+            <article class="card">
+              <div class="thumb"><img src="frames/f6.jpg" alt="" /><span class="tag chat">图片</span></div>
+              <div class="body"><div class="t">小猫，低角度棚拍</div><div class="m">昨天 21:08 · 来自对话</div>
+                <div class="acts"><button class="next" type="button"><svg class="i" style="width:12px;height:12px"><use href="#i-motion"/></svg>做成视频</button><span class="push"></span><button type="button" aria-label="下载"><svg class="i" style="width:13px;height:13px"><use href="#i-down"/></svg></button><button type="button" aria-label="收藏"><svg class="i" style="width:13px;height:13px"><use href="#i-star"/></svg></button></div></div>
+            </article>
+            <article class="card">
+              <div class="thumb"><img src="frames/f4.jpg" alt="" /><span class="tag">成片</span><span class="pill">13 秒 · 1920×1080</span></div>
+              <div class="body"><div class="t">咖啡店开场</div><div class="m">昨天 19:10 · 3 段拼成</div>
+                <div class="acts"><button class="next" type="button"><svg class="i" style="width:12px;height:12px"><use href="#i-play"/></svg>播放</button><span class="push"></span><button type="button" aria-label="下载"><svg class="i" style="width:13px;height:13px"><use href="#i-down"/></svg></button><button type="button" aria-label="收藏"><svg class="i" style="width:13px;height:13px"><use href="#i-star"/></svg></button></div></div>
+            </article>
+            <article class="card">
+              <div class="thumb"><img src="frames/f5.jpg" alt="" /><span class="pill">10 秒 · 1920×1080</span></div>
+              <div class="body"><div class="t">雪山日出延时</div><div class="m">昨天 18:02</div>
+                <div class="acts"><button class="next" type="button"><svg class="i" style="width:12px;height:12px"><use href="#i-plus"/></svg>加入编排</button><span class="push"></span><button type="button" aria-label="下载"><svg class="i" style="width:13px;height:13px"><use href="#i-down"/></svg></button><button type="button" aria-label="收藏"><svg class="i" style="width:13px;height:13px"><use href="#i-star"/></svg></button><button type="button" aria-label="更多"><svg class="i" style="width:13px;height:13px"><use href="#i-more"/></svg></button></div></div>
+
+            </article>
+            <article class="card">
+              <div class="thumb"><img src="frames/f2.jpg" alt="" /><span class="tag chat">图片</span></div>
+              <div class="body"><div class="t">雨夜招牌倒影，做海报底图</div><div class="m">昨天 16:30 · 来自对话</div>
+                <div class="acts"><button class="next" type="button"><svg class="i" style="width:12px;height:12px"><use href="#i-motion"/></svg>做成视频</button><span class="push"></span><button type="button" aria-label="下载"><svg class="i" style="width:13px;height:13px"><use href="#i-down"/></svg></button><button type="button" aria-label="收藏"><svg class="i" style="width:13px;height:13px"><use href="#i-star"/></svg></button></div></div>
+            </article>
+            <article class="card menu-open">
+              <div class="thumb"><img src="frames/f1.jpg" alt="" /><span class="pill">5 秒 · 1280×720</span></div>
+              <div class="body"><div class="t">咖啡杯，同镜第二条</div><div class="m">昨天 14:08</div>
+                <div class="acts"><button class="next" type="button"><svg class="i" style="width:12px;height:12px"><use href="#i-plus"/></svg>加入编排</button><span class="push"></span><button type="button" aria-label="下载"><svg class="i" style="width:13px;height:13px"><use href="#i-down"/></svg></button><button type="button" aria-label="收藏"><svg class="i" style="width:13px;height:13px"><use href="#i-star"/></svg></button><button type="button" aria-label="更多"><svg class="i" style="width:13px;height:13px"><use href="#i-more"/></svg></button></div></div>
+
+            </article>
+          </div>
+        </section>
+
+        <!-- ==================== 工作台 ==================== -->
+        <section class="view is-on" id="v-bench" role="tabpanel">
+          <div class="modes" role="tablist" aria-label="做什么">
+            <button class="mode" role="tab" aria-selected="false" data-mode="img" type="button"><svg class="i"><use href="#i-image"/></svg>图片</button>
+            <button class="mode" role="tab" aria-selected="true" data-mode="vid" type="button"><svg class="i"><use href="#i-film"/></svg>视频</button>
+            <button class="mode" role="tab" aria-selected="false" data-mode="cut" type="button"><svg class="i"><use href="#i-stack"/></svg>编排</button>
+          </div>
+
+          <!-- ---------- 图片 ---------- -->
+          <div class="mode-panel" data-panel="img" role="tabpanel">
+            <div class="bencols">
+              <div>
+                <div class="col-h"><span class="t">结果</span><span class="h push">刚生成 · 用时 14 秒</span></div>
+                <div class="imgrid">
+                  <button class="imgpick" aria-selected="true" type="button"><img src="frames/f2.jpg" alt="" /><span class="pin">第 1 张</span></button>
+                  <button class="imgpick" aria-selected="false" type="button"><img src="frames/f1.jpg" alt="" /><span class="pin">第 2 张</span></button>
+                  <button class="imgpick" aria-selected="false" type="button" data-m="sd55"><img src="frames/f6.jpg" alt="" /><span class="pin">第 3 张</span></button>
+                  <button class="imgpick" aria-selected="false" type="button" data-m="sd55"><img src="frames/f4.jpg" alt="" /><span class="pin">第 4 张</span></button>
+                </div>
+                <div class="outacts">
+                  <button class="btn next" type="button"><svg class="i" style="width:13px;height:13px"><use href="#i-motion"/></svg>用这张做视频</button>
+                  <button class="btn" type="button">重新生成</button>
+                  <button class="btn icon" type="button" aria-label="下载"><svg class="i"><use href="#i-down"/></svg></button>
+                </div>
+              </div>
+
+              <div>
+                <div class="pform">
+                  <div class="prow head">
+                    <span class="pk">模型</span>
+                    <div class="pv">
+                      <select class="sel" data-model-select aria-label="图片模型">
+                        <option value="sd55">Seedream 5.5</option>
+                        <option value="sd50">Seedream 5.0</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="pg-h">提示词</div>
+                  <div class="prow wide">
+                    <div class="pv">
+                      <textarea class="promptbox" placeholder="例：雨夜霓虹街头，招牌倒影，电影感">雨夜霓虹街头，招牌倒影，电影感</textarea>
+                      <div class="chipsrow">
+                        <span class="hint">换个写法</span>
+                        <button class="chip" type="button">产品白底图</button>
+                        <button class="chip" type="button">人像写真</button>
+                        <button class="chip" type="button">海报底图</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="pg-h">画面</div>
+                  <div class="prow" data-m="sd55">
+                    <span class="pk">尺寸</span>
+                    <div class="pv">
+                      <div class="sizes c3" role="group" aria-label="尺寸">
+                        <button aria-pressed="true" type="button">1280×720</button>
+                        <button aria-pressed="false" type="button">1200×900</button>
+                        <button aria-pressed="false" type="button">1024×1024</button>
+                        <button aria-pressed="false" type="button">720×1280</button>
+                        <button aria-pressed="false" type="button">900×1200</button>
+                        <button aria-pressed="false" type="button">2048×2048</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="prow" data-m="sd50">
+                    <span class="pk">尺寸</span>
+                    <div class="pv">
+                      <div class="sizes c2" role="group" aria-label="尺寸">
+                        <button aria-pressed="true" type="button">1280×720</button>
+                        <button aria-pressed="false" type="button">1200×900</button>
+                        <button aria-pressed="false" type="button">1024×1024</button>
+                        <button aria-pressed="false" type="button">720×1280</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="prow" data-m="sd55">
+                    <span class="pk">格式</span>
+                    <div class="pv">
+                      <div class="pills" role="group" aria-label="格式">
+                        <button aria-pressed="true" type="button">png</button>
+                        <button aria-pressed="false" type="button">jpeg</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="prow" data-m="sd50">
+                    <span class="pk">格式</span>
+                    <div class="pv"><span class="pval">png</span></div>
+                  </div>
+
+                  <div class="pg-h">参考图</div>
+                  <div class="prow" data-m="sd55">
+                    <span class="pk"></span>
+                    <div class="pv slots">
+                      <button class="slot filled" type="button" style="background-image:url(frames/f2.jpg)">参考图</button>
+                      <button class="slot" type="button"><svg class="i"><use href="#i-plus"/></svg>再加一张</button>
+                    </div>
+                  </div>
+                  <div class="prow" data-m="sd50">
+                    <span class="pk"></span>
+                    <div class="pv slots">
+                      <button class="slot filled" type="button" style="background-image:url(frames/f2.jpg)">参考图</button>
+                    </div>
+                  </div>
+
+                  <div class="pg-h">生成</div>
+                  <div class="prow" data-m="sd55">
+                    <span class="pk">数量</span>
+                    <div class="pv">
+                      <div class="pills dense" role="group" aria-label="数量">
+                        <button aria-pressed="false" type="button">1</button>
+                        <button aria-pressed="false" type="button">2</button>
+                        <button aria-pressed="false" type="button">3</button>
+                        <button aria-pressed="true" type="button">4</button>
+                        <button aria-pressed="false" type="button">5</button>
+                        <button aria-pressed="false" type="button">6</button>
+                      </div>
+                      <span class="pval">张</span>
+                    </div>
+                  </div>
+                  <div class="prow" data-m="sd50">
+                    <span class="pk">数量</span>
+                    <div class="pv">
+                      <div class="pills dense" role="group" aria-label="数量">
+                        <button aria-pressed="false" type="button">1</button>
+                        <button aria-pressed="true" type="button">2</button>
+                        <button aria-pressed="false" type="button">3</button>
+                        <button aria-pressed="false" type="button">4</button>
+                      </div>
+                      <span class="pval">张</span>
+                    </div>
+                  </div>
+                  <div class="prow">
+                    <span class="pk">水印</span>
+                    <div class="pv">
+                      <div class="pills" role="group" aria-label="水印">
+                        <button aria-pressed="true" type="button">关</button>
+                        <button aria-pressed="false" type="button">开</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="prow" data-m="sd55">
+                    <span class="pk">种子</span>
+                    <div class="pv">
+                      <input class="inp num" value="774213" spellcheck="false" />
+                      <button class="btn" type="button" style="height:30px">随机</button>
+                    </div>
+                  </div>
+
+                  <button class="btn primary gen" type="button"><svg class="i"><use href="#i-spark"/></svg>生成图片</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ---------- 视频 ---------- -->
+          <div class="mode-panel is-on" data-panel="vid" role="tabpanel">
+            <div class="bencols">
+              <div>
+                <div class="col-h"><span class="t">结果</span><span class="h push">刚做好 · 用时 38 秒</span></div>
+                <div class="frame">
+                  <div class="pic">
+                    <img src="frames/f1.jpg" alt="" />
+                    <div class="bigplay"><span><svg class="i" style="width:20px;height:20px"><use href="#i-play"/></svg></span></div>
+                  </div>
+                  <div class="playbar">
+                    <span>0:03 / 0:05</span>
+                    <span class="scrub"></span>
+                    <span>1×</span>
+                  </div>
+                </div>
+                <div class="outacts">
+                  <button class="btn next" type="button"><svg class="i" style="width:13px;height:13px"><use href="#i-plus"/></svg>加入编排</button>
+                  <button class="btn" type="button">再生成一条</button>
+                  <button class="btn icon" type="button" aria-label="下载"><svg class="i"><use href="#i-down"/></svg></button>
+                </div>
+              </div>
+
+              <div>
+                <div class="pform">
+                  <div class="prow head">
+                    <span class="pk">模型</span>
+                    <div class="pv">
+                      <select class="sel" data-model-select aria-label="视频模型">
+                        <option value="sv25">Seedance 2.5</option>
+                        <option value="sv20">Seedance 2.0</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="pg-h">提示词</div>
+                  <div class="prow wide">
+                    <div class="pv">
+                      <textarea class="promptbox" placeholder="例：清晨的咖啡杯，镜头慢慢推近，热气往上飘">清晨的咖啡杯，镜头慢慢推近，热气往上飘</textarea>
+                      <div class="chipsrow">
+                        <span class="hint">换个写法</span>
+                        <button class="chip" type="button">产品特写</button>
+                        <button class="chip" type="button">人物出镜</button>
+                        <button class="chip" type="button">街景空镜</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="pg-h">画面</div>
+                  <div class="prow" data-m="sv25">
+                    <span class="pk">尺寸</span>
+                    <div class="pv">
+                      <div class="sizes c3" role="group" aria-label="尺寸">
+                        <button aria-pressed="true" type="button">1920×1080</button>
+                        <button aria-pressed="false" type="button">1280×720</button>
+                        <button aria-pressed="false" type="button">1080×1920</button>
+                        <button aria-pressed="false" type="button">960×960</button>
+                        <button aria-pressed="false" type="button">720×1280</button>
+                        <button aria-pressed="false" type="button">1680×720</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="prow" data-m="sv20">
+                    <span class="pk">尺寸</span>
+                    <div class="pv">
+                      <div class="sizes c2" role="group" aria-label="尺寸">
+                        <button aria-pressed="true" type="button">1280×720</button>
+                        <button aria-pressed="false" type="button">720×1280</button>
+                        <button aria-pressed="false" type="button">960×960</button>
+                        <button aria-pressed="false" type="button">854×480</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="prow" data-m="sv25">
+                    <span class="pk">时长</span>
+                    <div class="pv">
+                      <div class="pills" role="group" aria-label="时长">
+                        <button aria-pressed="true" type="button">5 秒</button>
+                        <button aria-pressed="false" type="button">10 秒</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="prow" data-m="sv20">
+                    <span class="pk">时长</span>
+                    <div class="pv"><span class="pval">5 秒</span></div>
+                  </div>
+
+                  <div class="pg-h">起点</div>
+                  <div class="prow" data-m="sv25">
+                    <span class="pk"></span>
+                    <div class="pv slots">
+                      <button class="slot filled" type="button" style="background-image:url(frames/f1.jpg)" aria-label="开头画面（首帧）">首帧</button>
+                      <button class="slot" type="button" aria-label="结尾画面（尾帧）"><svg class="i"><use href="#i-plus"/></svg>尾帧</button>
+                    </div>
+                  </div>
+                  <div class="prow" data-m="sv20">
+                    <span class="pk"></span>
+                    <div class="pv slots">
+                      <button class="slot filled" type="button" style="background-image:url(frames/f1.jpg)" aria-label="开头画面（首帧）">首帧</button>
+                    </div>
+                  </div>
+
+                  <div class="pg-h">生成</div>
+                  <div class="prow" data-m="sv25">
+                    <span class="pk">数量</span>
+                    <div class="pv">
+                      <div class="pills dense" role="group" aria-label="数量">
+                        <button aria-pressed="true" type="button">1</button>
+                        <button aria-pressed="false" type="button">2</button>
+                        <button aria-pressed="false" type="button">3</button>
+                        <button aria-pressed="false" type="button">4</button>
+                      </div>
+                      <span class="pval">条</span>
+                    </div>
+                  </div>
+                  <div class="prow" data-m="sv20">
+                    <span class="pk">数量</span>
+                    <div class="pv">
+                      <div class="pills dense" role="group" aria-label="数量">
+                        <button aria-pressed="true" type="button">1</button>
+                        <button aria-pressed="false" type="button">2</button>
+                      </div>
+                      <span class="pval">条</span>
+                    </div>
+                  </div>
+                  <div class="prow">
+                    <span class="pk">水印</span>
+                    <div class="pv">
+                      <div class="pills" role="group" aria-label="水印">
+                        <button aria-pressed="true" type="button">关</button>
+                        <button aria-pressed="false" type="button">开</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="prow" data-m="sv25">
+                    <span class="pk">种子</span>
+                    <div class="pv">
+                      <input class="inp num" value="774213" spellcheck="false" />
+                      <button class="btn" type="button" style="height:30px">随机</button>
+                    </div>
+                  </div>
+
+                  <button class="btn primary gen" type="button"><svg class="i"><use href="#i-spark"/></svg>生成视频</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ---------- 编排 ---------- -->
+          <div class="mode-panel" data-panel="cut" role="tabpanel">
+            <div class="bencols">
+              <div>
+                <div class="col-h"><span class="t">成片</span><span class="h push">刚合成 · 13 秒</span></div>
+                <div class="frame">
+                  <div class="pic">
+                    <img src="frames/f3.jpg" alt="" />
+                    <div class="bigplay"><span><svg class="i" style="width:20px;height:20px"><use href="#i-play"/></svg></span></div>
+                  </div>
+                  <div class="playbar">
+                    <span>0:04 / 0:13</span>
+                    <span class="scrub"></span>
+                    <span>1×</span>
+                  </div>
+                </div>
+                <div class="outacts">
+                  <button class="btn next" type="button"><svg class="i" style="width:13px;height:13px"><use href="#i-down"/></svg>下载成片</button>
+                  <button class="btn" type="button">在「作品」里看</button>
+                </div>
+              </div>
+
+              <div>
+                <div class="pform">
+                  <div class="pg-h" style="margin-top:0">片段</div>
+                  <div class="cliplist">
+                    <div class="clip">
+                      <span class="num">01</span>
+                      <div class="pic"><img src="frames/f1.jpg" alt="" /></div>
+                      <div class="cn"><span class="tt">晨光里的咖啡杯</span><span class="dd">3.0 秒 · 1280×720</span></div>
+                      <button class="x" type="button" aria-label="移出">×</button>
+                    </div>
+                    <div class="clip">
+                      <span class="num">02</span>
+                      <div class="pic"><img src="frames/f2.jpg" alt="" /></div>
+                      <div class="cn"><span class="tt">雨夜霓虹街头</span><span class="dd">5.0 秒 · 1280×720</span></div>
+                      <button class="x" type="button" aria-label="移出">×</button>
+                    </div>
+                    <div class="clip">
+                      <span class="num">03</span>
+                      <div class="pic"><img src="frames/f3.jpg" alt="" /></div>
+                      <div class="cn"><span class="tt">海浪拍岸</span><span class="dd">5.0 秒 · 1280×720</span></div>
+                      <button class="x" type="button" aria-label="移出">×</button>
+                    </div>
+                  </div>
+                  <button class="addrow" type="button"><svg class="i" style="width:14px;height:14px"><use href="#i-plus"/></svg>从「作品」里再挑一段</button>
+
+                  <div class="pg-h">接缝</div>
+                  <div class="prow">
+                    <span class="pk">过渡</span>
+                    <div class="pv">
+                      <div class="pills" role="group" aria-label="过渡">
+                        <button aria-pressed="true" type="button">直接切</button>
+                        <button aria-pressed="false" type="button">淡入淡出</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="prow is-off">
+                    <span class="pk">过渡时长</span>
+                    <div class="pv">
+                      <div class="pills" role="group" aria-label="过渡时长">
+                        <button aria-pressed="false" type="button">0.3 秒</button>
+                        <button aria-pressed="true" type="button">0.5 秒</button>
+                        <button aria-pressed="false" type="button">1 秒</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="pg-h">字幕</div>
+                  <div class="prow">
+                    <span class="pk">字幕</span>
+                    <div class="pv">
+                      <div class="pills" role="group" aria-label="字幕">
+                        <button aria-pressed="false" type="button">不加</button>
+                        <button aria-pressed="true" type="button">加</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="prow">
+                    <span class="pk">字号</span>
+                    <div class="pv">
+                      <div class="pills" role="group" aria-label="字号">
+                        <button aria-pressed="false" type="button">小</button>
+                        <button aria-pressed="true" type="button">中</button>
+                        <button aria-pressed="false" type="button">大</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="prow">
+                    <span class="pk">01</span>
+                    <div class="pv"><input class="inp" value="晨光里的第一杯咖啡" spellcheck="false" /></div>
+                  </div>
+                  <div class="prow">
+                    <span class="pk">02</span>
+                    <div class="pv"><input class="inp" placeholder="这一段不写字幕" spellcheck="false" /></div>
+                  </div>
+                  <div class="prow">
+                    <span class="pk">03</span>
+                    <div class="pv"><input class="inp" value="海边的风一直吹" spellcheck="false" /></div>
+                  </div>
+
+                  <div class="pg-h">声音</div>
+                  <div class="prow">
+                    <span class="pk">配乐</span>
+                    <div class="pv">
+                      <select class="sel">
+                        <option>无</option>
+                        <option>轻音乐</option>
+                        <option>选本机文件…</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="prow">
+                    <span class="pk">原声</span>
+                    <div class="pv">
+                      <div class="pills" role="group" aria-label="原声">
+                        <button aria-pressed="true" type="button">保留</button>
+                        <button aria-pressed="false" type="button">静音</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="pg-h">导出</div>
+                  <div class="prow">
+                    <span class="pk">尺寸</span>
+                    <div class="pv">
+                      <div class="sizes c3" role="group" aria-label="导出尺寸">
+                        <button aria-pressed="true" type="button">跟原片</button>
+                        <button aria-pressed="false" type="button">1920×1080</button>
+                        <button aria-pressed="false" type="button">1280×720</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button class="btn primary gen" type="button"><svg class="i"><use href="#i-stack"/></svg>合成成片</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+        <!-- ==================== 灵感 ==================== -->
+        <section class="view" id="v-insp" role="tabpanel">
+          <div class="filterbar">
+            <button class="chip" aria-pressed="true" type="button">全部 40</button>
+            <button class="chip" aria-pressed="false" type="button">镜头怎么走 16</button>
+            <button class="chip" aria-pressed="false" type="button">拍多远 8</button>
+            <button class="chip" aria-pressed="false" type="button">快慢 6</button>
+            <button class="chip" aria-pressed="false" type="button">风格 10</button>
+            <span class="push"></span>
+            <label class="search"><svg class="i"><use href="#i-search"/></svg><input placeholder="搜关键词" /></label>
+          </div>
+
+          <div class="inp-grid">
+            <article class="idea"><div class="k">缓缓推近</div><div class="v">镜头慢慢靠近主体，背景不动，像在观察。</div><div class="f">镜头怎么走 · 5 秒<button type="button">用这句</button></div></article>
+            <article class="idea"><div class="k">绕一圈</div><div class="v">绕主体转半圈，人一直站在画面中间。</div><div class="f">镜头怎么走 · 5–10 秒<button type="button">用这句</button></div></article>
+            <article class="idea"><div class="k">贴脸特写</div><div class="v">离得很近，只拍脸和手，背景虚成一片。</div><div class="f">拍多远 · 5 秒<button type="button">用这句</button></div></article>
+            <article class="idea"><div class="k">从天空压下来</div><div class="v">从高处快速往下，最后停在人物正面。</div><div class="f">镜头怎么走 · 10 秒<button type="button">用这句</button></div></article>
+            <article class="idea"><div class="k">慢下来</div><div class="v">动作放慢四倍，停在最有劲的那一帧。</div><div class="f">快慢 · 5 秒<button type="button">用这句</button></div></article>
+            <article class="idea"><div class="k">仰拍</div><div class="v">从下往上拍，人显得高，背景留天空。</div><div class="f">拍多远 · 5 秒<button type="button">用这句</button></div></article>
+            <article class="idea"><div class="k">胶片颗粒</div><div class="v">轻微颗粒和暖调，高光柔和，对比偏低。</div><div class="f">风格 · 通用<button type="button">用这句</button></div></article>
+            <article class="idea"><div class="k">一镜到底</div><div class="v">不切镜头，跟着人走过两个空间。</div><div class="f">镜头怎么走 · 10 秒<button type="button">用这句</button></div></article>
+          </div>
+        </section>
+
+        <!-- ==================== 收藏 ==================== -->
+        <section class="view" id="v-fav" role="tabpanel">
+          <div class="fav">
+            <div class="folders">
+              <button aria-current="true" type="button"><svg class="i"><use href="#i-star"/></svg>全部</button>
+              <button type="button"><svg class="i"><use href="#i-folder"/></svg>未分组</button>
+              <button type="button"><svg class="i"><use href="#i-folder"/></svg>客户 A 提案</button>
+              <button type="button"><svg class="i"><use href="#i-folder"/></svg>冬天产品片</button>
+              <button type="button"><svg class="i"><use href="#i-plus"/></svg>新建文件夹</button>
+            </div>
+            <div>
+              <div class="row" style="margin-bottom:10px">
+                <div class="seg" role="group" aria-label="类型">
+                  <button aria-pressed="true" type="button">视频</button>
+                  <button aria-pressed="false" type="button">提示词</button>
+                </div>
+              </div>
+              <div class="empty">
+                <svg class="i" style="width:24px;height:24px"><use href="#i-star"/></svg>
+                <div class="big">这个文件夹还没有收藏</div>
+                <div></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 设置 ==================== -->
+        <section class="view" id="v-set" role="tabpanel">
+          <div class="setgrid">
+            <div class="setcard">
+              <div class="hd">通道</div>
+              
+              <div class="fld">
+                <div class="t">网关地址</div>
+                <input class="inp" value="https://test.kamente.com/api/v3" spellcheck="false" />
+              </div>
+              <div class="fld">
+                <div class="t">API Key<span class="push"><span class="okline"><span class="dotok"></span>已保存</span></span></div>
+                <input class="inp" type="password" placeholder="留空表示不修改" />
+              </div>
+              <div class="row">
+                <button class="btn" type="button">测试连接</button>
+                <button class="btn" type="button">清除 Key</button>
+                <span class="push"></span>
+                <span class="hint">今天 14:01 通过</span>
+              </div>
+            </div>
+
+            <div class="setcard">
+              <div class="hd">用哪个模型</div>
+              
+              <div class="fld">
+                <div class="t">图片模型（Seedream）</div>
+                <select class="sel" style="width:100%"><option>doubao-seedream-5.5</option><option>doubao-seedream-5.0</option></select>
+              </div>
+              <div class="fld">
+                <div class="t">视频模型（Seedance）</div>
+                <select class="sel" style="width:100%"><option>doubao-seedance-2.5</option><option>doubao-seedance-2.0</option></select>
+              </div>
+              <div class="row">
+                <button class="btn" type="button">拉取通道里可用的模型</button>
+                <span class="push"></span>
+                <span class="hint">共 4 个</span>
+              </div>
+            </div>
+
+            <div class="setcard">
+              <div class="hd">默认参数</div>
+              
+
+              <div class="fld">
+                <div class="t">默认数量</div>
+                <div class="row">
+                  <select class="sel" style="flex:1">
+                    <option>视频 1 条</option><option>视频 2 条</option><option>视频 3 条</option><option>视频 4 条</option>
+                  </select>
+                  <select class="sel" style="flex:1">
+                    <option>图片 1 张</option><option>图片 2 张</option><option>图片 3 张</option>
+                    <option selected>图片 4 张</option><option>图片 5 张</option><option>图片 6 张</option>
+                  </select>
+                </div>
+              </div>
+              <div class="fld">
+                <div class="t">可见水印</div>
+                <div class="pills" role="group" aria-label="水印">
+                  <button aria-pressed="false" type="button">开</button>
+                  <button aria-pressed="true" type="button">关</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="setcard">
+              <div class="hd">输出</div>
+              
+              <div class="fld">
+                <div class="t">ffmpeg<span class="push"><span class="okline"><span class="dotok"></span>已找到 9.0.2</span></span></div>
+                <input class="inp" placeholder="自动检测；找不到时手填 D:\tools\ffmpeg.exe" />
+              </div>
+              <div class="fld">
+                <div class="t">输出目录</div>
+                <input class="inp" value="kamente-output\" spellcheck="false" />
+              </div>
+              <div class="row">
+                <button class="btn" type="button">打开输出目录</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:14px; justify-content:flex-end">
+            <button class="btn" type="button">恢复默认</button>
+            <button class="btn primary" type="button" style="height:34px;padding:0 18px">保存设置</button>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const params = new URLSearchParams(location.search)
+  const tab = params.get('tab')
+  const mode = params.get('mode')
+
+  function selectTab(name) {
+    document.querySelectorAll('.tabs [data-tab]').forEach((button) => {
+      button.setAttribute('aria-selected', String(button.dataset.tab === name))
+    })
+    document.querySelectorAll('.views > .view').forEach((section) => {
+      section.classList.toggle('is-on', section.id === `v-${name}`)
+    })
+  }
+
+  function selectMode(name) {
+    document.querySelectorAll('.modes [data-mode]').forEach((button) => {
+      button.setAttribute('aria-selected', String(button.dataset.mode === name))
+    })
+    document.querySelectorAll('.mode-panel').forEach((panel) => {
+      panel.classList.toggle('is-on', panel.dataset.panel === name)
+    })
+  }
+
+  const theme = params.get('theme')
+  if (theme) {
+    document.documentElement.dataset.theme = theme
+    document.getElementById('themeBtn').textContent = theme === 'dark' ? '浅色' : '深色'
+  }
+
+  if (tab) selectTab(tab)
+  if (mode) selectMode(mode)
+
+  document.querySelectorAll('.tabs [data-tab]').forEach((button) => {
+    button.addEventListener('click', () => selectTab(button.dataset.tab))
+  })
+  document.querySelectorAll('.modes [data-mode]').forEach((button) => {
+    button.addEventListener('click', () => selectMode(button.dataset.mode))
+  })
+  document.querySelectorAll('.pills').forEach((group) => {
+    group.querySelectorAll('button').forEach((button) => {
+      button.addEventListener('click', () => {
+        group.querySelectorAll('button').forEach((other) => other.setAttribute('aria-pressed', String(other === button)))
+      })
+    })
+  })
+  document.querySelectorAll('.imgpick').forEach((button) => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('.imgpick').forEach((other) => other.setAttribute('aria-selected', String(other === button)))
+    })
+  })
+
+  // 选模型 → 参数跟着换（每个模型能改的项不一样）
+  document.querySelectorAll('.mode-panel').forEach((panel) => {
+    const sel = panel.querySelector('[data-model-select]')
+    if (!sel) return
+    const apply = () => {
+      const token = sel.value
+      panel.querySelectorAll('[data-m]').forEach((el) => {
+        el.hidden = !el.dataset.m.split(' ').includes(token)
+      })
+      panel.querySelectorAll('[data-m-opt]').forEach((el) => {
+        el.hidden = !el.dataset.mOpt.split(' ').includes(token)
+      })
+    }
+    const requested = params.get('model')
+    if (requested && Array.from(sel.options).some((option) => option.value === requested)) sel.value = requested
+    sel.addEventListener('change', apply)
+    apply()
+  })
+  document.getElementById('themeBtn').addEventListener('click', (event) => {
+    const root = document.documentElement
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark'
+    root.dataset.theme = next
+    event.currentTarget.textContent = next === 'dark' ? '浅色' : '深色'
+  })
+</script>
+</body>
+</html>

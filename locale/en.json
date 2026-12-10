@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Kamente media",
+    "description": "Generate Seedream images and Seedance videos through the Kamente gateway, with task polling, listing and downloads.",
+    "detail": "docs/DETAIL.md"
+  }
+}

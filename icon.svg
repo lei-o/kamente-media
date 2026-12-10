@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Kamente media">
+  <defs>
+    <linearGradient id="kmbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b2c47"/>
+      <stop offset="1" stop-color="#0b1220"/>
+    </linearGradient>
+    <linearGradient id="kmplay" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9be9ff"/>
+      <stop offset="1" stop-color="#3d9bff"/>
+    </linearGradient>
+    <linearGradient id="kmsun" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ffb35c"/>
+      <stop offset="1" stop-color="#ffd9a3"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#kmbg)"/>
+  <rect x="9" y="11" width="46" height="42" rx="9" fill="none" stroke="#4c6f9b" stroke-width="2"/>
+  <path d="M9 22h46" stroke="#4c6f9b" stroke-width="2"/>
+  <circle cx="15.5" cy="16.5" r="1.6" fill="#86a6cc"/>
+  <circle cx="21" cy="16.5" r="1.6" fill="#86a6cc"/>
+  <circle cx="26.5" cy="16.5" r="1.6" fill="#86a6cc"/>
+  <circle cx="46" cy="33" r="6.5" fill="url(#kmsun)"/>
+  <path d="M13 44l9-10 6.5 6.5L34 34l6 7.5" fill="none" stroke="#6d90b8" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M40 39.5l9 5.4-9 5.4z" fill="url(#kmplay)"/>
+</svg>

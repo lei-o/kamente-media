@@ -1,0 +1,16 @@
+- insert:
+    - id: kamente-media-dev
+      name: '@kamente/dsh-media-dev'
+      config:
+        baseURL: https://www.kamente.com/api/v3
+        apiKeyRef: KAMENTE_MEDIA_API_KEY
+        imageModel: doubao-seedream-5.5
+        videoModel: doubao-seedance-2.5
+        paramStyle: prompt
+        outputDir: kamente-output
+        ffmpegPath: ''
+        maxConcurrent: 4
+        port: 47321
+        defaultImageCount: 4
+        defaultVideoCount: 1
+        watermark: false

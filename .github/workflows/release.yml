@@ -1,0 +1,92 @@
+name: release
+
+# 推一个 vX.Y.Z 标签 = 发一个版本：
+#   1. 确认标签和 package.json 的 version 一致
+#   2. 确认 client.js 与源码同步（不是手改的）
+#   3. npm pack + 算 sha256/size + 写 update.json
+#   4. 把 tgz 挂到 GitHub Release
+#   5. 把 update.json 与 tgz 推到 gh-pages（GitHub Pages 就是更新服务器）
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 标签与 package.json 版本一致
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$version" ]; then
+            echo "标签是 v$tag，package.json 是 $version：先改版本再打标签"
+            exit 1
+          fi
+
+      - name: client.js 与源码同步
+        run: node scripts/build-client.mjs --check
+
+      - name: 打包并写更新清单
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if [ -f "release-notes/${version}.md" ]; then
+            # 首选随仓库提交的 UTF-8 文件：标签信息在 Windows 上会被 argv 转码成乱码。
+            cp "release-notes/${version}.md" .release-notes.txt
+          else
+            notes="$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")"
+            if [ -z "$notes" ]; then notes="K画布 ${version}"; fi
+            printf '%s\n' "$notes" > .release-notes.txt
+          fi
+          node scripts/release.mjs --notes-file .release-notes.txt
+
+      - name: 发布 GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/releases/*.tgz --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/releases/*.tgz \
+              --title "K画布 ${GITHUB_REF_NAME#v}" \
+              --notes-file .release-notes.txt
+          fi
+
+      - name: 更新清单与安装包推到 gh-pages
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git fetch --depth=1 origin gh-pages
+            git worktree add pages origin/gh-pages
+          else
+            git worktree add --detach pages
+            ( cd pages && git checkout --orphan gh-pages && git rm -rqf . 2>/dev/null || true )
+          fi
+          mkdir -p pages/releases
+          cp dist/update.json pages/update.json
+          cp dist/releases/*.tgz pages/releases/
+          touch pages/.nojekyll
+          cd pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: publish ${GITHUB_REF_NAME}" || echo "清单没有变化"
+          git push origin HEAD:gh-pages

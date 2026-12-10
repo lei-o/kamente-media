@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>K画布 · 设置页 v6 效果图（行式参数表）</title>
+<link rel="stylesheet" href="../../panel/theme.css" />
+<link rel="stylesheet" href="../../panel/extra.css" />
+<style>
+  /* 只补 mock 需要的外壳：真机里这些由 app.js 提供 */
+  html, body { margin: 0; height: 100%; background: #0c0e11; }
+  body { --pad: 0; }
+  .mock-stage { height: 100%; }
+  .mock-stage .kc-root { height: 100%; }
+
+  /* ===================================================================
+     设置页 v6 —— 行式参数表（候选样式；定稿后整块搬进 panel/extra.css）
+     =================================================================== */
+
+  /* 表单列宽：行式表格的可读宽度，超过它以后每行控件只是更长的空白 */
+  .kc-root .kset {
+    display: block;
+    width: 100%;
+    /* 模型下拉框再加宽 30%（原 428 → 556），整张表的控件列跟着一起走 */
+    max-width: 848px;
+    margin: 0 auto;
+    padding: 2px 0 0;
+  }
+
+  /* ---- 页头：标题 + 版本，同一行；右上角版本号与标题基线对齐 ---- */
+  .kc-root .kset-hd {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 0 0 12px;
+  }
+  .kc-root .kset-title {
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+  .kc-root .kset-ver {
+    flex: none;
+    height: 19px;
+    padding: 0 7px;
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text-3);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    user-select: text;
+  }
+
+  /* ---- 分节：一条发丝线分开，不再套卡片 ---- */
+  .kc-root .kset-sec { padding: 0; }
+  .kc-root .kset-sec + .kset-sec {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-soft);
+  }
+
+  /* 节头：标题 + 同行的说明（不再另起一行）+ 右侧状态。
+     节头不再带图标：说明被删掉之后，图标是唯一把标题往右推 20px、让它和下面
+     的标签列错开的装饰。标题与标签都从同一条左边缘起。 */
+  .kc-root .kset-sec-hd {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    /* 与节头里的 24px 文字动作同高：三个节头一样高，标题才不会一行高一行低 */
+    min-height: 24px;
+    margin-bottom: 2px;
+  }
+  .kc-root .kset-sec-hd .tt {
+    flex: none;
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--text);
+  }
+  .kc-root .kset-sec-hd .ds {
+    min-width: 0;
+    font-size: 11.5px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kc-root .kset-rail {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    font-size: 11.5px;
+    color: var(--text-3);
+  }
+
+  /* ---- 一行 = 一个设置项：标签 / 控件 / 右侧状态或动作 ---- */
+  .kc-root .kset-row {
+    display: grid;
+    /* 三列各管一件事：标签固定 104、控件 556、右侧动作轨道 156。
+       三列的起止在每一行都对齐 —— 行读起来才像一张表，而不是七零八落的控件。 */
+    grid-template-columns: 104px minmax(0, 1fr) 156px;
+    align-items: center;
+    gap: 16px;
+    min-height: 36px;
+    margin: 0 -8px;
+    padding: 1px 8px;
+    border-radius: 7px;
+    transition: background var(--dur) ease;
+  }
+  /* 悬停整行发亮：这一行是「一个设置项」的操作单元，而不是某个输入框 */
+  .kc-root .kset-row:hover { background: color-mix(in srgb, var(--surface-3) 55%, transparent); }
+  .kc-root .kset-lb {
+    font-size: 12.5px;
+    color: var(--text-2);
+    line-height: 1.35;
+    align-self: center;
+  }
+  .kc-root .kset-cv {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 556px;
+    justify-self: start;
+    width: 100%;
+  }
+  /* 不需要满宽的控件（胶囊组）靠左站，别被拉成一条空输入框 */
+  .kc-root .kset-cv.auto { width: auto; }
+
+  /* ---- 满宽行：输出路径 ----
+     完全路径比控件列 556 长，这一行吃掉右侧轨道那一列，控件列 556 → 728（+31%），
+     右沿和节头、页脚的右沿落在同一条线上（1144），不是另起一条边。 */
+  .kc-root .kset-row.wide { grid-template-columns: 104px minmax(0, 1fr); }
+  .kc-root .kset-row.wide .kset-cv { max-width: none; }
+  /* 主题里的 .sel 是「按内容宽」的，不定宽就不会跟着列长大。
+     模型下拉定 364（原 728 的一半）：名字一窄就截，但满宽又空出一大片。
+     最终以下拉框右沿停在标签列之后约三分之一处为准，不跟其它控件抢右沿。 */
+  .kc-root .kset-cv > .sel { width: 364px; max-width: 100%; }
+  /* 轨道里的动作改成控件尾巴上的内联按钮：仍然贴着同一条右沿 */
+  .kc-root .kset-row.wide .kset-cv .btn { flex: none; }
+
+  /* 右侧轨道：状态点、次要动作都贴在同一个右边缘上，形成一列 */
+  .kc-root .kset-act {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .kc-root .kset-act > * { flex: none; }
+
+  /* 轨道里的文字动作：比按钮轻，比纯文字重；文字右沿与轨道边对齐 */
+  .kc-root .kset-link {
+    height: 24px;
+    padding: 0 0 0 10px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: none;
+    color: var(--text-2);
+    font-size: 11.5px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .kc-root .kset-link:hover { background: var(--surface-3); color: var(--text); }
+
+  /* 只读状态：点 + 一句「问题/说明」 */
+  .kc-root .kset-st {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    white-space: nowrap;
+    color: var(--text-3);
+  }
+  .kc-root .kset-st.ok { color: var(--text-2); }
+  .kc-root .kset-st.err { color: var(--err-text); }
+  .kc-root .kset-st.warn { color: var(--warn); }
+  .kc-root .kset-st .d {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .kc-root .kset-st.ok .d { background: var(--ok); }
+  .kc-root .kset-st.err .d { background: var(--err); }
+
+  /* 行内控件：统一高度，地址与路径用等宽数字/字母对齐 */
+  .kc-root .kset-row .inp,
+  .kc-root .kset-row .sel { height: 30px; }
+  /* 路径比控件长时给个省略号（完整值在 title 里），别让它在词中间被切断 */
+  .kc-root .kset-row .inp { text-overflow: ellipsis; }
+  .kc-root .kset-row .inp.mono,
+  .kc-root .kset-row .sel.mono { font-family: var(--mono); font-size: 12px; }
+  /* 胶囊组沿用主题自带的 3px 内衬（与其它页面的 pills 同一手感），只把按钮压矮到
+     24px —— 3+24+3+2 边框 = 32px，与同一行的 30px 输入框同一档，不至于把行撑高 */
+  .kc-root .kset-row .pills { padding: 3px; gap: 3px; }
+  .kc-root .kset-row .pills button { height: 24px; padding: 0 10px; }
+  .kc-root .kset-row .btn { height: 30px; padding: 0 11px; }
+
+  /* 说明性小字，配在控件右边（同一行） */
+  .kc-root .kset-note {
+    font-size: 11.5px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ---- Key：默认显示真实头尾各 4 位的掩码，眼睛切明文 ---- */
+  .kc-root .kset-key { position: relative; display: flex; align-items: center; width: 100%; }
+  .kc-root .kset-key .inp { width: 100%; padding-right: 34px; }
+  .kc-root .kset-eye {
+    position: absolute;
+    right: 3px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 26px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: var(--text-3);
+    cursor: pointer;
+  }
+  .kc-root .kset-eye:hover { background: var(--surface-3); color: var(--text); }
+  .kc-root .kset-eye .i { width: 14px; height: 14px; }
+
+  /* ---- 保存条：贴底，左说状态、右给动作 ---- */
+  .kc-root .kset-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 18px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border-soft);
+    /* 用面板自己的表面色做底：浅色主题下用 --bg 会变成一条灰带 */
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(8px);
+  }
+  .kc-root .kset-foot .save { margin-left: auto; }
+
+  /* 焦点环：键盘用户的唯一位置线索 */
+    .kc-root .kset-row .inp:focus-visible,
+    .kc-root .kset-row .sel:focus-visible,
+    .kc-root .kset-row .pills button:focus-visible,
+    .kc-root .kset-row .btn:focus-visible,
+    .kc-root .kset-eye:focus-visible,
+    .kc-root .kset-link:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--brand) 70%, transparent);
+    outline-offset: 1px;
+  }
+  .kc-root .kset-row .inp:focus { border-color: color-mix(in srgb, var(--brand) 55%, var(--border)); }
+
+  /* ---- 窄：标签上移一行，控件与状态并排 ---- */
+  @media (max-width: 620px) {
+    .kc-root .kset-row,
+    /* 窄屏下满宽行也得跟着塌成两行，否则 104px 的标签列会赢过上面那条 .kset-row 规则 */
+    .kc-root .kset-row.wide {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "lb lb" "cv act";
+      row-gap: 5px;
+      align-items: center;
+      padding: 7px 8px;
+    }
+    .kc-root .kset-lb { grid-area: lb; font-size: 12px; }
+    .kc-root .kset-cv { grid-area: cv; }
+    .kc-root .kset-act { grid-area: act; }
+    .kc-root .kset-sec-hd .ds { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="mock-stage">
+  <div class="kc-root" id="root" data-theme="dark">
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 4.9L19 9.7l-4.2 2.9L15.6 18 12 15.2 8.4 18l.8-5.4L5 9.7l5.2-1.8z"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4l2.4 5.2 5.6.7-4.1 3.9 1 5.6-4.9-2.7-4.9 2.7 1-5.6L4 9.9l5.6-.7z"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M4.2 7.8l1.7 1M18.1 15.2l1.7 1M4.2 16.2l1.7-1M18.1 8.8l1.7-1"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.2 13.8a3.6 3.6 0 0 0 5.1 0l2.6-2.6a3.6 3.6 0 0 0-5.1-5.1L11.5 7.4"/><path d="M13.8 10.2a3.6 3.6 0 0 0-5.1 0l-2.6 2.6a3.6 3.6 0 0 0 5.1 5.1l1.3-1.3"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-4 4 3 3-2 4 3"/></symbol>
+      <symbol id="i-out" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13h6"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.4 12S6.2 5.8 12 5.8 21.6 12 21.6 12 17.8 18.2 12 18.2 2.4 12 2.4 12z"/><circle cx="12" cy="12" r="2.7"/></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M2.4 12S6.2 5.8 12 5.8 21.6 12 21.6 12 17.8 18.2 12 18.2 2.4 12 2.4 12z"/><circle cx="12" cy="12" r="2.7"/><path d="M4.2 4.2l15.6 15.6"/></symbol>
+    </svg>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="tabs" role="tablist" aria-label="K画布">
+          <button class="tab" type="button" role="tab" aria-selected="false"><svg class="i"><use href="#i-film"/></svg>作品</button>
+          <button class="tab" type="button" role="tab" aria-selected="false"><svg class="i"><use href="#i-spark"/></svg>工作台</button>
+          <button class="tab" type="button" role="tab" aria-selected="false"><svg class="i"><use href="#i-star"/></svg>灵感</button>
+          <button class="tab" type="button" role="tab" aria-selected="false"><svg class="i"><use href="#i-folder"/></svg>收藏</button>
+          <button class="tab" type="button" role="tab" aria-selected="true"><svg class="i"><use href="#i-gear"/></svg>设置</button>
+        </div>
+      </div>
+
+      <div class="views">
+        <section class="view is-on" role="tabpanel">
+          <form class="kset" autocomplete="off">
+
+            <div class="kset-hd">
+              <span class="kset-title">设置</span>
+              <span class="kset-ver" title="服务端 v0.2.36 · 面板构建 v0.2.36">v0.2.36</span>
+            </div>
+
+            <!-- ---------- 通道 ---------- -->
+            <div class="kset-sec">
+              <div class="kset-sec-hd">
+                <span class="tt">通道</span>
+                <span class="kset-rail">
+                  <span class="kset-st ok"><span class="d"></span>凭据已保存</span>
+                  <span aria-hidden="true" style="color:var(--border)">|</span>
+                  <button class="kset-link" type="button">更新模型</button>
+                </span>
+              </div>
+
+              <div class="kset-row">
+                <span class="kset-lb" id="lb-proto">接口协议</span>
+                <span class="kset-cv auto">
+                  <span class="pills" role="group" aria-labelledby="lb-proto">
+                    <button type="button" aria-pressed="true">原厂</button>
+                    <button type="button" aria-pressed="false">OPENAI</button>
+                  </span>
+                </span>
+                <span class="kset-act"></span>
+              </div>
+
+              <div class="kset-row">
+                <span class="kset-lb" id="lb-url">API地址</span>
+                <span class="kset-cv">
+                  <input class="inp mono" aria-labelledby="lb-url" value="https://test.kamente.com/api/v3" />
+                </span>
+                <span class="kset-act"></span>
+              </div>
+
+              <div class="kset-row">
+                <span class="kset-lb" id="lb-key">API Key</span>
+                <span class="kset-cv">
+                  <span class="kset-key">
+                    <input class="inp mono" id="key-inp" aria-labelledby="lb-key" value="sk-Ai7Q*******Bv8T" spellcheck="false" />
+                    <button class="kset-eye" id="key-eye" type="button" aria-label="显示完整 Key" aria-pressed="false">
+                      <svg class="i"><use href="#i-eye"/></svg>
+                    </button>
+                  </span>
+                </span>
+                <span class="kset-act">
+                  <button class="btn" type="button">测试连接</button>
+                  <button class="kset-link" type="button">清除</button>
+                </span>
+              </div>
+            </div>
+
+            <!-- ---------- 默认模型 ---------- -->
+            <div class="kset-sec">
+              <div class="kset-sec-hd">
+                <span class="tt">默认模型</span>
+                <span class="ds">设置默认使用模型</span>
+              </div>
+
+              <div class="kset-row">
+                <span class="kset-lb" id="lb-img">图片模型</span>
+                <span class="kset-cv">
+                  <select class="sel" aria-labelledby="lb-img">
+                    <option>Seedream 5.5</option>
+                    <option>Seedream 5.0</option>
+                  </select>
+                </span>
+                <span class="kset-act">
+                  <span class="kset-note" id="lb-wm">水印</span>
+                  <span class="pills" role="group" aria-labelledby="lb-wm">
+                    <button type="button" aria-pressed="false">关</button>
+                    <button type="button" aria-pressed="true">开</button>
+                  </span>
+                </span>
+              </div>
+
+              <div class="kset-row">
+                <span class="kset-lb" id="lb-vid">视频模型</span>
+                <span class="kset-cv">
+                  <select class="sel" aria-labelledby="lb-vid">
+                    <option>Seedance 2.5</option>
+                    <option>Seedance 2.0</option>
+                  </select>
+                </span>
+                <span class="kset-act"></span>
+              </div>
+            </div>
+
+            <!-- ---------- 输出 ---------- -->
+            <div class="kset-sec">
+              <div class="kset-sec-hd">
+                <span class="tt">输出</span>
+                <span class="ds">设置素材保存目录</span>
+              </div>
+
+              <div class="kset-row wide">
+                <span class="kset-lb" id="lb-out">输出目录</span>
+                <span class="kset-cv">
+                  <!-- 完整绝对路径，不再缩写。可编辑：手动改路径仍然有效；
+                       「打开」跟在后面吃控件尾巴，所以路径能占满整行 -->
+                  <input class="inp mono" aria-labelledby="lb-out"
+                         value="C:\Users\Y\AppData\Roaming\DeepSeek Harness\profiles\default\kamente-output"
+                         title="C:\Users\Y\AppData\Roaming\DeepSeek Harness\profiles\default\kamente-output" />
+                  <button class="btn" type="button">打开</button>
+                </span>
+              </div>
+
+              <div class="kset-row">
+                <span class="kset-lb" id="lb-ff">ffmpeg</span>
+                <span class="kset-cv">
+                  <input class="inp mono" aria-labelledby="lb-ff" placeholder="自动检测；找不到时手填 D:\tools\ffmpeg.exe" />
+                </span>
+                <span class="kset-act" id="ff-act">
+                  <span class="kset-st err"><span class="d"></span>找不到</span>
+                  <button class="btn" type="button" id="ff-btn">安装</button>
+                </span>
+              </div>
+            </div>
+
+            <div class="kset-foot">
+              <span id="foot-note"></span>
+              <button class="btn primary save" type="button">保存设置</button>
+            </div>
+
+            <div class="k-status ok" id="status-line" hidden><span class="dotok"></span>已保存</div>
+          </form>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ?theme=light / ?state=dirty|found|reveal 只是给截图用的开关
+  const q = new URLSearchParams(location.search)
+  const theme = q.get('theme') === 'light' ? 'light' : 'dark'
+  document.getElementById('root').dataset.theme = theme
+  document.body.style.background = theme === 'light' ? '#eef0f3' : '#0c0e11'
+
+  const state = q.get('state')
+  if (state === 'dirty' || state === 'found') {
+    const note = document.getElementById('foot-note')
+    note.className = 'k-dirty'
+    note.innerHTML = '<span class="dot"></span>有改动未保存'
+  }
+  if (state === 'found') {
+    document.querySelector('#ff-act').innerHTML =
+      '<span class="kset-st ok"><span class="d"></span>9.0.2</span><button class="btn" type="button">重新检测</button>'
+  }
+  if (state === 'error') {
+    const line = document.getElementById('status-line')
+    line.hidden = false
+    line.className = 'k-status err'
+    line.textContent = '网关没有响应：ECONNREFUSED 127.0.0.1:8080'
+  }
+
+  // 眼睛：掩码 ↔ 明文（真机里掩码由本地服务按真实 key 算好下发，明文按 token 点开才取）
+  // 掩码保留真实 key 的头尾各 4 位：sk- + 4 位真实字符 + 7 个星 + 末尾 4 位真实字符
+  const FULL = 'sk-Ai7Qd2Xz9KpLmN4rBv8T'
+  const MASK = FULL.slice(0, 7) + '*'.repeat(7) + FULL.slice(-4)
+  const keyInp = document.getElementById('key-inp')
+  const eye = document.getElementById('key-eye')
+  let revealed = false
+  const paintKey = () => {
+    keyInp.value = revealed ? FULL : MASK
+    eye.innerHTML = `<svg class="i"><use href="#i-${revealed ? 'eye-off' : 'eye'}"/></svg>`
+    eye.setAttribute('aria-label', revealed ? '隐藏完整 Key' : '显示完整 Key')
+    eye.setAttribute('aria-pressed', String(revealed))
+  }
+  eye.addEventListener('click', () => {
+    revealed = !revealed
+    paintKey()
+  })
+  if (q.get('reveal') === '1' || q.get('state') === 'reveal') {
+    revealed = true
+    paintKey()
+  }</script>
+</body>
+</html>

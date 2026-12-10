@@ -1,0 +1,17 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build + release output (published to the gh-pages branch, never committed)
+dist/
+*.tgz
+.npm-cache/
+
+# local noise
+*.log
+.DS_Store
+Thumbs.db
+
+# UI review artifacts (screenshots / captured frames), not shipped
+docs/ui/shots/
+docs/ui/frames/

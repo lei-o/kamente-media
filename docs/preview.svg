@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300" role="img" aria-label="Agent calls Kamente media tools, gateway returns image and video">
+  <rect width="720" height="300" fill="#f6f9fc"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <rect x="36" y="98" width="172" height="96" rx="14" fill="#ffffff" stroke="#c8d7e7" stroke-width="2"/>
+    <text x="122" y="142" font-size="17" font-weight="600" fill="#15263a" text-anchor="middle">DSH agent</text>
+    <text x="122" y="168" font-size="13" fill="#5b7189" text-anchor="middle">kamente_image / _video</text>
+
+    <rect x="272" y="98" width="176" height="96" rx="14" fill="#ffffff" stroke="#9dc0e6" stroke-width="2"/>
+    <text x="360" y="142" font-size="17" font-weight="600" fill="#15263a" text-anchor="middle">Kamente gateway</text>
+    <text x="360" y="168" font-size="13" fill="#5b7189" text-anchor="middle">/api/v3</text>
+
+    <rect x="512" y="86" width="172" height="58" rx="12" fill="#ffffff" stroke="#c8d7e7" stroke-width="2"/>
+    <text x="598" y="121" font-size="14" fill="#15263a" text-anchor="middle">Seedream image</text>
+
+    <rect x="512" y="156" width="172" height="58" rx="12" fill="#ffffff" stroke="#c8d7e7" stroke-width="2"/>
+    <text x="598" y="191" font-size="14" fill="#15263a" text-anchor="middle">Seedance video</text>
+
+    <g stroke="#7d97b3" stroke-width="2.5" fill="none">
+      <path d="M208 146h55"/>
+      <path d="M448 128l55-14"/>
+      <path d="M448 164l55 14"/>
+    </g>
+    <text x="360" y="256" font-size="14" fill="#5b7189" text-anchor="middle">one API key · task polling · results saved to the workspace</text>
+  </g>
+</svg>

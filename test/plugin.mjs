@@ -1,0 +1,802 @@
+/**
+ * Plugin wiring test: import the real `index.js` with a fake Cordis context and
+ * exercise what DSH would see — registered tools, the two web routes, and the
+ * API proxy in front of the in-process service.
+ *
+ * `@deepseek-ai/dsh-tools` and `schemastery` resolve to local test shims under
+ * node_modules/ (never shipped). Run `node test/plugin.mjs`.
+ */
+import assert from 'node:assert/strict'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { Writable } from 'node:stream'
+import { finished } from 'node:stream/promises'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const stateDir = await mkdtemp(path.join(os.tmpdir(), 'kamente-plugin-'))
+process.env.KAMENTE_HOME = stateDir
+
+const { apply } = await import('../index.js')
+
+const tools = []
+const routes = []
+const disposers = []
+let editedConfig = null
+
+// What the fake credential service looks like this time. Both flags are switched
+// mid-test: `available: false` is a load that happened before the service
+// registered, `configured: false` is a store that never saw the key.
+let credentialsState = { available: true, configured: true, value: 'test-key' }
+
+const ctx = {
+  tools: {
+    register(tool) {
+      tools.push(tool)
+      return () => {}
+    },
+  },
+  get(name) {
+    if (name === 'credentials') {
+      if (!credentialsState.available) return undefined
+      return {
+        async describe() {
+          return { configured: credentialsState.configured, writable: true, source: 'test' }
+        },
+        async resolve() {
+          return { value: credentialsState.value }
+        },
+        async set() {},
+        async unset() {},
+      }
+    }
+    if (name === 'configEditor') {
+      return {
+        async edit(entry, produce) {
+          editedConfig = produce({ baseURL: 'https://old' })
+        },
+      }
+    }
+    return undefined
+  },
+  fiber: { entry: { id: 'kamente-media-dev' } },
+  effect(fn) {
+    const disposer = fn()
+    if (typeof disposer === 'function') disposers.push(disposer)
+    return () => {}
+  },
+  inject(deps, callback) {
+    const scoped = {
+      webServer: {
+        register(route) {
+          routes.push(route)
+          return () => {}
+        },
+      },
+      effect(fn) {
+        const disposer = fn()
+        if (typeof disposer === 'function') disposers.push(disposer)
+        return () => {}
+      },
+    }
+    callback(scoped)
+  },
+}
+
+apply(ctx, {
+  baseURL: 'http://127.0.0.1:1',
+  apiKeyRef: 'TEST_KEY',
+  imageModel: 'doubao-seedream-5.5',
+  videoModel: 'doubao-seedance-2.5',
+  paramStyle: 'top',
+  outputDir: path.join(stateDir, 'out'),
+  ffmpegPath: '',
+  maxConcurrent: 2,
+  port: 0,
+  defaultImageCount: 4,
+  defaultVideoCount: 1,
+  watermark: false,
+  // The update endpoint must be dispatched by the plugin itself; this value makes
+  // the check fail deterministically and without any network call.
+  updateURL: 'about:blank',
+  updateCheck: false,
+  imageModels: [],
+  videoModels: [],
+})
+
+let failures = 0
+async function check(name, fn) {
+  try {
+    await fn()
+    console.log(`  ok   ${name}`)
+  } catch (error) {
+    failures += 1
+    console.log(`  FAIL ${name}\n       ${error.message}`)
+  }
+}
+
+function fakeRequest(url, { method = 'GET', body } = {}) {
+  return {
+    url,
+    method,
+    headers: { host: '127.0.0.1:50871', 'content-type': 'application/json' },
+    async *[Symbol.asyncIterator]() {
+      if (body) yield Buffer.from(body)
+    },
+  }
+}
+
+/** A real Writable, so handlers that `pipe()` into the response behave. */
+function fakeResponse() {
+  const chunks = []
+  const res = new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(Buffer.from(chunk))
+      callback()
+    },
+  })
+  res.status = 0
+  res.headers = {}
+  res.writeHead = (status, headers) => {
+    res.status = status
+    res.headers = headers ?? {}
+  }
+  Object.defineProperty(res, 'body', {
+    configurable: true,
+    get: () => Buffer.concat(chunks).toString('utf8'),
+  })
+  res.rawChunks = chunks
+  return res
+}
+
+const call = async (route, url, options = {}) => {
+  const res = fakeResponse()
+  await route.handler(fakeRequest(url, options), res)
+  if (!res.writableEnded) await finished(res).catch(() => {})
+  return res
+}
+
+await check('eight tools are registered, including the update helper', () => {
+  const names = tools.map((tool) => tool.name).sort()
+  assert.deepEqual(names, [
+    'kamente_config',
+    'kamente_image',
+    'kamente_render',
+    'kamente_save',
+    'kamente_task',
+    'kamente_update',
+    'kamente_video',
+    'kamente_works',
+  ])
+  const image = tools.find((tool) => tool.name === 'kamente_image')
+  assert.equal(image.parameters.prompt.required, true)
+  assert.equal(image.parameters.width.type, 'integer')
+  // 0.2.24: 尺寸可以不传，服务端按设置里的「默认分辨率」补。
+  assert.ok(!image.parameters.width.required, 'width must be optional; the service fills the default')
+  const video = tools.find((tool) => tool.name === 'kamente_video')
+  assert.ok(!video.parameters.height.required, 'height must be optional too')
+  assert.match(image.description, /default resolution/i)
+  assert.ok(image.description.length > 40)
+  const update = tools.find((tool) => tool.name === 'kamente_update')
+  assert.equal(update.parameters.action.required, true)
+  assert.match(update.description, /install_bundle/)
+})
+
+await check('exactly one web route is registered: the API proxy', () => {
+  const paths = routes.map((route) => `${route.kind}:${route.path}`).sort()
+  assert.deepEqual(paths, ['prefix:/kamente-media/api'])
+})
+
+await check('the API proxy answers /kamente-media/api/health', async () => {
+  const route = routes.find((entry) => entry.path === '/kamente-media/api')
+  const res = await call(route, '/kamente-media/api/health')
+  assert.equal(res.status, 200)
+  const body = JSON.parse(res.body)
+  assert.equal(body.ok, true)
+  assert.ok(body.port > 0)
+})
+
+await check('the API proxy forwards /api/config with the write token', async () => {
+  const route = routes.find((entry) => entry.path === '/kamente-media/api')
+  const res = await call(route, '/kamente-media/api/config')
+  const body = JSON.parse(res.body)
+  assert.equal(body.config.maxConcurrent, 2)
+  assert.equal(body.key.configured, true)
+  // Rewritten JSON is longer than upstream's; a stale length would truncate it.
+  if (res.headers['content-length']) {
+    assert.equal(Number(res.headers['content-length']), Buffer.byteLength(res.body))
+  }
+})
+
+await check('saving a protocol reaches cordis.patch.yml, not just config.json', async () => {
+  // 0.2.17 and earlier persisted through a whitelist that omitted `protocol`, so
+  // the panel said "已保存", config.json held the dialect, and the plugin config
+  // (the authoritative copy) still said Kamente. Switching back and forth then
+  // looked like the setting had been ignored.
+  const route = routes.find((entry) => entry.path === '/kamente-media/api')
+  const saved = await call(
+    route,
+    '/kamente-media/api/config',
+    { method: 'POST', body: JSON.stringify({ protocol: 'openai', baseURL: 'https://relay.example/v1' }) },
+  )
+  assert.equal(saved.status, 200)
+  assert.equal(JSON.parse(saved.body).config.protocol, 'openai')
+  assert.equal(editedConfig.protocol, 'openai', 'the patch must carry the dialect')
+  assert.equal(editedConfig.baseURL, 'https://relay.example/v1')
+  assert.equal(editedConfig.imageModel, 'doubao-seedream-5.5', 'an image id survives an OpenAI switch')
+
+  // Put the shared service back where the other checks expect it.
+  await call(
+    route,
+    '/kamente-media/api/config',
+    { method: 'POST', body: JSON.stringify({ protocol: 'kamente', baseURL: 'https://test.kamente.com/api/v3' }) },
+  )
+  assert.equal(editedConfig.protocol, 'kamente')
+})
+
+await check('tools execute against the running service', async () => {
+  const config = tools.find((tool) => tool.name === 'kamente_config')
+  const value = await config.execute({ action: 'get' })
+  assert.equal(value.ok, true)
+  assert.equal(value.config.imageModel, 'doubao-seedream-5.5')
+
+  const works = tools.find((tool) => tool.name === 'kamente_works')
+  const listed = await works.execute({ action: 'list' })
+  assert.equal(listed.ok, true)
+  assert.deepEqual(listed.items, [])
+})
+
+await check('the update endpoint is answered by the plugin, not proxied to the service', async () => {
+  const route = routes.find((entry) => entry.path === '/kamente-media/api')
+  const res = await call(route, '/kamente-media/api/update/check')
+  assert.equal(res.status, 200, 'the plugin answers; the service would have 404ed /api/update/check')
+  const body = JSON.parse(res.body)
+  const shipped = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
+  assert.equal(body.current, shipped.version)
+  assert.equal(body.ok, false)
+  assert.equal(body.code, 'offline')
+})
+
+await check('an invalid model is refused with a readable message', async () => {
+  const video = tools.find((tool) => tool.name === 'kamente_video')
+  const value = await video.execute({ prompt: 'x', model: 'doubao-seedance-9.9', width: 1280, height: 720 })
+  assert.equal(value.ok, false)
+  assert.match(value.message, /未知模型/)
+})
+
+await check('file URLs are rewritten to the proxy prefix', async () => {
+  const { rewriteFileUrls } = await import('../lib/server.js')
+  const body = JSON.stringify({
+    items: [{ files: [{ url: '/api/file?path=x&t=1', downloadUrl: '/api/file?path=x&t=1&download=1' }] }],
+  })
+  const out = rewriteFileUrls(body, '/kamente-media/api')
+  assert.ok(!out.includes('"/api/file?'), 'raw service prefix must not survive')
+  assert.equal(out.split('"/kamente-media/api/file?').length - 1, 2)
+  assert.deepEqual(JSON.parse(out).items[0].files[0].url, '/kamente-media/api/file?path=x&t=1')
+})
+
+await check('a 401 from a restarted service is healed instead of reaching the panel', async () => {
+  const { forwardWithHeal } = await import('../lib/proxy.js')
+  let target = { baseUrl: 'http://127.0.0.1:1', token: 'stale' }
+  let resets = 0
+  const send = async (resolved) =>
+    new Response(resolved.token === 'fresh' ? '{"ok":true}' : '{"ok":false}', { status: resolved.token === 'fresh' ? 200 : 401 })
+  const res = await forwardWithHeal({
+    resolve: async () => target,
+    reset: () => {
+      resets += 1
+      target = { baseUrl: 'http://127.0.0.1:2', token: 'fresh' }
+    },
+    send,
+  })
+  assert.equal(res.status, 200)
+  assert.equal(resets, 1, 'exactly one re-resolve')
+  assert.equal(await res.text(), '{"ok":true}')
+})
+
+await check('a dead port is retried, but a timeout is not (no duplicate generation)', async () => {
+  const { forwardWithHeal } = await import('../lib/proxy.js')
+  let calls = 0
+  const healed = await forwardWithHeal({
+    resolve: async () => ({ token: 'x' }),
+    reset: () => {},
+    send: async () => {
+      calls += 1
+      if (calls === 1) {
+        const error = new TypeError('fetch failed')
+        error.cause = { code: 'ECONNREFUSED' }
+        throw error
+      }
+      return new Response('{"ok":true}', { status: 200 })
+    },
+  })
+  assert.equal(healed.status, 200)
+  assert.equal(calls, 2)
+
+  let timeouts = 0
+  await assert.rejects(
+    forwardWithHeal({
+      resolve: async () => ({}),
+      reset: () => {},
+      send: async () => {
+        timeouts += 1
+        throw new Error('timed out')
+      },
+    }),
+    /timed out/,
+  )
+  assert.equal(timeouts, 1, 'a timeout may already have produced work; it must not be repeated')
+})
+
+await check('a key saved before the credential service appeared is not lost', async () => {
+  const route = routes.find((entry) => entry.path === '/kamente-media/api')
+  // The load that answered the save had no credential service, so the key went
+  // to the file. The reloaded plugin (the save itself reloads it) does have one,
+  // and that store has never seen this ref — the old code answered "还没有配置".
+  credentialsState = { available: false, configured: false, value: '' }
+  await writeFile(path.join(stateDir, 'api-key'), 'sk-from-the-file\n', 'utf8')
+  credentialsState = { available: true, configured: false, value: '' }
+  const res = await call(route, '/kamente-media/api/config')
+  assert.equal(res.status, 200)
+  assert.equal(JSON.parse(res.body).key.configured, true, 'the file key must still count')
+
+  // Clearing has to reach both homes, or the next load resurrects the old key.
+  const cleared = await call(route, '/kamente-media/api/config', {
+    method: 'POST',
+    body: JSON.stringify({ clearApiKey: true }),
+  })
+  assert.equal(cleared.status, 200)
+  assert.equal(JSON.parse(cleared.body).key.configured, false)
+})
+
+// The shipped browser artifact must be one self-contained script: DSH serves the
+// page from its own origin and never hands a plugin route back as an ES module,
+// so any runtime `import()` of panel files is the failure the bundle removes.
+await check('client.js is self-contained (no runtime dynamic import)', async () => {
+  const source = await readFile(path.join(root, 'client.js'), 'utf8')
+  assert.ok(!/\bimport\s*\(/.test(source), 'client.js must not call import()')
+  assert.ok(!/^\s*import\s/m.test(source), 'client.js must not use static ESM imports')
+  assert.match(source, /__ModuleLoader__/)
+  assert.match(source, /id:\s*"@kamente\/dsh-media-dev"/)
+  for (const marker of ['function App(', 'function SettingsForm(', '.kc-root', 'conversation.view']) {
+    assert.ok(source.includes(marker), `client.js is missing ${marker}`)
+  }
+  // 0.2.9: clicking a work opens the enlarged view (image, or a video with controls).
+  for (const marker of ['function Lightbox(', 'k-lb-stage', 'k-thumb-open', 'k-pic-open']) {
+    assert.ok(source.includes(marker), `client.js is missing ${marker}`)
+  }
+  // Every panel module and both stylesheets are inlined in the one artifact.
+  for (const id of ['panel/runtime.js', 'panel/ui.js', 'panel/bench.js', 'panel/css.js']) {
+    assert.ok(source.includes(`"${id}"`), `client.js is missing the module ${id}`)
+  }
+})
+
+/** WCAG relative luminance helpers: the close button has to survive any photo. */
+const sRGB = (value) => {
+  const level = value / 255
+  return level <= 0.03928 ? level / 12.92 : ((level + 0.055) / 1.055) ** 2.4
+}
+const relLum = ([red, green, blue]) => 0.2126 * sRGB(red) + 0.7152 * sRGB(green) + 0.0722 * sRGB(blue)
+const hexRgb = (hex) => [0, 2, 4].map((at) => Number.parseInt(hex.slice(at, at + 2), 16))
+
+// 0.2.20: the preview's close button was styled by a bare `.k-lb-x` selector, and
+// `.kc-root button{color:inherit}` (0,1,1) outranks it (0,1,0) — so the icon took
+// `--text` instead of #e9ebee. In the light theme `--text` is near-black on a dark
+// scrim, i.e. an invisible button; the deep theme hid the bug because --text was
+// #e9ebee there too. The colour has to be declared *and* the selector has to win.
+await check('the preview close button outranks .kc-root button and stays legible', async () => {
+  const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }))
+  const close = rules.filter((rule) => /\.k-lb-x(?![\w-])/.test(rule.sel))
+  assert.ok(close.length >= 2, 'extra.css must style .k-lb-x for the base and the hover state')
+  for (const rule of close) {
+    for (const part of rule.sel.split(',').map((value) => value.trim()).filter(Boolean)) {
+      assert.match(part, /^\.kc-root\s/, `${part} must carry .kc-root, or .kc-root button wins`)
+    }
+  }
+  const base = close.find((rule) => !/:hover|:focus/.test(rule.sel))
+  const ink = /(?:^|[;\s])color:\s*#([0-9a-f]{6})\b/i.exec(base.body)
+  assert.ok(ink, 'the close button must declare its own colour instead of inheriting --text')
+  const scrim = /(?:^|[;\s])background:\s*rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d*\.?\d+)\s*\)/i.exec(base.body)
+  assert.ok(scrim, 'the close button needs an explicit rgba scrim under the icon')
+  const inkLum = relLum(hexRgb(ink[1]))
+  const [red, green, blue, alpha] = scrim.slice(1).map(Number)
+  // Worst case is the brightest and the darkest photo the preview can put behind it.
+  for (const under of [255, 0]) {
+    const fill = [red, green, blue].map((value) => alpha * value + (1 - alpha) * under)
+    const ratio = (Math.max(inkLum, relLum(fill)) + 0.05) / (Math.min(inkLum, relLum(fill)) + 0.05)
+    assert.ok(ratio >= 3, `close-button contrast is ${ratio.toFixed(2)}:1 over ${under ? 'white' : 'black'} (need 3:1)`)
+  }
+})
+
+// 0.2.20: the works card used to give its actions a second line under a text
+// button ("用这张做视频"). They are icons now and sit on the timestamp's line, so
+// the only things worth pinning are the two layout facts that make it one row.
+await check('the work card keeps its actions on the timestamp line', async () => {
+  const css = [await readFile(path.join(root, 'panel/theme.css'), 'utf8'), await readFile(path.join(root, 'panel/extra.css'), 'utf8')]
+    .map((text) => text.replace(/\/\*[\s\S]*?\*\//g, ''))
+    .join('\n')
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }))
+  const declaration = (selector, property) => {
+    const hits = rules
+      .filter((rule) => rule.sel.split(',').some((part) => part.trim() === selector))
+      .flatMap((rule) => [...rule.body.matchAll(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+)`, 'g'))])
+      .map((hit) => hit[1].trim())
+    return hits
+  }
+  assert.ok(
+    declaration('.kc-root .card .m', 'display').includes('flex'),
+    'the meta line must be a flex row, or the actions fall back to their own line',
+  )
+  const row = declaration('.kc-root .card .m .acts', 'margin').at(-1) ?? ''
+  assert.match(row, /auto$/, 'the action cluster must be pushed to the right edge of the meta line')
+})
+
+// 0.2.22: the preview has to be an application-level modal, and in DSH the only
+// layer that is reliably above every column is the host's own `shell.overlay`
+// (the shipped context menus and dialogs live there). Rendering it inside the
+// panel — even as a body portal — left the host toolbar painting above the scrim
+// and taking the clicks.
+await check('the enlarged view is hosted by the frame-wide overlay', async () => {
+  const client = await readFile(path.join(root, 'client.src.js'), 'utf8')
+  assert.match(client, /'shell\.overlay'/, 'the preview must be registered in the host overlay slot')
+  assert.match(client, /kamente-media-preview/, 'give the overlay occupant an id of our own, beside the shipped ones')
+
+  const overlay = await readFile(path.join(root, 'panel/overlay.js'), 'utf8')
+  assert.match(overlay, /export function PreviewLayer/, 'overlay.js must render the layer')
+  assert.match(overlay, /export function PreviewPortal/, 'overlay.js must publish the viewing state')
+  for (const file of ['panel/works.js', 'panel/favorites.js', 'panel/bench.js']) {
+    const source = await readFile(path.join(root, file), 'utf8')
+    assert.match(source, /PreviewPortal/, `${file} must publish the preview instead of drawing it in place`)
+  }
+
+  const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const block = (selector) =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((rule) => rule[1].split(',').some((part) => part.trim() === selector))
+      .map((rule) => rule[2])
+      .join(';')
+  const scrim = block('.k-lb')
+  assert.match(scrim, /position:\s*fixed/, 'the scrim has to be fixed to the window')
+  assert.match(scrim, /pointer-events:\s*auto/, 'the overlay layer is click-through, so the scrim has to opt back in')
+  const zIndex = Number(/(?:^|[;\s])z-index:\s*(\d+)/.exec(scrim)?.[1] ?? 0)
+  assert.ok(zIndex >= 1_000_000, `the preview scrim must outrank every host column (z-index is ${zIndex})`)
+
+  const cards = await readFile(path.join(root, 'panel/cards.js'), 'utf8')
+  assert.match(cards, /event\.key !== 'Tab'/, 'the preview must keep Tab inside the dialog')
+})
+
+// 0.2.23: 删除从卡片上搬到了"选择 + 确认"。一张卡不再有自己的删除入口（⋯ 菜单
+// 里那两个近似的选项），多选之后一次批量请求把文件和记录一起删掉，删之前有一
+// 个确认框——而且它就住在同一个整框浮层里，所以盖得住宿主。
+await check('deletion is one batch action with a confirmation, not a card menu', async () => {
+  const cards = await readFile(path.join(root, 'panel/cards.js'), 'utf8')
+  for (const gone of ["'移出作品库'", "'删除文件'", "role: 'menuitem'", 'onDelete']) {
+    assert.ok(!cards.includes(gone), `the card menu must be gone; cards.js still mentions ${gone}`)
+  }
+  assert.match(cards, /k-pickable/, 'the card needs a selection state')
+  assert.match(cards, /aria-checked/, 'a selectable card is a checkbox for assistive tech')
+
+  const works = await readFile(path.join(root, 'panel/works.js'), 'utf8')
+  assert.match(works, /confirmAction/, 'the batch delete has to ask before it deletes')
+  assert.match(works, /removeWorks/, 'the batch delete goes through one call, not one per file')
+  assert.match(works, /彻底删除/, 'the button must say what it does')
+  assert.match(works, /setSelecting\(true\)/, 'deletion starts by entering selection mode')
+
+  const store = await readFile(path.join(root, 'panel/store.js'), 'utf8')
+  assert.match(store, /const removeWorks = useCallback/, 'the panel store exposes the batch action')
+  assert.ok(!/\bremoveWork\b/.test(store), 'the per-card delete is gone with the card menu')
+
+  const overlay = await readFile(path.join(root, 'panel/overlay.js'), 'utf8')
+  assert.match(overlay, /export function confirmAction/, 'the confirmation lives in the frame-wide layer')
+
+  const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const sheet = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((rule) => rule[1].split(',').some((part) => part.trim() === '.k-sheet-bg'))
+    .map((rule) => rule[2])
+    .join(';')
+  assert.match(sheet, /pointer-events:\s*auto/, 'the sheet sits in the click-through layer and must opt back in')
+})
+
+// 0.2.24: 设置页重新排过版。页脚那行「面板构建」不再出现、版本号挪到页头右上角。
+// 0.2.26: 默认分辨率/默认数量的设置整块删除（尺寸与数量是生成时按模型能力选的事），
+// 接口协议换成「原厂 / OPENAI」单选卡片，模型自动匹配协议。
+await check('settings page shows the version in its header, not a build line', async () => {
+  const tab = await readFile(path.join(root, 'panel/settings-tab.js'), 'utf8')
+  assert.ok(!tab.includes("'k-build'"), 'the build line is gone from the settings page')
+  // 构建号只留在版本胶囊的 title 里：正常看不见，用来分辨「装上了但页面还是旧 bundle」。
+  assert.match(tab, /title: versionTitle/, 'the build number survives only as the chip tooltip')
+  assert.match(tab, /heading: '设置'/, 'the settings page keeps its own header')
+  assert.match(tab, /version: ws\.version/, 'the header carries the version reported by the service')
+
+  const form = await readFile(path.join(root, 'panel/settings.js'), 'utf8')
+  assert.ok(!form.includes('defaultImageSize'), 'the image default size setting is removed')
+  assert.ok(!form.includes('defaultVideoSize'), 'the video default size setting is removed')
+  assert.ok(!form.includes('defaultImageCount'), 'the image default count setting is removed')
+  assert.ok(!form.includes('defaultVideoCount'), 'the video default count setting is removed')
+  assert.ok(!form.includes('SizeChoice'), 'the size picker component is gone with the setting')
+  assert.ok(!form.includes('恢复默认'), 'reset-to-defaults belonged to the removed default rows')
+  assert.match(form, /kset-ver/, 'the version chip is part of the header markup')
+
+  const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const block = (selector) =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((rule) => rule[1].split(',').some((part) => part.trim() === selector))
+      .map((rule) => rule[2])
+      .join(';')
+  assert.match(block('.kc-root .kset-hd'), /display:\s*flex/, 'the header is one row, so the chip can sit beside the title')
+  assert.match(block('.kc-root .kset-ver'), /flex:\s*none/, 'the version chip must not shrink away')
+  assert.ok(!/\.k-build/.test(css), 'the build-line styles are gone with the line')
+})
+
+// 0.2.26 定的是「选完协议模型自动匹配到新协议列表的第一个」。0.2.37 把那一行从
+// 两张带说明的单选卡压成一对胶囊（参数表一行只有 36px，放不下卡片），**行为不变**：
+// 自动匹配、地址跟着默认值走、OpenAI 下没有视频模型。两种协议的解释没有丢，挪到了
+// 这一组的 title 上 —— 行内没有第二行文字可用。
+await check('protocol picker stays a 原厂/OPENAI pair with model auto-matching', async () => {
+  const form = await readFile(path.join(root, 'panel/settings.js'), 'utf8')
+  assert.match(form, /h\(Pills, \{[\s\S]{0,220}label: '接口协议'/, 'the protocol row is one labelled pill pair')
+  assert.match(form, /label: '原厂'/, 'the native option is labeled 原厂')
+  assert.match(form, /label: 'OPENAI'/, 'the openai option is labeled OPENAI')
+  assert.ok(!form.includes('RadioCards'), 'a 36px table row cannot host the radio cards any more')
+
+  // 行为：换协议 → 模型跟着换；只在地址还是默认值时才改地址。
+  assert.match(form, /const switchProtocol = \(next\) =>/, 'switching protocol is still one handler')
+  assert.match(form, /patch\.imageModel = nextImage\.id/, 'the image model follows the new protocol')
+  assert.match(form, /patch\.videoModel = ''/, 'OpenAI has no video model, so that row is cleared')
+  assert.match(form, /from\.baseURL && value\.baseURL === from\.baseURL/, 'only an untouched default address is moved')
+
+  // 说明：原厂/OpenAI 各一句，仍然挂在那一组上（title），没有变成独立的一行字。
+  assert.match(form, /const PROTOCOL_TITLE/, 'the two protocol explanations still exist')
+  assert.match(form, /豆包 Seedream \/ Seedance 原厂协议/, 'the native explanation survives')
+  assert.match(form, /gpt-image-1 \/ DALL·E/, 'the OpenAI explanation survives')
+  assert.match(form, /title: PROTOCOL_TITLE/, 'and rides on the group as a tooltip')
+})
+
+// 0.2.27: 素材网格的三件事 —— 图不许被裁、卡片上不再有提示词、网格画框换成 4:3。
+// 起因是「素材显示的不整齐，有的图片显示不全」：缩略图用 cover 把每张 1:1 的方图
+// 切掉两侧；卡片又带一行截断的提示词，行高被这行文字拉出差异。
+await check('the works grid shows whole pictures and no prompt line', async () => {
+  const cards = await readFile(path.join(root, 'panel/cards.js'), 'utf8')
+  // 只看 WorkCard：放大查看里那行提示词是有用的（看大图时要认得出是哪次生成），
+  // 该消失的是网格卡片上的截断句。
+  const card = cards.slice(cards.indexOf('export function WorkCard'), cards.indexOf('export function sizeLine'))
+  assert.ok(!card.includes("title: work.prompt"), 'the prompt line is gone from the work card')
+  assert.ok(!card.includes('（无提示词）'), 'and so is the no-prompt placeholder it used to print')
+  assert.match(cards, /k-thumb-fg/, 'the thumbnail image carries a class the css can target')
+
+  const css = [await readFile(path.join(root, 'panel/theme.css'), 'utf8'), await readFile(path.join(root, 'panel/extra.css'), 'utf8')]
+    .map((text) => text.replace(/\/\*[\s\S]*?\*\//g, ''))
+    .join('\n')
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }))
+  const declaration = (selector, property) =>
+    rules
+      .filter((rule) => rule.sel.split(',').some((part) => part.trim() === selector))
+      .flatMap((rule) => [...rule.body.matchAll(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+)`, 'g'))])
+      .map((hit) => hit[1].trim())
+      .at(-1) ?? ''
+  assert.match(
+    declaration('.kc-root .thumb .k-thumb-fg', 'object-fit'),
+    /^contain$/,
+    'cover crops every picture that is not 16:9, which is the whole complaint',
+  )
+  assert.match(declaration('.kc-root .grid .thumb', 'aspect-ratio'), /^4 \/ 3$/, 'a 4:3 frame leaves both 1:1 and 16:9 material intact')
+})
+
+// 0.2.27 定的规矩是「表单不许拉满整窗」；0.2.37 换成一行一项的参数表，规矩不变、
+// 形态变了：整张表还是收在一个定宽列里居中，行是三列（标签 / 控件 / 右轨道），
+// 说明只跟标题同一行 —— 用户反复要求的就是这条。
+await check('the settings form is a capped table with one setting per row', async () => {
+  const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }))
+  const declaration = (selector, property) =>
+    rules
+      .filter((rule) => rule.sel.split(',').some((part) => part.trim() === selector))
+      .flatMap((rule) => [...rule.body.matchAll(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+)`, 'g'))])
+      .map((hit) => hit[1].trim())
+      .at(-1) ?? ''
+  assert.match(declaration('.kc-root .kset', 'max-width'), /^\d+px$/, 'the form is capped, not stretched across the window')
+  assert.match(declaration('.kc-root .kset', 'margin'), /auto/, 'and the leftover width becomes symmetric breathing room')
+  // 窄屏那条媒体查询里也有 `.kset-row`，所以直接盯桌面那一条声明。
+  assert.match(
+    css,
+    /\.kc-root \.kset-row \{[^}]*grid-template-columns:\s*104px minmax\(0, 1fr\) 156px/,
+    'one row = label / control / right rail, in three fixed columns',
+  )
+  assert.match(declaration('.kc-root .kset-sec-hd', 'display'), /^flex$/, 'a section head is a single line')
+  assert.ok(!/\.kc-root \.setgrid/.test(css), 'the card grid is gone with the cards')
+  const form = await readFile(path.join(root, 'panel/settings.js'), 'utf8')
+  assert.match(form, /function Row\(\{/, 'rows are one component, not per-field markup')
+  assert.match(form, /class: 'kset-sec'/, 'sections are hairline-separated blocks')
+})
+
+// 0.2.30: 输入框挪进左侧主栏、贴在结果下方——结果只占上面一段，剩下的是提示词的位置。
+// 参数（模型/画面/生成）留在右边一窄列；参考图、提示词、生成按钮仍在同一个 composer 里。
+await check('the bench keeps the composer in the main column, under the result', async () => {
+  const bench = await readFile(path.join(root, 'panel/bench.js'), 'utf8')
+  const form = (name) => bench.slice(bench.indexOf(`function ${name}(`), bench.indexOf('\nfunction ', bench.indexOf(`function ${name}(`) + 10))
+  for (const name of ['ImageForm', 'VideoForm']) {
+    const body = form(name)
+    assert.ok(body, `${name} must exist`)
+    // 表单只剩参数：输入框不在里面了
+    assert.ok(!body.includes('h(Composer,'), `${name} no longer owns the composer`)
+    assert.ok(!body.includes('promptbox'), `${name} no longer renders the prompt`)
+    // 0.2.31: 「画面」「生成」两条分组标题（和右侧横线）去掉了，分组改由间距表达
+    assert.ok(!body.includes('SectionHead'), `${name} drops the 画面/生成 group labels`)
+    assert.match(body, /className: 'k-group'/, `${name} marks the group break with spacing instead`)
+    assert.match(body, /'pform k-flat'/, `${name} opts into the tighter label-free rhythm`)
+  }
+  // composer 落在主栏，紧跟在结果之后（同一个 .k-stage 里，结果在前）
+  const resultAt = bench.indexOf('h(ResultColumn, resultProps(activeMode')
+  const composerAt = bench.indexOf("activeMode === 'img' ? imageComposer")
+  assert.ok(resultAt > -1, 'the main column renders the result')
+  assert.ok(composerAt > resultAt, 'and the composer comes after it, in the same column')
+  assert.ok(bench.indexOf("class: 'k-stage'") < composerAt, 'both live inside .k-stage')
+  // 两个模式的 gate 都提到这一层：输入框不在表单里，空提示词的焦点逻辑也得跟着上来
+  assert.match(bench, /usePromptGate\(img,/, 'the image gate lives in the bench')
+  assert.match(bench, /usePromptGate\(vid,/, 'the video gate lives in the bench')
+  assert.match(bench, /先写一句描述/, 'the gate still names what is missing')
+
+  const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }))
+  const declaration = (selector, property) =>
+    rules
+      .filter((rule) => rule.sel.split(',').some((part) => part.trim() === selector))
+      .flatMap((rule) => [...rule.body.matchAll(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+)`, 'g'))])
+      .map((hit) => hit[1].trim())
+      .at(-1) ?? ''
+  assert.match(declaration('.kc-root .k-stage', 'display'), /^flex$/, 'the main column stacks result and composer')
+  assert.match(declaration('.kc-root .k-flat .prow.k-group', 'margin-top'), /^18px$/, 'the group break is spacing, not a label')
+  assert.match(declaration('.kc-root .k-flat .prow + .prow', 'margin-top'), /^5px$/, 'rows inside a group stay tight')
+  assert.match(declaration('.kc-root .k-compose-foot .gen', 'width'), /^auto$/, 'the key hugs its label inside the box')
+  assert.match(declaration('.kc-root .k-compose-foot .gen', 'margin'), /auto$/, 'and sits at the right end of the action row')
+  // 0.2.34: 主栏合成一个框，功能之间只用发丝线分开
+  assert.match(css, /\.kc-root \.k-stage \{[^}]*border: 1px solid var\(--border\)/, 'the result and the composer share one frame')
+  assert.match(css, /\.kc-root \.k-stage \{[^}]*overflow: hidden/, 'and the frame clips what leans out of it')
+  assert.equal(declaration('.kc-root .k-result', 'max-height'), '', 'the frame sets the height, the result no longer caps itself')
+  assert.match(
+    declaration('.kc-root .k-result', 'flex'),
+    /^1 1 0$/,
+    'and takes the leftover height instead of its content height — a tall video must not push the page open',
+  )
+  assert.match(declaration('.kc-root .k-result .col-h', 'background'), /--surface-2/, 'the 结果 strip carries a tint')
+  assert.match(declaration('.kc-root .k-result .result-empty', 'border'), /^0$/, 'the canvas inside the frame draws no second border')
+  assert.match(declaration('.kc-root .k-compose', 'border-top'), /^1px solid/, 'the composer is the last band, divided by one hairline')
+  assert.equal(declaration('.kc-root .k-compose', 'border'), '0', 'the composer no longer owns a full border')
+  // 0.2.34: 右栏参数表拉成和左框等高 —— 六行均分、行间发丝线、短控件撑满列宽
+  const rail = css.slice(css.indexOf('@media (min-width: 861px)'), css.indexOf('.kc-root .result-empty'))
+  assert.ok(rail.includes('.kc-root .pform.k-flat {'), 'the parameter list becomes one framed table')
+  assert.match(rail, /border-radius: var\(--r-lg\)/, 'and shares the frame radius of the main column')
+  assert.match(rail, /flex: 1 1 0/, 'the rows split the height evenly')
+  assert.match(rail, /border-top: 1px solid var\(--border-soft\)/, 'rows are divided by the same hairlines')
+  assert.match(rail, /\.prow:first-child \{[^}]*background: var\(--surface-2\)/, 'the model row matches the 结果 strip')
+  assert.match(rail, /\.pills button \{[^}]*flex: 1 1 0/, 'short controls fill the column instead of floating')
+  assert.match(css, /@media \(min-width: 861px\)/, 'the table only stretches while the two columns sit side by side')
+
+  const app = await readFile(path.join(root, 'panel/app.js'), 'utf8')
+  assert.match(app, /view-bench/, 'the bench view opts into the full-height layout')
+})
+
+// 0.2.32: 参考图槽位挪到输入框左边并排（3:4 的方块），说明文字搬进占位文案；
+// 占位里那个 `@` 画成一枚键帽 —— textarea 的 placeholder 没法只给一个字符上样式。
+await check('the composer seats the ref slot beside the prompt and draws the @ key', async () => {
+  const bench = await readFile(path.join(root, 'panel/bench.js'), 'utf8')
+  const start = bench.indexOf('function Composer(')
+  assert.ok(start > -1, 'Composer must exist')
+  const composer = bench.slice(start, bench.indexOf('\nfunction ', start + 10))
+  assert.match(composer, /class: 'k-compose-main'/, 'the slot and the prompt share one row')
+  assert.match(composer, /class: `k-compose-refs\$\{/, 'the slots keep their own column')
+  assert.match(composer, /'k-compose-input'/, 'the prompt owns the drawn hint')
+  assert.match(composer, /h\('kbd'/, 'the @ in the hint is a keycap, not punctuation')
+  assert.ok(!composer.includes("class: 'k-compose-top'"), 'the stacked slot row above the prompt is gone')
+  assert.ok(!composer.includes('placeholder:'), 'the browser placeholder gives way to the drawn hint')
+  // 说明文字搬到了占位里：两种模式各说各的那件事
+  assert.match(bench, /上传参考图、输入文字或 @ 主体/, 'the hint names both ways in')
+  assert.match(bench, /上传首帧、输入文字或 @ 主体/, 'video names the first frame instead')
+
+  const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }))
+  const declaration = (selector, property) =>
+    rules
+      .filter((rule) => rule.sel.split(',').some((part) => part.trim() === selector))
+      .flatMap((rule) => [...rule.body.matchAll(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+)`, 'g'))])
+      .map((hit) => hit[1].trim())
+      .at(-1) ?? ''
+  assert.match(declaration('.kc-root .k-compose-main', 'display'), /^flex$/, 'slot and prompt are laid side by side')
+  assert.match(declaration('.kc-root .k-compose-main', 'align-items'), /^flex-start$/, 'the prompt starts at the slot top')
+  // 0.2.34: 提示词块自己带底色 —— 它是「输入框」，用户得一眼看出来
+  // 0.2.35: 输入框比底栏亮一档，亮/暗两套主题里关系一致，所以底色走自己的 token
+  assert.match(declaration('.kc-root', '--field'), /var\(--surface\)$/, 'light: the field is the brightest layer')
+  assert.match(declaration('.kc-root', '--field-band'), /var\(--surface-2\)$/, 'light: the band around it steps back')
+  assert.match(
+    css,
+    /\[data-theme='dark'\] \{[^}]*--field: var\(--surface-2\)[^}]*--field-band: var\(--surface\)/,
+    'dark: the same relationship, with surface-2 as the raised layer',
+  )
+  assert.match(declaration('.kc-root .k-compose', 'background'), /--field-band/, 'the composer band is the recessed layer')
+  assert.match(declaration('.kc-root .k-compose-main', 'background'), /--field/, 'the prompt sits in its own brighter field')
+  assert.match(declaration('.kc-root .k-compose-main', 'border-radius'), /px$/, 'the field is a rounded block')
+  assert.match(
+    css,
+    /\.kc-root \.k-compose:focus-within \.k-compose-main \{[^}]*box-shadow/,
+    'focus lights the field, not the whole band',
+  )
+  assert.match(
+    css,
+    /\.kc-root \.k-compose\.is-req \.k-compose-main \{[^}]*--warn/,
+    'the missing-prompt state also rings the field',
+  )
+  assert.match(declaration('.kc-root .k-ref', 'width'), /^48px$/, 'the slot is a card, not a pill')
+  assert.match(declaration('.kc-root .k-ref', 'height'), /^64px$/, '3:4 —— portraits fill it without being squashed')
+  assert.match(declaration('.kc-root .k-ref', 'border-radius'), /px$/, 'and it has rounded corners')
+  assert.match(declaration('.kc-root .k-compose-ph', 'position'), /^absolute$/, 'the hint floats over the prompt')
+  assert.match(declaration('.kc-root .k-compose-ph', 'pointer-events'), /^none$/, 'clicks fall through to the prompt')
+  assert.match(declaration('.kc-root .k-compose-box', 'min-height'), /^64px$/, 'the box is taller than one line')
+  // 0.2.34: 「生成」不再单独占一行，跟「换个写法」并排
+  assert.match(declaration('.kc-root .k-compose-foot', 'flex-wrap'), /^nowrap$/, 'chips and 生成 share one line')
+  assert.match(declaration('.kc-root .k-compose-foot .chipsrow', 'flex'), /^1 1 auto$/, 'the chips take the free width')
+})
+
+// 0.2.33: 多张参考图叠成一摞（负边距互相压住、各自带角度、带白框），鼠标压到哪张
+// 哪张就扶正放大；角上的 ＋ 从空槽位变成压在摞上的圆钮。视频的两个帧位不算一摞。
+await check('many reference images stack into a fan that opens on hover', async () => {
+  const bench = await readFile(path.join(root, 'panel/bench.js'), 'utf8')
+  assert.match(bench, /const TILTS = \[/, 'each photo in the fan gets an angle')
+  assert.match(bench, /const LIFTS = \[/, 'and a small vertical offset')
+  assert.match(bench, /'--tilt':/, 'the angle travels to CSS as a variable')
+  assert.match(bench, /'--lift':/, 'and so does the offset')
+  // 图片模式才成摞；视频是两个具名帧位，叠起来就分不出首尾了
+  assert.match(bench, /const imageComposer = h\(Composer, \{\s*pile: true,/, 'image refs pile up')
+  assert.ok(!/videoComposer[\s\S]{0,200}pile: true/.test(bench), 'video frames stay side by side')
+  // 有图之后 ＋ 变成圆钮压在摞角上
+  assert.match(bench, /variant: 'badge'/, 'the add slot turns into a badge over the pile')
+
+  const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }))
+  const declaration = (selector, property) =>
+    rules
+      .filter((rule) => rule.sel.split(',').some((part) => part.trim() === selector))
+      .flatMap((rule) => [...rule.body.matchAll(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+)`, 'g'))])
+      .map((hit) => hit[1].trim())
+      .at(-1) ?? ''
+  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref.filled:not(:first-child)', 'margin-left'), /^-28px$/, 'cards overlap instead of marching right')
+  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref.filled', 'rotate'), /--tilt/, 'the fan keeps its angles')
+  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref.filled', 'transform-origin'), /100%$/, 'cards open upward from their bottom')
+  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref.filled:hover', 'transform'), /scale\(2\.1\)/, 'hover blows the photo up so it is legible')
+  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref.filled:hover', 'rotate'), /^0deg$/, 'and straightens it')
+  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref.filled:hover .k-ref-x', 'transform'), /scale\(0\.4/, 'the remove badge scales back down with it')
+  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref-x', 'opacity'), /^0$/, 'no × clutter while the pile sits still')
+  assert.match(declaration('.kc-root .k-ref.is-badge', 'position'), /^absolute$/, 'the add key rides on the pile')
+  assert.match(declaration('.kc-root .k-ref.is-badge', 'border-radius'), /^50%$/, 'as a round button')
+  // 相片框：一摞叠起来时靠这圈边才看得出是好几张
+  assert.match(declaration('.kc-root .k-ref.filled', 'box-shadow'), /^0 0 0 2px/, 'each photo keeps a light frame')
+})
+
+// 0.2.17: people paste the endpoint, not the base. trimBase has to keep the
+// part the plugin appends to, and leave a real base untouched.
+{
+  const { trimBase } = await import('../lib/config.js')
+  const cases = [
+    ['https://test.kamente.com/v1/images/generations', 'https://test.kamente.com/v1'],
+    ['https://test.kamente.com/v1/images/edits/', 'https://test.kamente.com/v1'],
+    ['  https://test.kamente.com/v1/images/generations?x=1#y  ', 'https://test.kamente.com/v1'],
+    ['https://test.kamente.com/v1/models', 'https://test.kamente.com/v1'],
+    ['https://api.openai.com/v1', 'https://api.openai.com/v1'],
+    ['https://test.kamente.com/api/v3', 'https://test.kamente.com/api/v3'],
+  ]
+  for (const [input, want] of cases) {
+    assert.equal(trimBase(input), want, `trimBase(${JSON.stringify(input)})`)
+  }
+}
+
+for (const disposer of disposers) {
+  try {
+    await disposer()
+  } catch {
+    /* ignore */
+  }
+}
+
+console.log(`\n${failures ? `${failures} failed` : 'all plugin checks passed'}`)
+process.exit(failures ? 1 : 0)

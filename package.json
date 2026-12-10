@@ -1,0 +1,67 @@
+{
+  "name": "@kamente/dsh-media-dev",
+  "version": "0.2.38",
+  "description": "K画布: a local Kamente workspace (Seedream images, Seedance videos, ffmpeg films) for DeepSeek Harness.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lei-o/kamente-media.git"
+  },
+  "homepage": "https://lei-o.github.io/kamente-media/",
+  "bugs": {
+    "url": "https://github.com/lei-o/kamente-media/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./lib/*": "./lib/*.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "bin": {
+    "kamente": "./bin/kamente.js"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "client.src.js",
+    "cordis.patch.yml",
+    "bin",
+    "lib",
+    "panel",
+    "scripts",
+    "locale/*.json",
+    "docs/*.md",
+    "docs/preview.svg",
+    "icon.svg"
+  ],
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "serve": "node bin/kamente.js serve",
+    "probe": "node bin/kamente.js probe",
+    "release": "node scripts/release.mjs",
+    "test": "node scripts/build-client.mjs --check && node test/plugin.mjs && node test/update.mjs && node test/smoke.mjs && node test/film.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "kamente",
+    "seedream",
+    "seedance",
+    "image-generation",
+    "video-generation"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
+    }
+  }
+}

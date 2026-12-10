@@ -1,0 +1,1715 @@
+/* Additions on top of the generated theme.css: chrome that only the React panel
+   needs (modal, spinner, status line, real <video> surfaces). */
+
+.kc-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  font-family: var(--font);
+}
+
+/* The panel fills the host tab: header stays, views scroll. */
+.kc-root .panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  box-shadow: none;
+}
+.kc-root .panel-head {
+  flex: 0 0 auto;
+}
+.kc-root .views {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.kc-root .view {
+  padding: 16px 20px 24px;
+}
+
+/* Real media inside the design's frame. */
+.kc-root .frame .pic video,
+.kc-root .frame video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  border-radius: inherit;
+}
+.kc-root .frame .pic img {
+  object-fit: contain;
+  background: #000;
+}
+
+/* Slot remove affordance (the design's slot has no remove button). */
+.kc-root .slot {
+  position: relative;
+  overflow: hidden;
+}
+.kc-root .slot-x {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(6, 8, 10, 0.65);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* ---------- 设置页：一行一项的参数表（0.2.37） ----------
+   0.2.24 那一版是卡片网格：四张卡各带图标、标题和一行说明，字段竖着排，整页
+   929px 高。这一版换成一行一项的参数表：一行 = 一个设置项，标签在左、控件在
+   中、说明与状态贴右沿，节与节只用一条发丝线分开。同一份内容 496px。
+   说明一律跟标题同一行 —— 不再有任何「说明独立占一行」的地方。 */
+.kc-root .kset {
+  display: block;
+  width: 100%;
+  max-width: 848px;
+  margin: 0 auto;
+  padding: 2px 0 0;
+}
+
+/* 页头：标题与版本号同一行，版本号与标题基线对齐 */
+.kc-root .kset-hd {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 0 12px;
+}
+.kc-root .kset-title {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.kc-root .kset-ver {
+  flex: none;
+  height: 19px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+
+/* 分节：一条发丝线分开，不再套卡片 */
+.kc-root .kset-sec {
+  padding: 0;
+}
+.kc-root .kset-sec + .kset-sec {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+}
+/* 节头不带图标：标题和下面七个标签从同一条左边缘起 */
+.kc-root .kset-sec-hd {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  margin-bottom: 2px;
+}
+.kc-root .kset-sec-hd .tt {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text);
+}
+.kc-root .kset-sec-hd .ds {
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kc-root .kset-rail {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+/* ---- 一行 = 一个设置项：标签 / 控件 / 右侧状态或动作 ---- */
+.kc-root .kset-row {
+  display: grid;
+  /* 三列各管一件事：标签固定 104、控件 556、右侧动作轨道 156。
+     三列的起止在每一行都对齐 —— 行读起来才像一张表，而不是七零八落的控件。 */
+  grid-template-columns: 104px minmax(0, 1fr) 156px;
+  align-items: center;
+  gap: 16px;
+  min-height: 36px;
+  margin: 0 -8px;
+  padding: 1px 8px;
+  border-radius: 7px;
+  transition: background var(--dur) ease;
+}
+/* 悬停整行发亮：这一行是「一个设置项」的操作单元，而不是某个输入框 */
+.kc-root .kset-row:hover {
+  background: color-mix(in srgb, var(--surface-3) 55%, transparent);
+}
+.kc-root .kset-lb {
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.35;
+  align-self: center;
+}
+.kc-root .kset-cv {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 556px;
+  justify-self: start;
+  width: 100%;
+}
+/* 不需要满宽的控件（胶囊组）靠左站，别被拉成一条空输入框 */
+.kc-root .kset-cv.auto {
+  width: auto;
+}
+/* 满宽行：只有输出目录用 —— 完整路径比 556 长，这一行吃掉右侧轨道那一列，
+   控件 728，右沿和节头、页脚的右沿落在同一条线上。 */
+.kc-root .kset-row.wide {
+  grid-template-columns: 104px minmax(0, 1fr);
+}
+.kc-root .kset-row.wide .kset-cv {
+  max-width: none;
+}
+.kc-root .kset-row.wide .kset-cv .btn {
+  flex: none;
+}
+/* 主题里的 .sel 按内容宽，不定宽就不跟列长大；模型下拉 364（用户要的宽度，
+   再宽就是一大片空白，再窄 Seedance 2.5 这类名字就截了）。 */
+.kc-root .kset-cv > .sel {
+  width: 364px;
+  max-width: 100%;
+}
+
+/* 右侧轨道：状态点、次要动作都贴在同一个右边缘上，形成一列 */
+.kc-root .kset-act {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+.kc-root .kset-act > * {
+  flex: none;
+}
+/* 轨道里的文字动作：比按钮轻，比纯文字重；文字右沿与轨道边对齐 */
+.kc-root .kset-link {
+  height: 24px;
+  padding: 0 0 0 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-2);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.kc-root .kset-link:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+/* 只读状态：一个点 + 一句话 */
+.kc-root .kset-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+.kc-root .kset-st.ok {
+  color: var(--text-2);
+}
+.kc-root .kset-st.err {
+  color: var(--err-text);
+}
+.kc-root .kset-st.warn {
+  color: var(--warn);
+}
+.kc-root .kset-st .d {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+.kc-root .kset-st.ok .d {
+  background: var(--ok);
+}
+.kc-root .kset-st.err .d {
+  background: var(--err);
+}
+
+/* 行内控件：统一 30px 高，地址与路径用等宽字对齐 */
+.kc-root .kset-row .inp,
+.kc-root .kset-row .sel {
+  height: 30px;
+}
+.kc-root .kset-row .inp {
+  /* 路径比控件长时给省略号（完整值在 title 里），别在词中间被切断 */
+  text-overflow: ellipsis;
+}
+.kc-root .kset-row .inp.mono,
+.kc-root .kset-row .sel.mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+/* 胶囊组沿用主题自带的 3px 内衬，按钮压到 24px：整组 32px，与 30px 的输入框同一档 */
+.kc-root .kset-row .pills {
+  padding: 3px;
+  gap: 3px;
+}
+.kc-root .kset-row .pills button {
+  height: 24px;
+  padding: 0 10px;
+}
+.kc-root .kset-row .btn {
+  height: 30px;
+  padding: 0 11px;
+}
+/* 说明性小字，配在控件旁边（同一行） */
+.kc-root .kset-note {
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Key：默认显示真实头尾各 4 位的掩码，眼睛切明文 ---- */
+.kc-root .kset-key {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.kc-root .kset-key .inp {
+  width: 100%;
+  padding-right: 34px;
+}
+.kc-root .kset-eye {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.kc-root .kset-eye:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.kc-root .kset-eye .i {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- 保存条：贴底，左说状态、右给动作 ---- */
+.kc-root .kset-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border-soft);
+  /* 用面板自己的表面色做底：浅色主题下用 --bg 会变成一条灰带 */
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+.kc-root .kset-foot .save {
+  margin-left: auto;
+}
+.kc-root .k-dirty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--warn);
+}
+.kc-root .k-dirty .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+/* 焦点环：键盘用户的唯一位置线索 */
+.kc-root .kset-row .inp:focus-visible,
+.kc-root .kset-row .sel:focus-visible,
+.kc-root .kset-row .pills button:focus-visible,
+.kc-root .kset-row .btn:focus-visible,
+.kc-root .kset-eye:focus-visible,
+.kc-root .kset-link:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--brand) 70%, transparent);
+  outline-offset: 1px;
+}
+.kc-root .kset-row .inp:focus {
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
+}
+
+/* ---- 窄：标签上移一行，控件与状态并排 ---- */
+@media (max-width: 620px) {
+  .kc-root .kset-row,
+  /* 满宽行也得跟着塌成两行，否则 104px 的标签列会赢过上面那条 .kset-row 规则 */
+  .kc-root .kset-row.wide {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "lb lb" "cv act";
+    row-gap: 5px;
+    align-items: center;
+    padding: 7px 8px;
+  }
+  .kc-root .kset-lb {
+    grid-area: lb;
+    font-size: 12px;
+  }
+  .kc-root .kset-cv {
+    grid-area: cv;
+  }
+  .kc-root .kset-act {
+    grid-area: act;
+  }
+  .kc-root .kset-sec-hd .ds {
+    display: none;
+  }
+}
+.k-muted {
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+.k-errline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--err-text);
+}
+.doterr {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--err);
+  flex: none;
+}
+
+/* Status line under a form */
+.k-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.k-status.ok {
+  color: var(--ok);
+}
+.k-status.err {
+  color: var(--err-text);
+}
+
+/* Inline spinner that keeps the button height */
+.k-spin {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  animation: k-spin 0.7s linear infinite;
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+@keyframes k-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Modal (clip picker, confirmations) — same top layer as the preview */
+.k-sheet-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  background: rgba(4, 6, 9, 0.55);
+  backdrop-filter: blur(2px);
+  padding: 24px;
+  overscroll-behavior: contain;
+  /* The frame-wide layer is click-through; every sheet has to opt back in. */
+  pointer-events: auto;
+}
+.k-sheet.k-sheet-narrow {
+  width: min(420px, 100%);
+}
+/* 和预览框一样：焦点进到框里（tabIndex -1）不该画一圈浏览器默认焦点环 */
+.k-sheet:focus {
+  outline: none;
+}
+.k-sheet-b.k-confirm-b {
+  display: block;
+  padding: 16px 16px 18px;
+}
+.k-confirm {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+/* 危险动作（彻底删除）：实心红，且在禁用时不要还亮着 */
+.kc-root .btn.danger {
+  background: var(--err);
+  border-color: var(--err);
+  color: #fff;
+  font-weight: 600;
+}
+.kc-root .btn.danger:hover {
+  background: var(--err);
+  filter: brightness(1.08);
+}
+.kc-root .btn.danger:disabled {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text-3);
+  filter: none;
+}
+.k-sheet {
+  width: min(720px, 100%);
+  max-height: min(78vh, 640px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.k-sheet-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.k-sheet-t {
+  font-size: 13px;
+  font-weight: 600;
+}
+.k-sheet-h .btn {
+  margin-left: auto;
+}
+.k-sheet-b {
+  padding: 14px;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-content: start;
+}
+.k-sheet-f {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.k-pick {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+}
+.k-pick:hover {
+  border-color: color-mix(in srgb, var(--brand) 45%, var(--border));
+}
+.k-pick .th {
+  aspect-ratio: 16 / 9;
+  background: var(--thumb);
+  overflow: hidden;
+  position: relative;
+}
+.k-pick .th img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.k-pick .nm {
+  padding: 6px 8px 8px;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-pick .dd {
+  padding: 0 8px 8px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+/* 从对话导入 — candidate grid inside the modal */
+.k-imp-head {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+.k-imp-note {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+.k-imp-empty {
+  grid-column: 1 / -1;
+  padding: 26px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.k-imp {
+  position: relative;
+  display: block;
+  /* Square via padding, not aspect-ratio: the grid's auto rows size an
+     aspect-ratio item from its (absolutely positioned, hence zero) content and
+     every tile then overlaps the next row. */
+  height: 0;
+  padding-top: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--thumb);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+.k-imp:hover:not(.off) {
+  border-color: color-mix(in srgb, var(--brand) 45%, var(--border));
+}
+.k-imp.on {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 55%, transparent);
+}
+.k-imp.off {
+  opacity: 0.45;
+  cursor: default;
+}
+/* Absolute, not flow: a percentage-width image with `aspect-ratio` inside an
+   intrinsically-sized block contributes 0 to that block's height, which
+   collapsed every tile to the caption's line box. */
+.k-imp .k-imp-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.k-imp .k-imp-tt {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16px 8px 7px;
+  font-size: 11px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: linear-gradient(180deg, rgba(6, 8, 11, 0), rgba(6, 8, 11, 0.78));
+}
+.k-imp .k-imp-tick,
+.k-imp .k-imp-tag {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 11px;
+  line-height: 1;
+  padding: 4px 6px;
+  border-radius: 999px;
+  box-sizing: content-box;
+}
+.k-imp .k-imp-tick {
+  background: var(--brand);
+  color: #fff;
+}
+.k-imp .k-imp-tag {
+  background: rgba(8, 10, 14, 0.72);
+  color: var(--text-2);
+}
+
+/* 缩略图：整张图完整呈现，不裁切。
+   theme.css 的 `.kc-root .thumb img` 用 cover 把 1:1 / 3:4 的图切掉了两侧——
+   这就是「有的图片显示不全」。这里用更具体的 `.k-thumb-fg` 改成 contain，
+   空出的部分交给框架自带的 --thumb 垫色，行与行、列与列仍然严格对齐。
+   悬停不缩放：前景是整张图，放大它等于再切一次。 */
+.kc-root .thumb .k-thumb-fg {
+  object-fit: contain;
+}
+.kc-root .card:hover .thumb .k-thumb-fg {
+  transform: none;
+}
+
+/* Works grid density: 5 columns by default, stepping down with the panel.
+   0.2.20: was 4 — one more column is what actually makes the thumbnails smaller;
+   shrinking the card by cropping the 16:9 frame would have cut real image content.
+   0.2.27: 网格用 4:3 的画框，而不是 16:9：素材库里 1:1 的方图和 16:9 的视频
+   一样多，16:9 的框会把每张方图压成两条宽垫边。4:3 是两边都只让一点的比例。 */
+.kc-root .grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.kc-root .grid .thumb {
+  aspect-ratio: 4 / 3;
+}
+.kc-root .acts button,
+.kc-root .acts a {
+  white-space: nowrap;
+}
+/* The meta line is 22px tall (time + 4 icons), so its buttons ride at 22px and the
+   row still lines up with the text baseline instead of padding the card out.
+   0.2.27: the prompt line is gone from the card; the body is just the meta row,
+   so padding tightens to match and every card in a row ends at the same height. */
+.kc-root .card .body {
+  padding: 5px 9px 6px;
+}
+.kc-root .card .m {
+  margin-top: 0;
+}
+.kc-root .card .m .acts {
+  margin: 0 0 0 auto;
+  flex: none;
+}
+.kc-root .card .m .acts button,
+.kc-root .card .m .acts a {
+  height: 22px;
+  padding: 0 5px;
+  gap: 0;
+}
+@media (max-width: 1180px) {
+  .kc-root .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 940px) {
+  .kc-root .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .kc-root .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .kc-root .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 批量删除（0.2.23）：进入选择模式后整张卡就是一个复选框。选择标记压在缩略图
+   右上角（类型标签在左上、尺寸在右下），未选是空心框、选中点亮——卡片上不再
+   有放大和操作按钮，所以点哪里都只是勾选。 */
+.kc-root .card.k-pickable {
+  user-select: none;
+}
+.kc-root .card.k-pickable:hover {
+  transform: none;
+}
+.kc-root .card.k-pickable.on {
+  border-color: var(--brand);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.kc-root .k-selm {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: 5px;
+  background: rgba(6, 8, 11, 0.5);
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+.kc-root .card.on .k-selm {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+.kc-root .k-selbar .k-selc {
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- composer（0.2.29）----------
+   参考图、提示词、生成按钮合成一个框：左上角是「＋ 添加参考图」的占位，点开就是
+   素材/本地路径选择器；写提示词在框里；主按钮落在框内右下角，文字只有「生成」。
+   原来三块各占一行（参考图分组、提示词分组、通栏按钮），现在是「给料 → 写字 → 按」
+   一个动作里完成。
+   0.2.34：外框由 .k-stage 统一画了，这块不再自己是一张卡——只剩顶上一条分界线，
+   提示词块（.k-compose-main）自己带底色，那块底色才是「输入框」。
+   0.2.35：输入框和它所在的底栏底色互换——输入框是「更亮的一层」，底栏是「退后一
+   层」。亮色下最亮的一层是白、退后的一层是 surface-2；暗色下正好相反（surface-2
+   才是升起来的那一档）。所以这里不写死 surface / surface-2，用一对自己的 token，
+   两个主题各自定义，视觉关系一致：输入框永远比底栏亮一档。 */
+.kc-root {
+  --field: var(--surface);
+  --field-band: var(--surface-2);
+}
+.kc-root[data-theme='dark'] {
+  --field: var(--surface-2);
+  --field-band: var(--surface);
+}
+.kc-root .k-compose {
+  display: grid;
+  margin-top: 0;
+  padding: 14px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--field-band);
+}
+/* 焦点信号画在提示词块上：框不再是一张卡，亮它的边等于亮整条底栏。两层状态
+   （聚焦 / 缺提示词）都只画这一圈，输入框自己不再画浏览器默认的焦点框。 */
+.kc-root .k-compose:focus-within .k-compose-main {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 55%, transparent);
+}
+.kc-root .k-compose.is-req .k-compose-main {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 62%, transparent);
+}
+/* 0.2.32：槽位和输入框并排——左边一列方块，右边写字。槽位不再占一整行，
+   输入框的第一行和槽位顶边齐平，读起来是「先放料，再说话」。
+   0.2.35：整块 = 输入框本体，比底栏亮一档（--field），落在灰底上就是一块可写的
+   白板。 */
+.kc-root .k-compose-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--field);
+}
+.kc-root .k-compose-refs {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+  /* 参考图一多不能把输入框挤成一条缝：满了就往第二行折。 */
+  max-width: 55%;
+}
+.kc-root .k-compose-input {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* 占位自己画，不用浏览器给的：`@` 要画成一枚键帽，而 placeholder 只有一种样式。
+   比正文灰一档（--text-3 是「值」的颜色），读着像提示，不像已经写进去的话。 */
+.kc-root .k-compose-ph {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 0 2px;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--text-3) 82%, transparent);
+  font-size: 13px;
+  line-height: 1.6;
+  pointer-events: none;
+}
+.kc-root .k-compose-ph kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 19px;
+  margin: 0 2px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1;
+  vertical-align: 1px;
+}
+/* 空槽位：3:4 的方块（48×64），中间一个 ＋；填上之后是同样大小的缩略图，× 在角上。
+   参考图大多是立幅或方图，3:4 的槽位放进这两种都不至于被挤扁。 */
+.kc-root .k-ref {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 48px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface-3);
+  color: var(--text-3);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--dur) ease,
+    color var(--dur) ease;
+}
+.kc-root .k-ref:hover {
+  background: color-mix(in srgb, var(--brand) 16%, var(--surface-3));
+  color: var(--text);
+}
+.kc-root .k-ref-cap {
+  font-size: 9.5px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+.kc-root .k-ref.filled {
+  position: relative;
+  width: 48px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background-size: cover;
+  background-position: center;
+  /* 白框是相片的边框：一摞叠起来时，靠这圈边才看得出是好几张，而不是一张花图。 */
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--text) 55%, transparent),
+    0 2px 7px rgba(0, 0, 0, 0.38);
+  cursor: pointer;
+}
+/* 0.2.33：相片摞。参考图一多，横着排会把输入框挤成一条缝（4 张就吃掉 210px），
+   所以改成负边距互相压住：每张只露 20px，4 张从 210px 收到 114px。
+   角上的 ＋ 也从槽位变成压在摞上的圆钮 —— 它现在说的是「往这摞上加一张」。 */
+.kc-root .k-compose-refs.is-pile {
+  position: relative;
+  gap: 0;
+}
+.kc-root .k-compose-refs.is-pile .k-ref.filled {
+  rotate: var(--tilt, 0deg);
+  translate: 0 var(--lift, 0px);
+  transform-origin: 0% 100%;
+  transition:
+    rotate var(--dur) ease,
+    translate var(--dur) ease,
+    transform var(--dur) ease,
+    box-shadow var(--dur) ease;
+}
+.kc-root .k-compose-refs.is-pile .k-ref.filled:not(:first-child) {
+  margin-left: -28px;
+}
+/* 鼠标压到哪一张，哪一张就扶正、抬起、放大 —— 48px 的缩略图不放大根本认不出是哪张。
+   从左上角往外长（transform-origin 在左下），于是它朝上方那片空处展开，不盖住按钮。 */
+.kc-root .k-compose-refs.is-pile .k-ref.filled:hover,
+.kc-root .k-compose-refs.is-pile .k-ref.filled:focus-visible {
+  rotate: 0deg;
+  translate: 0 -6px;
+  transform: scale(2.1);
+  z-index: 5;
+  outline: none;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--text) 55%, transparent),
+    0 16px 38px rgba(0, 0, 0, 0.55);
+}
+/* 摞在一起时，每张角上的 × 会把整摞糊满小圆点；摊开的时机就是悬停，那时才露出来。 */
+.kc-root .k-compose-refs.is-pile .k-ref-x {
+  top: 1px;
+  right: 1px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) ease;
+}
+.kc-root .k-compose-refs.is-pile .k-ref.filled:hover .k-ref-x,
+.kc-root .k-compose-refs.is-pile .k-ref.filled:focus-visible .k-ref-x {
+  opacity: 1;
+  pointer-events: auto;
+  /* 卡片被放大了 2.1 倍，× 得反向缩回去，否则跟着长成 34px 的大圆 */
+  transform: scale(0.476);
+  transform-origin: 100% 0;
+}
+.kc-root .k-ref.is-badge {
+  position: absolute;
+  right: -12px;
+  bottom: -8px;
+  z-index: 4;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 24%, var(--surface-3));
+  color: var(--text);
+  gap: 0;
+  /* 一圈和输入框同色的外环：压在相片上也不会和照片糊在一起 */
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--surface-2) 94%, transparent),
+    0 4px 12px rgba(0, 0, 0, 0.45);
+}
+.kc-root .k-ref.is-badge:hover {
+  background: color-mix(in srgb, var(--brand) 62%, var(--surface-3));
+  color: var(--brand-ink);
+}
+.kc-root .k-ref-x {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(8, 10, 13, 0.86);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  /* 一圈白边：× 落在照片的右上角，碰巧那张照片那里也是深色时，光靠黑底看不清 */
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.72);
+  cursor: pointer;
+}
+/* 看得见的只有 16px，点得到的是 26px：缩略图角上的小圆点不该要求瞄准。 */
+.kc-root .k-ref-x::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+.kc-root .k-ref-x:hover {
+  background: var(--err);
+}
+/* 框里的输入区：这块灰底本身就是「输入框」，里面不再画第二个边框。高度给到 64px
+   —— 比一行字高，看得出「接着往下写」，又不至于把下半截撑得很空。 */
+.kc-root .k-compose-box {
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: none;
+}
+.kc-root .k-compose-box:focus,
+.kc-root .k-compose-box:focus-visible {
+  border: 0;
+  outline: none;
+}
+.kc-root .k-compose-note {
+  padding: 2px 2px 0;
+  font-size: 11.5px;
+  color: var(--warn);
+}
+/* 0.2.34：换个写法和「生成」回到同一行——输入区已经是独立的一块，按钮不必再自己
+   占一行，「写什么」和「发出去」在同一行读成一个动作。chips 还是可以折行，
+   折行时按钮靠右不动。 */
+.kc-root .k-compose-foot {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 0;
+}
+.kc-root .k-compose-foot .chipsrow {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-top: 0;
+}
+/* 主按钮跟「换个写法」同一行、靠右：宽度跟着文字，不再是一条通栏 */
+.kc-root .k-compose-foot .gen {
+  flex: none;
+  width: auto;
+  height: 32px;
+  margin: 0 0 0 auto;
+  padding: 0 18px;
+  font-size: 13px;
+}
+
+/* 0.2.31：参数表里的「画面」「生成」两条分组标题（连同右边那条横线）删掉了。
+   分组交给间距：组内 5px 的密排，换组 18px，模型行之后 14px。删掉标题空出来的
+   高度正好用来把行距放松——不然六行挤成一坨，比有标题时更难读。
+   `.k-flat` 只加在图片 / 视频这两个表单上：编排页还保留自己的分组标题。 */
+.kc-root .k-flat .prow + .prow {
+  margin-top: 5px;
+}
+.kc-root .k-flat .prow.k-group {
+  margin-top: 18px;
+}
+.kc-root .k-flat .prow.head + .prow {
+  margin-top: 14px;
+}
+
+/* Bench: 结果列是一块画布、表单是一栏面板，两栏共用一条基线。0.2.28 起表单比
+   以前短（提示词挪到按钮下方），左列如果还按内容高度收尾，整屏就会剩下半列表白；
+   于是两栏等高，空状态把剩下的高度吃掉，右边再长也不会出现「断掉一半」的构图。 */
+.kc-root .bencols {
+  align-items: stretch;
+}
+/* 0.2.34：主栏合成一个框。结果和输入原来是两张各自描边的卡，中间还要留一段空档，
+   读起来像两件不相干的事；现在一张外框，功能之间只用 1px 发丝线分开：
+   标题条 / 结果区 / 输入区 / 操作行。框上 overflow:hidden —— 参考图悬停放大的那
+   一下本来会溢出到框外，现在被框裁在框内。 */
+.kc-root .k-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: var(--surface);
+}
+/* 结果区：占满上半段。高度交给外框，自己不再封顶——两栏等高以后，封顶只会在
+   下面留出一段死白，滚动交给 .k-result-body。
+   0.2.36：basis 写 0，不写 auto。auto 是「按内容高度要地方」，一条 16:9 的视频在
+   1000px 宽的栏里要 580px，会把外框和整页一起顶高（右边参数表跟着拉成六条巨行）；
+   0 才是「拿剩下的」，内容再高也在框里滚。 */
+.kc-root .k-result {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 240px;
+}
+/* 标题条：和内凹的提示词块同一个灰，两条灰带上下呼应，中间的画布才是白的。 */
+.kc-root .k-result .col-h {
+  margin: 0;
+  padding: 12px 16px 11px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--surface-2);
+}
+/* 四张图排一行，而不是两行两列：主栏宽了以后，一行四张既看得清又不用在结果区里滚。 */
+.kc-root .k-result .imgrid {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+/* 0.2.36：视频按画布的高度适配，不按栏宽算。16:9 在 1000px 宽的栏里按宽度算是
+   585px，而画布只剩 300 多——等于把画面裁掉一半（原来结果区封顶时也一样）。
+   现在画面撑满可用高度、宽度按比例走，框跟着画面收窄居中，剩下的空处留白。 */
+.kc-root .k-result .frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 1 auto;
+  width: fit-content;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+}
+.kc-root .k-result .frame .pic {
+  flex: none;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+}
+.kc-root .k-result-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px 16px 16px;
+  overflow: auto;
+}
+/* 空状态就是这块白底画布本身：外框已经画了边，里面再描一圈就是框里有框。 */
+.kc-root .k-result .result-empty {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 20px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+/* 工作台占满可视高度：结果贴着顶部，输入框贴着面板底边。窗口高时，中间空出来的
+   那块就是画布本身；窗口矮时整页照常滚动，输入框跟着内容走。 */
+.kc-root .view.is-on.view-bench {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.kc-root .view-bench > .bencols {
+  flex: 1 1 auto;
+}
+/* 分段控件是个内联控件，不是通栏——它在列向 flex 里会被拉满整行。 */
+.kc-root .view-bench > .modes {
+  align-self: flex-start;
+}
+/* 0.2.28：900–1080 仍然左右并排——表单在这个宽度上还能舒服地站一栏，结果区也还
+   有 400px 以上；到 860 以下才真的堆叠，堆叠时表单收在 640px，不让 56px 的标签列
+   横跨八百多像素。 */
+@media (max-width: 1080px) and (min-width: 861px) {
+  .kc-root .bencols {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    gap: 18px;
+  }
+}
+@media (max-width: 860px) {
+  /* 堆叠之后，表单不该跟着结果区一起拉满：56px 的标签列横跨八百像素，控件之间
+     全是空走道。收在 640px 并居中——它变成一栏自己的表单，而不是被拉长的一行。 */
+  .kc-root .bencols > .pform {
+    max-width: 640px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+/* 0.2.34：参数表拉成和左框等高的一张表。六行均分高度、行间 1px 线，第一行（模型）
+   跟「结果」标题条一个灰。短控件（png/jpeg、关/开）顺带撑满列宽——32px 的小按钮
+   坐在 90px 高的行里会显得悬空。
+   只在两栏并排时生效：堆叠以后每行要回到自然高度，flex:1 会把行压成 0。 */
+@media (min-width: 861px) {
+  .kc-root .pform.k-flat {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+    background: var(--surface);
+  }
+  .kc-root .pform.k-flat > .prow {
+    flex: 1 1 0;
+    min-height: 0;
+    align-items: center;
+    padding: 0 16px;
+    border-top: 1px solid var(--border-soft);
+  }
+  .kc-root .pform.k-flat > .prow + .prow {
+    margin-top: 0;
+  }
+  .kc-root .pform.k-flat > .prow:first-child {
+    border-top: 0;
+    background: var(--surface-2);
+  }
+  .kc-root .pform.k-flat > .prow > .pv {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-width: 0;
+  }
+  .kc-root .pform.k-flat .pills {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .kc-root .pform.k-flat .pills button {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+  }
+  .kc-root .pform.k-flat .inp.num {
+    width: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .kc-root .pform.k-flat .pval {
+    flex: none;
+  }
+}
+.kc-root .result-empty {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 200px;
+  color: var(--text-3);
+  text-align: center;
+  padding: 28px 16px;
+}
+.kc-root .k-progress {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+}
+.kc-root .k-progress .bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.kc-root .k-progress .bar span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  transition: width 300ms ease;
+}
+.kc-root .k-progress .ln {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.kc-root .k-progress .ln .push {
+  margin-left: auto;
+}
+.kc-root .k-error {
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--err) 55%, var(--border));
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--err) 10%, var(--surface-2));
+  display: grid;
+  gap: 8px;
+}
+.kc-root .k-error .m {
+  font-size: 12px;
+  color: var(--err-text);
+  word-break: break-word;
+}
+
+/* ---- 更新：版本胶囊 + 更新卡 -------------------------------------------- */
+
+.kc-root .k-ver {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.kc-root .k-ver:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.kc-root .k-ver.is-new {
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
+  background: var(--brand-soft);
+  color: var(--brand-text);
+  font-weight: 600;
+}
+.kc-root .k-ver.is-ready {
+  border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: var(--ok);
+  font-weight: 600;
+}
+.kc-root .k-ver .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.kc-root .k-upd {
+  display: grid;
+  gap: 10px;
+  font-size: 12px;
+}
+/* The sheet body is a 3-column grid; the update card spans all of it. */
+.k-sheet-b > .k-upd {
+  grid-column: 1 / -1;
+}
+.kc-root .k-upd-rows {
+  display: grid;
+  gap: 6px;
+}
+.kc-root .k-upd-rows > div {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.kc-root .k-upd-rows .k {
+  width: 72px;
+  flex: none;
+  color: var(--text-3);
+}
+.kc-root .k-upd-rows .new {
+  color: var(--brand-text);
+  font-weight: 600;
+}
+.kc-root .k-upd-notes {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 3px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.kc-root .k-upd-act {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.kc-root .k-upd-act .k-ok {
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.kc-root .k-upd-cmd {
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.kc-root .k-upd-cmd code {
+  font-size: 11px;
+  color: var(--text-2);
+  word-break: break-all;
+}
+.kc-root .k-hint {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+.kc-root .k-hint.warn {
+  color: var(--err-text);
+}
+.kc-root .k-upd-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ---------- 放大查看（0.2.9）：点击素材全屏看，视频在原地点一下播放/暂停 ---------- */
+.kc-root .k-thumb-open {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  cursor: zoom-in;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+/* 标签与角标要能透出按钮的点击区，但不抢鼠标 */
+.kc-root .thumb .tag,
+.kc-root .thumb .pill {
+  z-index: 3;
+  pointer-events: none;
+}
+.kc-root .k-thumb-open .i {
+  /* border-box 会把 14px 的图标盒连 padding 一起吃光，图标就只剩一个黑点 */
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 999px;
+  background: rgba(6, 8, 10, 0.55);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  transform: scale(0.9);
+  transition: transform 140ms ease;
+}
+.kc-root .thumb:hover .k-thumb-open,
+.kc-root .k-thumb-open:focus-visible {
+  opacity: 1;
+}
+.kc-root .thumb:hover .k-thumb-open .i,
+.kc-root .k-thumb-open:focus-visible .i {
+  transform: scale(1);
+}
+
+.kc-root .k-pic-open {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 8px;
+  background: rgba(6, 8, 10, 0.55);
+  color: #fff;
+  cursor: zoom-in;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+.kc-root .frame:hover .k-pic-open,
+.kc-root .k-pic-open:focus-visible {
+  opacity: 1;
+}
+
+.kc-root .k-pick-zoom {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: rgba(6, 8, 10, 0.6);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+.kc-root .imgpick:hover .k-pick-zoom,
+.kc-root .imgpick:focus-visible .k-pick-zoom {
+  opacity: 1;
+}
+
+/* 浮层（预览、弹窗）统一挂在 <body> 上，见 panel/runtime.js 的 layer()。
+   宿主的聊天面板可以带 transform / overflow / contain，`position:fixed` 一旦落进这种
+   祖先里就只相对于那块面板定位——遮罩只盖住面板，旁边的工具栏和菜单照样能点。
+   display:contents 让这层包装自己不产生盒子，只把 .kc-root 的 token 继承下去。 */
+.kc-root.k-layer {
+  display: contents;
+}
+
+/* 素材预览：整窗遮罩 + 居中的框。
+   z-index 用生态里「最上层」的常见值（dsh-better-sidebar 等也用它），要压过宿主的
+   标题栏、浮动面板和菜单，否则它们比遮罩高，就只有看着变暗、实际点得到。
+   顶部留 52px 是给 DSH 标题栏按钮（最小化/最大化/关闭）让位——那一层由系统画在网页
+   之上，遮罩盖不住也无法拦截，只能让 X 留在框里、离窗口关闭足够远。 */
+.k-lb {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  padding: 52px 24px 28px;
+  background: rgba(4, 6, 9, 0.78);
+  backdrop-filter: blur(4px);
+  overscroll-behavior: contain;
+  /* 宿主那一层是 click-through 的（配套的入口自己开回 pointer events），
+     遮罩必须显式开回来，否则「看得见点不到」。 */
+  pointer-events: auto;
+}
+.k-lb-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* 92% / 84%：面板再窄也留出遮罩，预览永远是「一个框」而不是铺满 */
+  width: min(1040px, 92%);
+  height: min(720px, 84%);
+  background: #0b0e12;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 26px 72px rgba(0, 0, 0, 0.62);
+}
+/* The box is focused programmatically so the keyboard starts inside the dialog;
+   that is not a keyboard affordance worth drawing a ring around. */
+.k-lb-box:focus {
+  outline: none;
+}
+/* 媒体区绝对定位吃掉信息条以外的全部高度，否则大视频会把信息条顶出框 */
+.k-lb-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #06080b;
+}
+.k-lb-stage img.k-lb-media,
+.k-lb-stage video.k-lb-media {
+  position: absolute;
+  inset: 10px;
+  width: calc(100% - 20px);
+  height: calc(100% - 20px);
+  display: block;
+  object-fit: contain;
+}
+.k-lb-stage video.k-lb-media {
+  border-radius: 6px;
+  background: #000;
+  cursor: pointer;
+}
+.k-lb-bar {
+  position: relative;
+  flex: 0 0 auto;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(8, 10, 13, 0.9);
+  color: #e9ebee;
+}
+.k-lb-meta {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.k-lb-meta .t {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 52vw;
+}
+.k-lb-meta .s {
+  font-size: 11.5px;
+  opacity: 0.62;
+}
+.k-lb-bar .push {
+  margin-left: auto;
+}
+.k-lb-bar .btn {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #e9ebee;
+}
+.k-lb-bar .btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+/* 关闭只有这一个入口，落在框的右上角（不是窗口的右上角）。
+   `.kc-root` 前缀不是随手写的：theme.css 的 `.kc-root button{color:inherit}` 是
+   (0,1,1)，比裸 `.k-lb-x` 的 (0,1,0) 高一级，会把这里的 color 顶掉、让图标继承
+   `--text`。深色主题下 --text 恰好也是 #e9ebee，所以一直没暴露；浅色主题下
+   --text 是 #14171c，深色半透明底 + 近黑图标 = 看不见的按钮。
+   另外底色要比照片深、描边要亮，白墙黑桌两种照片上都成立（对比度 ≥ 3:1）。 */
+.kc-root .k-lb-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(6, 8, 11, 0.72);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+  color: #f2f4f7;
+  cursor: pointer;
+  transition: background 0.12s ease, box-shadow 0.12s ease, color 0.12s ease;
+}
+.kc-root .k-lb-x:hover,
+.kc-root .k-lb-x:focus-visible {
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4), 0 6px 18px rgba(0, 0, 0, 0.45);
+  color: #ffffff;
+}
+
+
+/* ---------------------------------------------------------------- radio cards
+   0.2.26 接口协议的「原厂 / OPENAI」单选卡片。样式全部走主题变量（深浅两套
+   主题都成立）；说明文字自带颜色，不靠继承，避免 .kc-root button{color:inherit}
+   把它顶掉。 */
+.kc-root .k-radio {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.kc-root .k-radio-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 12px;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: border-color var(--dur) ease, background var(--dur) ease, box-shadow var(--dur) ease;
+}
+/* 0.2.27: 说明一行放得下（960px 卡内每个选项 ~440px），多余的第二行留白
+   会让协议卡看起来比其他字段胖一截。 */
+.kc-root .k-radio-opt .k-radio-d {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kc-root .k-radio-opt:hover {
+  border-color: var(--text-3);
+}
+.kc-root .k-radio-opt:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.kc-root .k-radio-opt .k-radio-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-3);
+  background: transparent;
+  transition: border-color var(--dur) ease, box-shadow var(--dur) ease;
+}
+.kc-root .k-radio-opt .k-radio-tx {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.kc-root .k-radio-opt .k-radio-t {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.kc-root .k-radio-opt .k-radio-d {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+/* 选中的卡：描边 + 圆点填充都用 --brand，选中态不依赖文字颜色变化。 */
+.kc-root .k-radio-opt.on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.kc-root .k-radio-opt.on .k-radio-dot {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: inset 0 0 0 2.5px var(--surface);
+}
+.kc-root .k-radio-opt:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
