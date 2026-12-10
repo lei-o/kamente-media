@@ -90,3 +90,23 @@ jobs:
           git add -A
           git commit -m "chore: publish ${GITHUB_REF_NAME}" || echo "清单没有变化"
           git push origin HEAD:gh-pages
+
+      # npm 是第三条安装通道（`npm i @kamente/dsh-media-dev`），和 Release、Pages
+      # 互不依赖：这一步放最后，且没有 NPM_TOKEN 时只留一条 notice，不让缺密钥
+      # 把能跑的发版搞挂。已发布过的版本直接跳过，重推标签也安全。
+      - name: 发布到 npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "::notice::没有配置 NPM_TOKEN，跳过 npm 发布"
+            exit 0
+          fi
+          version="$(node -p "require('./package.json').version")"
+          if npm view "@kamente/dsh-media-dev@${version}" version >/dev/null 2>&1; then
+            echo "::notice::npm 上已经有 @kamente/dsh-media-dev@${version}，跳过"
+            exit 0
+          fi
+          npm config set //registry.npmjs.org/:_authToken "$NODE_AUTH_TOKEN"
+          npm publish dist/releases/*.tgz --access public

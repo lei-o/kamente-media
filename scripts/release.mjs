@@ -150,7 +150,7 @@ const manifest = {
 const manifestPath = path.join(dist, 'update.json')
 await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
 
-console.log(`K画布 ${version}`)
+console.log(`Kmedia ${version}`)
 console.log(`  ↓ 上传这两个文件（保持相对路径不变）`)
 console.log(`    ${path.relative(root, manifestPath)}  →  media/update/update.json`)
 console.log(`    ${path.relative(root, target)}  →  media/update/releases/${file}`)
