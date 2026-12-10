@@ -3,8 +3,9 @@
  * exercise what DSH would see — registered tools, the two web routes, and the
  * API proxy in front of the in-process service.
  *
- * `@deepseek-ai/dsh-tools` and `schemastery` resolve to local test shims under
- * node_modules/ (never shipped). Run `node test/plugin.mjs`.
+ * `@deepseek-ai/dsh-tools` and `@deepseek-ai/schemastery` are the published
+ * packages listed under devDependencies (no hand-made stub under node_modules),
+ * so a clean clone only needs `npm install`. Run `node test/plugin.mjs`.
  */
 import assert from 'node:assert/strict'
 import os from 'node:os'
@@ -170,16 +171,19 @@ await check('eight tools are registered, including the update helper', () => {
     'kamente_works',
   ])
   const image = tools.find((tool) => tool.name === 'kamente_image')
-  assert.equal(image.parameters.prompt.required, true)
-  assert.equal(image.parameters.width.type, 'integer')
+  // 真包的 `defineTool` 把扁平参数表编译成 JSON Schema：单个属性在 `properties`
+  // 下，必填项汇总成根上的 `required` 数组（属性自己的 schema 里不再有 required）。
+  const requiredOf = (tool) => tool.parameters.required ?? []
+  assert.ok(requiredOf(image).includes('prompt'), 'prompt is required')
+  assert.equal(image.parameters.properties.width.type, 'integer')
   // 0.2.24: 尺寸可以不传，服务端按设置里的「默认分辨率」补。
-  assert.ok(!image.parameters.width.required, 'width must be optional; the service fills the default')
+  assert.ok(!requiredOf(image).includes('width'), 'width must be optional; the service fills the default')
   const video = tools.find((tool) => tool.name === 'kamente_video')
-  assert.ok(!video.parameters.height.required, 'height must be optional too')
+  assert.ok(!requiredOf(video).includes('height'), 'height must be optional too')
   assert.match(image.description, /default resolution/i)
   assert.ok(image.description.length > 40)
   const update = tools.find((tool) => tool.name === 'kamente_update')
-  assert.equal(update.parameters.action.required, true)
+  assert.ok(requiredOf(update).includes('action'), 'action is required')
   assert.match(update.description, /install_bundle/)
 })
 
@@ -263,6 +267,36 @@ await check('an invalid model is refused with a readable message', async () => {
   const value = await video.execute({ prompt: 'x', model: 'doubao-seedance-9.9', width: 1280, height: 720 })
   assert.equal(value.ok, false)
   assert.match(value.message, /未知模型/)
+})
+
+// 参考图是「本机任意路径」这个能力唯一的口子：它读文件、转 base64、交给上游。
+// 两条底线：状态目录（有 api-key / token）不许读，非图片内容不许当图发。
+await check('a reference cannot read the state directory or a non-image file', async () => {
+  const route = routes.find((entry) => entry.path === '/kamente-media/api')
+  const post = (body) =>
+    call(route, '/kamente-media/api/generate', { method: 'POST', body: JSON.stringify(body) })
+
+  const stateDirRef = await post({ kind: 'image', prompt: 'x', refs: [path.join(stateDir, 'api-key')] })
+  assert.equal(stateDirRef.status, 400, '自己把钥匙寄出去是必须挡住的')
+  assert.match(stateDirRef.body, /状态目录/)
+
+  const note = path.join(os.tmpdir(), `kamente-not-an-image-${process.pid}.txt`)
+  await writeFile(note, 'this is not an image')
+  const notImage = await post({ kind: 'image', prompt: 'x', refs: [note] })
+  assert.equal(notImage.status, 400)
+  assert.match(notImage.body, /不是支持的图片格式/)
+})
+
+await check('saving settings answers with the resolved output directory', async () => {
+  const route = routes.find((entry) => entry.path === '/kamente-media/api')
+  const res = await call(route, '/kamente-media/api/config', {
+    method: 'POST',
+    body: JSON.stringify({ watermark: false }),
+  })
+  assert.equal(res.status, 200)
+  const body = JSON.parse(res.body)
+  assert.equal(typeof body.outputDir, 'string', 'the panel reads body.outputDir after a save')
+  assert.ok(path.isAbsolute(body.outputDir), '打开目录 needs an absolute path')
 })
 
 await check('file URLs are rewritten to the proxy prefix', async () => {
@@ -534,11 +568,11 @@ await check('settings page shows the version in its header, not a build line', a
 // 两张带说明的单选卡压成一对胶囊（参数表一行只有 36px，放不下卡片），**行为不变**：
 // 自动匹配、地址跟着默认值走、OpenAI 下没有视频模型。两种协议的解释没有丢，挪到了
 // 这一组的 title 上 —— 行内没有第二行文字可用。
-await check('protocol picker stays a 原厂/OPENAI pair with model auto-matching', async () => {
+await check('protocol picker stays a 原厂/OpenAI pair with model auto-matching', async () => {
   const form = await readFile(path.join(root, 'panel/settings.js'), 'utf8')
   assert.match(form, /h\(Pills, \{[\s\S]{0,220}label: '接口协议'/, 'the protocol row is one labelled pill pair')
   assert.match(form, /label: '原厂'/, 'the native option is labeled 原厂')
-  assert.match(form, /label: 'OPENAI'/, 'the openai option is labeled OPENAI')
+  assert.match(form, /label: 'OpenAI'/, 'the openai option is spelled OpenAI, not OPENAI')
   assert.ok(!form.includes('RadioCards'), 'a 36px table row cannot host the radio cards any more')
 
   // 行为：换协议 → 模型跟着换；只在地址还是默认值时才改地址。
@@ -552,6 +586,30 @@ await check('protocol picker stays a 原厂/OPENAI pair with model auto-matching
   assert.match(form, /豆包 Seedream \/ Seedance 原厂协议/, 'the native explanation survives')
   assert.match(form, /gpt-image-1 \/ DALL·E/, 'the OpenAI explanation survives')
   assert.match(form, /title: PROTOCOL_TITLE/, 'and rides on the group as a tooltip')
+})
+
+// 0.2.43: ffmpeg 那一行只说现状、只给该给的动作。装了 → 占位符就是检测到的路径；
+// 没装 → 「未检测到ffmpeg」，主按钮也是「安装」而不是「检测」。有没有新版由服务端
+// 问上游决定，没有就灰着 —— 灰是状态，不是坏了。
+await check('the ffmpeg row puts the detected path in the placeholder and greys 更新 without one', async () => {
+  const form = await readFile(path.join(root, 'panel/settings.js'), 'utf8')
+  assert.match(form, /ffmpegFound \? ffmpegView\.path : '未检测到ffmpeg'/, 'placeholder = the detected path, or 未检测到ffmpeg')
+  assert.ok(!form.includes('ffmpegStatus'), 'the separate 已找到/找不到 status span is gone')
+  assert.match(form, /disabled: busy !== null \|\| !ffmpegNewer/, '更新 is disabled unless upstream is newer')
+  assert.match(form, /children: '更新'/, 'the label is 更新')
+  assert.match(form, /startInstall\(\{ upgrade: true \}\)/, '更新 asks the server for an upgrade, not a plain install')
+  assert.match(form, /children: '重新检测'/, 'with an ffmpeg on disk the primary action is 重新检测')
+  assert.match(form, /children: '安装'/, 'without one the primary action is 安装')
+  assert.match(form, /ffmpegUpdate\?\.pending/, 'while the check is in flight the button says so instead of lying')
+
+  const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const block = (selector) =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((rule) => rule[1].split(',').some((part) => part.trim() === selector))
+      .map((rule) => rule[2])
+      .join(';')
+  assert.match(block('.kc-root .kset-ver'), /margin-left:\s*auto/, 'the version capsule sits on the right edge')
+  assert.match(block('.kc-root .kset-act .btn:disabled'), /opacity/, 'a disabled rail button has to look grey')
 })
 
 // 0.2.27: 素材网格的三件事 —— 图不许被裁、卡片上不再有提示词、网格画框换成 4:3。

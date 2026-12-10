@@ -67,10 +67,10 @@ export function SettingsTab({ ws }) {
       onSave: save,
       onTest: async (payload) => client.test(payload),
       onRevealKey: async () => ws.revealKey(),
-      onInstallFfmpeg: async () => {
+      onInstallFfmpeg: async (options) => {
         setBusy('install')
         try {
-          return await ws.installFfmpeg()
+          return await ws.installFfmpeg(options)
         } finally {
           setBusy(null)
         }

@@ -83,10 +83,10 @@
   padding: 2px 0 0;
 }
 
-/* 页头：标题与版本号同一行，版本号与标题基线对齐 */
+/* 页头：标题在左，版本号胶囊贴在右边缘（同一行、垂直居中） */
 .kc-root .kset-hd {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   padding: 0 0 12px;
 }
@@ -97,8 +97,10 @@
 }
 .kc-root .kset-ver {
   flex: none;
+  /* 胶囊靠右：页头只有「设置」一个词，版本号挂在右边才不挡标题 */
+  margin-left: auto;
   height: 19px;
-  padding: 0 7px;
+  padding: 0 8px;
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--border);
@@ -204,6 +206,31 @@
 .kc-root .kset-cv > .sel {
   width: 364px;
   max-width: 100%;
+}
+
+/* ffmpeg 行：输入框占满控件列，**没装时占位符就说「未检测到ffmpeg」，装了就把检测到
+   的路径写在占位符里**（值仍然是用户填的那条覆盖路径，不替他做决定）。这一行右边是
+   两个动作：「更新」（没有新版本时是灰的）与「重新检测」/「安装」。 */
+.kc-root .kset-cv > .kset-fw {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.kc-root .kset-cv > .kset-fw .inp {
+  width: 100%;
+}
+
+/* 轨道里的按钮：不可用必须是**看得见的灰**，否则「更新」会像一个能点的按钮 */
+.kc-root .kset-act .btn:disabled {
+  background: transparent;
+  border-color: var(--border-soft);
+  color: var(--text-3);
+  opacity: 0.5;
+  cursor: default;
+}
+.kc-root .kset-act .btn:disabled:hover {
+  background: transparent;
+  filter: none;
 }
 
 /* 右侧轨道：状态点、次要动作都贴在同一个右边缘上，形成一列 */
@@ -356,20 +383,6 @@
 .kc-root .kset-foot .save {
   margin-left: auto;
 }
-.kc-root .k-dirty {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--warn);
-}
-.kc-root .k-dirty .dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--warn);
-}
-
 /* 焦点环：键盘用户的唯一位置线索 */
 .kc-root .kset-row .inp:focus-visible,
 .kc-root .kset-row .sel:focus-visible,

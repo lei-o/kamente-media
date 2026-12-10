@@ -203,12 +203,15 @@ export function useWorkspace({ initialTab = 'work', initialMode = 'img', initial
   /** 眼睛点开那一下：明文只在这次请求里出现，不落进 store。 */
   const revealKey = useCallback(async () => client.revealKey(), [client])
 
-  /** 一键安装 ffmpeg：立刻返回进度，真正的下载在服务端后台跑。 */
-  const installFfmpeg = useCallback(async () => {
-    const body = await client.installFfmpeg()
-    if (body?.install) setFfmpeg((current) => ({ ...(current ?? {}), install: body.install }))
-    return body
-  }, [client])
+  /** 一键安装 / 更新 ffmpeg：立刻返回进度，真正的下载在服务端后台跑。 */
+  const installFfmpeg = useCallback(
+    async (options = {}) => {
+      const body = await client.installFfmpeg(options)
+      if (body?.install) setFfmpeg((current) => ({ ...(current ?? {}), install: body.install }))
+      return body
+    },
+    [client],
+  )
 
   /** 重新检测 / 轮询安装进度：都是重读 /api/ffmpeg。 */
   const ffmpegStatus = useCallback(async () => {

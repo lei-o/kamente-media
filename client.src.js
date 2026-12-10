@@ -413,7 +413,8 @@ function ToolWorkCard({ t, args, result, phase }) {
     h(
       'div',
       { className: 'kc-tool-acts' },
-      result?.openUrl ? h('a', { href: result.openUrl, target: '_blank', rel: 'noreferrer' }, t('toolOpen')) : null,
+      // 不再渲染 `openUrl`：本地服务那个端口只提供 API，链接落到一张说明页，
+      // 点开等于没打开。作品在 Kmedia 面板里看，工具卡只留缩略图和下载。
       work?.files?.[0]?.downloadUrl ? h('a', { href: work.files[0].downloadUrl, download: true }, t('toolDownload')) : null,
     ),
   )
@@ -432,9 +433,6 @@ function ToolWorksCard({ t, result }) {
       h('div', { className: 'kc-tool-title' }, first?.prompt || t('toolWorks')),
       h('div', { className: 'kc-tool-meta' }, items.length ? `${items.length} 条` : ''),
     ),
-    first?.openUrl
-      ? h('div', { className: 'kc-tool-acts' }, h('a', { href: first.openUrl, target: '_blank', rel: 'noreferrer' }, t('toolOpen')))
-      : null,
   )
 }
 

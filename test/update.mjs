@@ -11,7 +11,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readdir, stat } from 'node:fs/promises'
+import { mkdtemp, readdir, stat, writeFile } from 'node:fs/promises'
 import { compareVersions, createUpdater, manifestURL } from '../lib/update.js'
 
 const CURRENT = '0.2.4'
@@ -195,12 +195,52 @@ await check('a downloaded package is remembered across restarts', async () => {
   assert.equal(state.staged?.version, NEWER, 'check() must find the staged tarball without downloading again')
 })
 
+await check('a staged file that no longer matches the manifest is deleted, not installed', async () => {
+  withLatest(NEWER)
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'kamente-tampered-'))
+  const tampered = createUpdater({ stateDir: dir, updateURL: manifestURLValue, version: CURRENT })
+  const downloaded = await tampered.download()
+  // 一个字节就够：体积仍然是清单上的数，只有 sha256 能拆穿它。
+  const bytes = Buffer.from(tarball)
+  bytes[0] ^= 0xff
+  await writeFile(downloaded.file, bytes)
+  const result = await tampered.stagedForInstall()
+  assert.equal(result.ok, false)
+  assert.equal(result.code, 'not-staged')
+  const files = await readdir(path.join(dir, 'updates')).catch(() => [])
+  assert.deepEqual(files, [], '对不上的包必须删掉，不能让宿主去装它')
+})
+
 await check('a broken manifest is reported as bad-manifest, not as offline', async () => {
   manifest = { schema: 1, name: '@kamente/dsh-media-dev', latest: '9.9.9' }
   const result = await updater().check({ force: true })
   assert.equal(result.ok, false)
   assert.equal(result.code, 'bad-manifest')
   assert.match(result.message, /tarball/)
+})
+
+await check('a tarball over plain http outside loopback is refused as bad-manifest', async () => {
+  withLatest(NEWER, { tarball: { url: 'http://evil.example/pkg.tgz', sha256, size: tarball.length } })
+  const result = await updater().check({ force: true })
+  assert.equal(result.ok, false)
+  assert.equal(result.code, 'bad-manifest')
+  assert.match(result.message, /https/)
+  assert.match(result.message, /evil\.example/)
+})
+
+await check('loopback http is still accepted: 127.0.0.1, localhost and [::1]', async () => {
+  // 本机清单服务就是 http 的；它出不了这台机器，所以是唯一的例外。
+  withLatest(NEWER)
+  const local = await updater().check({ force: true })
+  assert.equal(local.ok, true)
+  assert.equal(local.tarball.url, `${origin}/releases/latest.tgz`)
+
+  for (const host of ['http://localhost:8080', 'http://[::1]:8080']) {
+    withLatest(NEWER, { tarball: { url: `${host}/releases/latest.tgz`, sha256, size: tarball.length } })
+    const accepted = await updater().check({ force: true })
+    assert.equal(accepted.ok, true, `${host} 是本机地址`)
+    assert.equal(accepted.tarball.url, `${host}/releases/latest.tgz`)
+  }
 })
 
 await check('a dead update server degrades to offline instead of throwing', async () => {

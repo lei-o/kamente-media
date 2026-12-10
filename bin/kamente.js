@@ -49,7 +49,8 @@ if (command === 'probe') {
     JSON.stringify(
       {
         stateDir,
-        instance,
+        // 令牌是写接口的钥匙：`probe` 打印状态，不打印钥匙。
+        instance: instance ? { ...instance, token: instance.token ? '***' : undefined } : null,
         running: Boolean(health),
         health,
         ffmpeg,

@@ -43,6 +43,19 @@ jobs:
       - name: client.js 与源码同步
         run: node scripts/build-client.mjs --check
 
+      # 依赖（@deepseek-ai/dsh-tools、schemastery）是 devDependencies，测试跑的是
+      # 真包，不再依赖手搭的 node_modules 垫片。`npm test` 第一条就是密钥检查，
+      # 所以这一步同时挡掉「本机密钥被打进 tarball」这件事。
+      - name: 安装依赖并跑测试
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+          npm test
+
       - name: 打包并写更新清单
         run: |
           set -euo pipefail

@@ -35,10 +35,14 @@ DSH 面板与工具层都按这里读写。（0.2.3 起插件不再托管 SPA / 
 
 | 方法 | 路径 | body | 返回 |
 |---|---|---|---|
-| GET | `/api/config` | — | `{ config, key, caps, outputDir, version }` |
+| GET | `/api/config` | — | `{ config, key, caps, outputDir, version }`（不带令牌时 `key.hint` 为空） |
 | GET | `/api/config/key` | — | `{ key }`，需要 `x-kamente-token`（明文只有这一条路径会回） |
 | POST | `/api/config` | `{ protocol?, baseURL?, imageModel?, videoModel?, outputDir?, ffmpegPath?, maxConcurrent?, paramStyle?, port?, defaultImageCount?, defaultVideoCount?, defaultImageSize?, defaultVideoSize?, watermark?, apiKey?, clearApiKey? }` | `{ ok, config, key, outputDir }` |
-| POST | `/api/test` | `{ baseURL?, apiKey? }` | `{ ok, status, message }` |
+| POST | `/api/test` | `{ baseURL, apiKey?, useSaved? }` | `{ ok, status, message }` |
+
+`POST /api/test` 有两道闸：地址必须是 `https:`（**本机** `http://127.0.0.1|localhost|[::1]` 例外，
+本机中转站常用 http）；不带 `apiKey` 时要用已保存的 key，必须显式写 `useSaved: true` ——
+否则一个「只给地址不给 key」的请求会把已存的 key 发到任意主机去，这曾经是一条现成的外泄路径。
 
 `key` 是凭据的**状态**，不是凭据本身：
 
@@ -47,11 +51,12 @@ DSH 面板与工具层都按这里读写。（0.2.3 起插件不再托管 SPA / 
   configured: true,
   writable: true,
   source: 'file',                    // 'file' | 'env:KAMENTE_API_KEY' | ...
-  hint: 'sk-demo*******abcd',        // 真实 key 的头尾各 4 位，供设置页直接显示
+  hint: 'sk-demo*******abcd',        // 真实 key 的头尾各 4 位；不带令牌时是空串
 }
 ```
 
-`hint` 让设置页不必为了画掩码先要明文：每次 `GET /api/config` 都会带上它，而明文只在用户点开
+`hint` 让设置页不必为了画掩码先要明文：面板走宿主的代理，代理会补上 `x-kamente-token`，所以
+`GET /api/config` 对它总会带掩码；而直接 `curl` 这个端口拿到的是 `hint: ''`。明文只在用户点开
 眼睛那一下由 `GET /api/config/key` 下发，取完立刻显示，不缓存。`outputDir` 是 `outputDir()`
 resolve 过的绝对路径（配置里存的可能是相对值），设置页拿它显示「文件到底落在哪」。
 
@@ -164,7 +169,7 @@ OpenAI 方言的细节：`size` 传 `宽x高`（官方枚举是 `1024x1024`、`1
   model, prompt, params: { width, height, count, duration?, format?, seed?, watermark? },
   gatewayTaskId: null, error: null,
   createdAt, updatedAt, startedAt: null, endedAt: null,
-  result: { workId, urls: [], openUrl } | null,
+  result: { workId, urls: [] } | null,
 }
 ```
 
@@ -199,11 +204,13 @@ OpenAI 方言的细节：`size` 传 `宽x高`（官方枚举是 `1024x1024`、`1
   clips: ['w_...'],          // film
   favorite: false, folder: null,
   createdAt, updatedAt,
-  openUrl: 'http://127.0.0.1:47321/?tab=work&work=w_...',
 }
 ```
 
-- `files[].url` = `/api/file?path=<rel>&t=<token>`，可直接给 `<img>` / `<video>`。
+- `files[].url` = `/api/file?path=<rel>&t=<token>`，可直接给 `<img>` / `<video>` —— 那是**面板**
+  用的签名地址。工具（`kamente_works` 等）返回的是去掉 `url` / `downloadUrl` 的副本：工具结果会
+  进模型上下文和日志，令牌不能跟着走；需要的只是 `rel` 和 `workId`。
+- 0.2.44 起不再有 `openUrl`：本地端口只提供 API，那个链接打开也只是一页说明。看作品去 Kmedia 面板。
 - 卡片角标用 `params.width × params.height`（真实像素）与 `durationSec`。
 - `status: 'missing'` = 记录在、文件不在（启动时校验，用户删文件后也会标）。
 
@@ -245,16 +252,47 @@ DSH 对话里用内置出图工具生成的图只进附件库（`~/.dsh/attachme
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/file?path=<rel>&t=&download=1` | 只允许 `outputDir` 内真实路径；支持 `Range`（206） |
-| GET | `/api/ffmpeg` | `{ found, path, version, install }` |
-| POST | `/api/ffmpeg/install` | 开始一键安装，立刻返回 `{ install }`（下载在后台跑） |
+| GET | `/api/ffmpeg` | `{ found, path, version, source, candidates, platform, install, update }` |
+| POST | `/api/ffmpeg/install` | 开始一键安装 / 更新，立刻返回 `{ install }`（下载/安装都在后台跑） |
 | POST | `/api/output/reveal` | 打开输出目录 → `{ ok }` |
 
-`install` 是安装进度，四个相位：`idle`（没装过）/ `downloading` / `extracting` / `done` / `error`，
-带 `{ phase, received, total, message }`（`error` 时 `message` 是一句人话）。设置页那行 ffmpeg
-在 `downloading` / `extracting` 期间每 700ms 读一次 `GET /api/ffmpeg`，把按钮文案换成
-「安装中 42%」；装完由服务端把找到的 `ffmpeg.exe` 写进 `config.ffmpegPath`，再跑一次
-`detectFfmpeg` 确认。一键安装只做 Windows（gyan.dev essentials），其它平台直接返回
-`error` 并提示用包管理器。
+`install` 是安装进度，相位：`idle`（没装过）/ `downloading` / `extracting` / `installing`
+（macOS 的 brew 那条路）/ `done` / `error`，带 `{ phase, received, total, message }`（`error` 时
+`message` 是一句人话）。设置页那行 ffmpeg 在安装期间每 700ms 读一次 `GET /api/ffmpeg`，把按钮
+文案换成「安装中 42%」；装完由服务端把找到的路径写进 `config.ffmpegPath` 并清掉队列里缓存的
+探测结果，再跑一次 `detectFfmpeg` 确认。
+
+`POST /api/ffmpeg/install` 的 body 可选 `{ "upgrade": true }`（设置页那个「更新」）：
+
+- **Windows** 强制重新下载 gyan.dev essentials（删掉缓存 zip），并在新包到手后清掉上一次
+  解压出来的构建目录 —— 不清的话 `findExe` 可能又把旧的 `ffmpeg.exe` 交回去；
+- **macOS** 走 `brew upgrade ffmpeg`（失败再退 `brew install`），**不再**退回 6.1.1 的静态
+  构建：拿固定版本去「更新」一个比它新的安装只会降级，所以没有 Homebrew 时直接报错说清楚；
+- 两种情况下载失败都不会破坏手上那个能用的 ffmpeg。
+
+`update` 是「有没有新版本」，只看上游：
+
+```json
+{ "latest": "9.1", "newer": true, "pending": false, "error": null, "checkedAt": "2026-12-10T14:20:00.000Z" }
+```
+
+`latest` 来自 `https://ffmpeg.org/download.html`（所有 `ffmpeg-x.y.z.tar.*` 里最大的那个），
+6 小时缓存一次；第一次 GET 只是把请求发出去并回 `pending: true`，面板补一拍再问。断网/被墙
+时 `error` 带一句人话、`newer: false`，**按钮灰着但设置页一切照常**。
+`newer` 只在「装着 ffmpeg 且上游版本更新」时为真 —— 没装时那一行是「安装」，不是「更新」。
+
+`detectFfmpeg` 的规则（0.2.42 起）：
+
+1. `config.ffmpegPath` 能跑就用它（手填是承诺，不跟别的版本比）；
+2. 否则把 `PATH` + 常见位置（Windows 的 `C:\ffmpeg\bin`、`/usr/bin`、`/usr/local/bin`、
+   `/opt/homebrew/bin`、`/opt/local/bin`）**全部探测一遍，取版本最高的那个**——装完新版点
+   「重新检测」应当看到新版号，而不是 PATH 里先出现的旧版；
+3. `candidates` 是探测到的全部候选（选中的排第一），`source` 说明来源（`config` / `path` / `guess`）。
+   `platform` 让面板给对占位符，并只在有一键安装的平台上画「安装」。
+
+一键安装按平台分流：**Windows** 下 gyan.dev essentials 静态包（zip 自己解）；**macOS** 先
+`brew install ffmpeg`，没有 Homebrew 或 brew 失败就退回 ffmpeg-static 的 darwin 单文件构建
+（arm64/x64 按 `process.arch`）；其它平台直接返回 `error` 并提示用包管理器。
 
 ## 7. 灵感
 
@@ -281,17 +319,19 @@ DSH 对话里用内置出图工具生成的图只进附件库（`~/.dsh/attachme
 7. 更新：**只有**面板标题栏右侧的版本胶囊这一个入口。没有更新时它不渲染，标题栏
    保持安静；有新版时出现「新版本 x.y.z」，下载校验完变成「x.y.z 已就绪」。点开是
    更新弹窗（当前/最新、说明、体积、安装指令）。设置页没有「关于」卡——更新不需要
-   常驻的配置界面。安装是助手调用 `plugin_manager` 的事，面板不做也不假装能做。
+   常驻的配置界面。安装由插件经 `ctx.pluginManager.installBundle` 交给宿主（见 §9）。
 
 ## 9. 插件更新（宿主侧，不经本地服务）
 
-两条端点由插件在 `/kamente-media/api` 前缀里**就地答复**，不转发给本地服务：
+四条端点由插件在 `/kamente-media/api` 前缀里**就地答复**，不转发给本地服务：
 网关 key 坏了、ffmpeg 没装、服务没起来，都还能查更新。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/kamente-media/api/update/check?force=1` | `{ ok, current, latest, available, notes[], tarball{url,sha256,size}, checkedAt, staged }` |
 | GET·POST | `/kamente-media/api/update/download` | 下载并校验 → `{ ok, version, file, sha256, size, installCommand }` |
+| GET·POST | `/kamente-media/api/update/install` | 交给宿主的 `pluginManager.installBundle` → `{ ok, started, version, requestId }` |
+| GET | `/kamente-media/api/update/status` | `{ ok, install: { ok, version, requestId, startedAt, result }, version }`（面板轮询它） |
 
 - 清单缓存 6 小时（`$KAMENTE_HOME/update.json`），`force=1` 或缺省时由启动那次检查填充。
 - `check` 不抛 5xx：失败是 `{ ok:false, code:'offline'|'timeout'|'bad-status'|'bad-manifest'|'not-configured', message }`，
@@ -300,5 +340,5 @@ DSH 对话里用内置出图工具生成的图只进附件库（`~/.dsh/attachme
   （**不落盘**，`.part` 也不留）；其余 `502`。
 - 清单地址：`updateURL` 为空时按 `baseURL` 同源推导 `/media/update/update.json`。
   服务端只是静态目录，规格与发布流程见 `UPDATE.md`。
-- 安装不由插件完成：DSH 没有把 bundle 管理暴露给插件。最后一步是
-  `plugin_manager install_bundle target=file:<file>`，装完重开窗口（Host 半侧代码已在进程里）。
+- 安装由插件转交宿主完成（`pluginManager.installBundle(spec, { requestId })`），
+  装完重开窗口让 Host 半侧加载新代码；`/update/install` 立刻返回，进度看 `/update/status`。

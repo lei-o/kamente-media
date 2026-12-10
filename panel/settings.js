@@ -17,9 +17,15 @@
  *   - **API Key 掩码**：默认显示真 key 的头尾各 4 位（`sk-demo*******abcd`），输入框
  *     右内侧一枚眼睛；点一下才向本地服务要明文（`GET /api/config/key`），再点一次
  *     只清回掩码。聚焦即清空掩码，按「留空表示不修改」处理。
- *   - **ffmpeg 一键安装**：找不到时轨道里是「安装」，点下去下载 + 解压在服务端后台跑，
+ *   - **ffmpeg 一键安装**：找不到时轨道里是「安装」，点下去在服务端后台跑（Windows
+ *     下载静态包；macOS 先 `brew install ffmpeg`，没有 Homebrew 就下单文件静态构建），
  *     面板轮询 `GET /api/ffmpeg` 的 `install.phase/received/total` 把按钮文案变成
- *     「安装中 42%」；装好之后按钮变「重新检测」。
+ *     「安装中 42%」；装好之后按钮变「重新检测」。输入框占满整列：**装了就把检测到
+ *     的路径写进占位符，没装就是「未检测到ffmpeg」**，不再在旁边写「已找到 ffmpeg 9.0.2」。
+ *   - **更新按钮**：服务端顺带问一次 ffmpeg.org 的最新版本（6 小时缓存，失败不报错），
+ *     装着的比它旧时「更新」可点，否则是灰的 —— 灰代表「没有可更新的版本」，不是坏了。
+ *   - **重新检测每次都真探测**：服务端不吃缓存，自动检测取版本最高的那一个，所以
+ *     装完新版点一下就能看到新版号，不用重开窗口。
  *   - **输出目录显示完全路径**：`/api/config` 给的 `outputPath` 是 resolve 过的绝对
  *     路径，字段用它起步（配置里存的相对值不动，除非用户真的改了它）。
  */
@@ -59,7 +65,7 @@ function Row({ label, control, action = null, wide = false, auto = false }) {
 
 const PROTOCOL_TITLE = [
   '原厂：豆包 Seedream / Seedance 原厂协议 · 图片与视频',
-  'OPENAI：OpenAI Images 协议（gpt-image-1 / DALL·E）· 仅图片',
+  'OpenAI：OpenAI Images 协议（gpt-image-1 / DALL·E）· 仅图片',
 ].join('\n')
 
 export function SettingsForm({
@@ -96,9 +102,37 @@ export function SettingsForm({
   // 面板刷新之后下载可能还在跑，所以「正在安装」不是本地开关，而是 GET /api/ffmpeg
   // 带回来的 phase —— 这样重开窗口也能接着看进度。
   const install = ffmpegView?.install ?? null
-  const installingNow = install?.phase === 'downloading' || install?.phase === 'extracting'
+  const installingNow = install?.phase === 'downloading' || install?.phase === 'extracting' || install?.phase === 'installing'
   const percent = installingNow && install.total > 0 ? Math.min(100, Math.round((install.received / install.total) * 100)) : 0
   const installText = install?.phase === 'extracting' ? '解压中' : percent ? `安装中 ${percent}%` : '安装中'
+
+  // ffmpeg 行：占位符和「能不能点安装」都按服务端报的平台走。空字符串是旧服务，
+  // 那时只有 Windows 分支，就按 Windows 说。
+  const ffmpegPlatform = ffmpegView?.platform ?? ''
+  const ffmpegFound = ffmpegView?.found === true
+  const canInstallFfmpeg = ffmpegPlatform === '' || ffmpegPlatform === 'win32' || ffmpegPlatform === 'darwin'
+  // 装了就把**检测到的路径**写进占位符 —— 它只是「现在用的是哪个」，用户真填了值才算覆盖，
+  // 所以不代填、不弄脏草稿。没装就是「未检测到ffmpeg」。
+  const ffmpegPlaceholder = !ffmpegView ? '检测中…' : ffmpegFound ? ffmpegView.path : '未检测到ffmpeg'
+  const ffmpegHint = !ffmpegView
+    ? '正在检测 ffmpeg'
+    : ffmpegFound
+      ? `ffmpeg ${ffmpegView.version || ''}\n${ffmpegView.path}`.trim()
+      : canInstallFfmpeg
+        ? '未检测到 ffmpeg，点右侧「安装」下载一个'
+        : '未检测到 ffmpeg：用系统包管理器装好，再把路径填进来'
+  // 更新：服务端问过 ffmpeg.org 才知道有没有新版。pending 时先灰着，问到了再说。
+  const ffmpegUpdate = ffmpegView?.update ?? null
+  const ffmpegNewer = ffmpegUpdate?.newer === true
+  const ffmpegUpdateTitle = ffmpegNewer
+    ? `更新到 ${ffmpegUpdate.latest}（当前 ${ffmpegView?.version || '未知'}）`
+    : ffmpegUpdate?.pending
+      ? '正在检查新版本…'
+      : ffmpegUpdate?.latest
+        ? `已是最新版本（${ffmpegUpdate.latest}）`
+        : ffmpegUpdate?.error
+          ? `检查更新失败：${ffmpegUpdate.error}`
+          : '没有可更新的版本'
 
   // Options follow the protocol being *edited*, not the one the service is
   // currently running: otherwise switching the pill leaves an empty select
@@ -173,6 +207,35 @@ export function SettingsForm({
     }
   }, [installingNow])
 
+  // 「有没有新版本」是服务端后台去问 ffmpeg.org 的：第一次 GET 只回 `pending`，
+  // 所以这里补几拍，问到了就把「更新」点亮（最多问 6 次，之后等下次打开设置）。
+  const updatePending = ffmpegView?.update?.pending === true
+  useEffect(() => {
+    if (!updatePending || installingNow) return undefined
+    let alive = true
+    let left = 6
+    const id = setInterval(async () => {
+      if (!alive) return
+      left -= 1
+      if (left <= 0) {
+        clearInterval(id)
+        return
+      }
+      let next = null
+      try {
+        next = await onFfmpegStatus()
+      } catch {
+        return
+      }
+      if (!alive || !next) return
+      setFfmpegView(next)
+    }, 1500)
+    return () => {
+      alive = false
+      clearInterval(id)
+    }
+  }, [updatePending, installingNow])
+
   const update = (patch) => onChange(patch)
 
   const save = async () => {
@@ -205,7 +268,9 @@ export function SettingsForm({
   const test = async () => {
     setStatus(null)
     try {
-      const result = await onTest({ baseURL: value.baseURL, apiKey })
+      // 输入框空着时测的是已保存的 Key：服务端要求显式说 `useSaved`，免得一个
+      // 不带 key 的请求被当成「随便拿哪把钥匙都行」。
+      const result = await onTest({ baseURL: value.baseURL, ...(apiKey ? { apiKey } : { useSaved: true }) })
       setStatus({ ok: !!result?.ok, message: result?.message ?? '' })
     } catch (error) {
       setStatus({ ok: false, message: String(error?.message ?? error) })
@@ -263,10 +328,12 @@ export function SettingsForm({
     }
   }
 
-  const startInstall = async () => {
+  // 安装与更新是同一条后台作业，区别只在 `upgrade`：更新会强制重新下载（Windows）
+  // 或在 Homebrew 上走 `brew upgrade`，而不是遇到已安装就直接返回。
+  const startInstall = async (options = {}) => {
     setStatus(null)
     try {
-      const body = await onInstallFfmpeg()
+      const body = await onInstallFfmpeg(options)
       // 返回的 install 里已经有 phase，`installingNow` 会跟着变成 true，轮询随即接上。
       if (body?.install) setFfmpegView((current) => ({ ...(current ?? {}), install: body.install }))
     } catch (error) {
@@ -274,15 +341,13 @@ export function SettingsForm({
     }
   }
 
+  // 结果落在 ffmpeg 那一行的占位符里（检测到的路径 / 未检测到ffmpeg），不再往页脚抄；
+  // 只有请求本身失败才需要一句话。
   const recheck = async () => {
+    setStatus(null)
     try {
       const next = await onFfmpegStatus()
       if (next) setFfmpegView(next)
-      setStatus(
-        next?.found
-          ? { ok: true, message: `已找到 ffmpeg ${next.version || ''}`.trim() }
-          : { ok: false, message: '仍然找不到 ffmpeg' },
-      )
     } catch (error) {
       setStatus({ ok: false, message: String(error?.message ?? error) })
     }
@@ -336,7 +401,7 @@ export function SettingsForm({
             value: protocol,
             options: [
               { value: 'kamente', label: '原厂' },
-              { value: 'openai', label: 'OPENAI' },
+              { value: 'openai', label: 'OpenAI' },
             ],
             onChange: switchProtocol,
           }),
@@ -463,36 +528,45 @@ export function SettingsForm({
       }),
       h(Row, {
         label: 'ffmpeg',
-        control: h(TextInput, {
-          value: value.ffmpegPath ?? '',
-          label: 'ffmpeg 路径',
-          mono: true,
-          placeholder: '自动检测；找不到时手填 D:\\tools\\ffmpeg.exe',
-          onChange: (next) => update({ ffmpegPath: next }),
-        }),
-        action: [
-          // 安装期间按钮本身就是状态（「安装中 42%」），再挤一个「找不到」进
-          // 156px 的轨道就会被裁掉半个点。
-          installingNow
-            ? null
-            : ffmpegView?.found
-              ? h('span', { key: 'st', class: 'kset-st ok' }, h('span', { class: 'd' }), ffmpegView.version || '已找到')
-              : ffmpegView
-                ? h('span', { key: 'st', class: 'kset-st err' }, h('span', { class: 'd' }), '找不到')
-                : null,
-          installingNow
-            ? h(Button, { key: 'b', disabled: true, children: [h(Spinner, { key: 's' }), installText] })
-            : ffmpegView?.found
-              ? h(Button, { key: 'b', disabled: busy !== null, onClick: recheck, children: '重新检测' })
-              : h(Button, { key: 'b', disabled: busy !== null, onClick: startInstall, children: '安装' }),
-        ],
+        control: h(
+          'span',
+          { class: 'kset-fw' },
+          h(TextInput, {
+            value: value.ffmpegPath ?? '',
+            label: 'ffmpeg 路径',
+            mono: true,
+            // 装了 → 显示检测到的路径；没装 → 「未检测到ffmpeg」。
+            placeholder: ffmpegPlaceholder,
+            title: ffmpegHint,
+            onChange: (next) => update({ ffmpegPath: next }),
+          }),
+        ),
+        // 装了才有「更新 / 重新检测」两个动作；没装就只剩「安装」——检测按钮换成安装，
+        // 不用先点一下才知道该装。Linux 没有一键安装，给一句怎么装。
+        action: installingNow
+          ? h(Button, { key: 'b', disabled: true, children: [h(Spinner, { key: 's' }), installText] })
+          : ffmpegFound
+            ? [
+                h(Button, {
+                  key: 'u',
+                  disabled: busy !== null || !ffmpegNewer,
+                  title: ffmpegUpdateTitle,
+                  onClick: () => startInstall({ upgrade: true }),
+                  children: '更新',
+                }),
+                h(Button, { key: 'b', disabled: busy !== null, onClick: recheck, children: '重新检测' }),
+              ]
+            : canInstallFfmpeg
+              ? h(Button, { key: 'b', disabled: busy !== null, onClick: () => startInstall(), children: '安装' })
+              : h('span', { key: 'b', class: 'kset-note', title: '这个平台没有一键安装，请用系统包管理器安装' }, '用包管理器安装'),
       }),
     ),
 
+    // 页脚只有保存按钮：左下角那句「有改动未保存」去掉了。改了没改由按钮自己
+    // 说（点一下给「没有改动」或「已保存」），不需要一条常驻的提示占位置。
     h(
       'div',
       { class: 'kset-foot' },
-      dirty ? h('span', { class: 'k-dirty' }, h('span', { class: 'dot' }), '有改动未保存') : null,
       h(Button, {
         variant: 'primary',
         disabled: busy !== null,

@@ -14,6 +14,8 @@ import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { defaultStateDir } from '../lib/util.js'
+import { checkPackedSecrets, readLocalSecrets, reportHits, scanText } from './check-secrets.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
@@ -64,6 +66,15 @@ for (let index = 0; index < args.length; index += 1) {
 }
 if (!notes.length) {
   console.error('至少要一条说明：--notes "…" 或 --notes-file <UTF-8 文件>')
+  process.exit(1)
+}
+
+// 密钥闸门。清单由 `npm pack --dry-run` 给出，和真正打出来的 tarball 一致。
+// 放在 pack 之前，也放在「用户自己传了一个 tgz 进来」之前 —— 传包不能绕过源码
+// 树的检查，否则一个深夜的 `--notes` 加一个旧 tgz 就把本机密钥发上去了。
+const checked = await checkPackedSecrets()
+if (reportHits(checked.hits, { files: checked.files, literals: checked.literals })) {
+  console.error('发版已中止：上面这些内容会被打进 tarball。')
   process.exit(1)
 }
 
@@ -147,8 +158,17 @@ const manifest = {
   notes: { zh: notes.length ? notes : ['（这次没有写更新说明）'] },
   tarball: { url: `releases/${file}`, sha256, size: buffer.length },
 }
+const manifestText = `${JSON.stringify(manifest, null, 2)}\n`
+// 更新说明会原样进 dist/update.json，同样过一遍闸门。这里检查的是即将写出去的
+// 整段文本（含 sha256 / size），而不是只挑 notes 字段。
+const literals = await readLocalSecrets(defaultStateDir())
+const manifestHits = scanText(manifestText, { literals }).map((hit) => ({ path: 'dist/update.json', ...hit }))
+if (reportHits(manifestHits, { literals: literals.length, scope: 'dist/update.json 的更新说明' })) {
+  console.error('发版已中止：更新说明里出现了疑似密钥。')
+  process.exit(1)
+}
 const manifestPath = path.join(dist, 'update.json')
-await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
+await writeFile(manifestPath, manifestText, 'utf8')
 
 console.log(`Kmedia ${version}`)
 console.log(`  ↓ 上传这两个文件（保持相对路径不变）`)

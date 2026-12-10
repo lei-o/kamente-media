@@ -3,6 +3,7 @@
  * Run with `node test/smoke.mjs`. No network, no credentials, no ffmpeg needed.
  */
 import assert from 'node:assert/strict'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { mkdir, mkdtemp, readdir, stat, writeFile } from 'node:fs/promises'
@@ -93,6 +94,86 @@ await check('GET /api/config reports the key as configured', async () => {
   assert.equal(res.status, 200)
   assert.equal(res.body.key.configured, true)
   assert.equal(res.body.config.maxConcurrent, 4)
+})
+
+// 0.2.44：把「本机服务」的几个失败面收窄。每条都对应一个真实可被利用的默认值。
+await check('the key mask needs the write token', async () => {
+  const open = await fetch(`${base}/api/config`)
+  const openBody = await open.json()
+  assert.equal(openBody.key.configured, true, 'still says a key exists')
+  assert.equal(openBody.key.hint, '', 'but shows no preview without the token')
+  const authed = await api('/api/config')
+  assert.match(authed.body.key.hint, /\*/, 'the panel (proxy adds the token) keeps its mask')
+})
+
+await check('a foreign Host header is refused', async () => {
+  const raw = (hostHeader) =>
+    new Promise((resolve, reject) => {
+      const req = http.request(
+        { host: '127.0.0.1', port: service.port, path: '/health', headers: { host: hostHeader } },
+        (res) => {
+          res.resume()
+          resolve(res.statusCode)
+        },
+      )
+      req.on('error', reject)
+      req.end()
+    })
+  assert.equal(await raw(`127.0.0.1:80@evil.example`), 403, 'userinfo is not a hostname')
+  assert.equal(await raw('evil.example:47321'), 403)
+  assert.equal(await raw(`127.0.0.1:${service.port}`), 200)
+})
+
+await check('testing a connection cannot ship the saved key anywhere', async () => {
+  const noFlag = await api('/api/test', {
+    method: 'POST',
+    body: JSON.stringify({ baseURL: `http://127.0.0.1:${gateway.port}` }),
+  })
+  assert.equal(noFlag.status, 400, 'the saved key needs an explicit useSaved')
+  assert.match(noFlag.body.message, /useSaved/)
+
+  const insecure = await api('/api/test', {
+    method: 'POST',
+    body: JSON.stringify({ baseURL: 'http://evil.example/v1', useSaved: true }),
+  })
+  assert.equal(insecure.status, 400)
+  assert.match(insecure.body.message, /https/)
+
+  const explicit = await api('/api/test', {
+    method: 'POST',
+    body: JSON.stringify({ baseURL: `http://127.0.0.1:${gateway.port}`, useSaved: true }),
+  })
+  assert.equal(explicit.status, 200, 'loopback http is still fine for a local relay')
+})
+
+await check('background music cannot smuggle an ffmpeg protocol', async () => {
+  const res = await api('/api/films', {
+    method: 'POST',
+    body: JSON.stringify({ clips: [{ workId: 'w_a' }, { workId: 'w_b' }], audio: { music: 'concat:http://evil.example/a' } }),
+  })
+  assert.equal(res.status, 400)
+  assert.match(res.body.message, /本地文件/)
+})
+
+await check('tool results carry paths, not signed URLs', async () => {
+  const { buildTools } = await import('../lib/tools.js')
+  const works = buildTools({
+    api: {
+      work: async () => ({
+        work: {
+          id: 'w1',
+          files: [{ rel: 'a.png', url: '/api/file?path=a.png&t=SECRET', downloadUrl: '/api/file?t=SECRET' }],
+          poster: { rel: 'p.png', url: '/api/file?t=SECRET' },
+        },
+      }),
+      works: async () => ({ items: [{ id: 'w1', files: [{ rel: 'a.png', url: '/api/file?t=SECRET' }] }], nextCursor: null, total: 1 }),
+    },
+    getConfig: async () => ({}),
+  }).find((tool) => tool.name === 'kamente_works')
+  for (const args of [{ action: 'get', id: 'w1' }, { action: 'list' }]) {
+    const value = await works.run(args)
+    assert.ok(!JSON.stringify(value).includes('SECRET'), 'the write token must not travel with a tool result')
+  }
 })
 
 await check('GET /api/caps lists four models', async () => {

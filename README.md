@@ -14,13 +14,13 @@
 **侧边栏 → 插件 → 添加插件**，粘贴：
 
 ```
-github:Kamente/kamente-media
+github:lei-o/kamente-media
 ```
 
 ### 2. 让助手装
 
 ```
-plugin_manager install_bundle target=github:Kamente/kamente-media
+plugin_manager install_bundle target=github:lei-o/kamente-media
 ```
 
 ### 3. 钉死到某个提交（可被 DSH 原生「更新」）
@@ -28,7 +28,13 @@ plugin_manager install_bundle target=github:Kamente/kamente-media
 把分支换成 40 位 commit，插件页才会把它标成可更新的 git 包：
 
 ```
-plugin_manager install_bundle target=github:Kamente/kamente-media#<40位提交>
+plugin_manager install_bundle target=github:lei-o/kamente-media#<40位提交>
+```
+
+### 4. npm
+
+```
+plugin_manager install_bundle target=@kamente/dsh-media-dev
 ```
 
 装完**重开 DSH 窗口**：Host 半侧的代码在进程里，刷新面板换不掉。
@@ -71,6 +77,12 @@ releases/kamente-dsh-media-dev-0.2.38.tgz
 
 插件设置页（**插件 → Kmedia**）里配：网关地址、API Key、默认模型、分辨率、输出目录、ffmpeg 路径、
 并发数、更新地址。面板里的「设置」页写的是同一份配置，两边不会打架。
+
+ffmpeg 只需要装一次：设置里留空就自动探测（PATH + 各平台常见安装位置），那一行的输入框会写出
+检测到的路径（没有就是「未检测到ffmpeg」）。没装时按钮是「安装」——Windows 下载静态构建，macOS
+走 `brew install ffmpeg`（没有 Homebrew 就下 darwin 单文件构建）；Linux 没有一键安装，用系统包
+管理器装好、把路径填进来即可。装了之后按钮变成「更新 / 重新检测」：**有新版「更新」才能点，
+没有就是灰的**；换版本后点「重新检测」，它会重新探测并显示版本号。
 
 | 项 | 默认 | 说明 |
 |---|---|---|

@@ -216,6 +216,7 @@ export function apply(ctx, config) {
 
   let handle = null
   let starting = null
+  let bound = null
 
   async function startService() {
     const instance = await readJsonFile(path.join(stateDir, 'instance.json'), null)
@@ -298,7 +299,6 @@ export function apply(ctx, config) {
 
   const client = new ApiClient({ baseUrl: '', token: '' })
 
-  let bound = null
   function bind() {
     if (!bound) {
       bound = ensureService().then((resolved) => {
@@ -459,7 +459,12 @@ export function apply(ctx, config) {
   })
 
   ctx.effect(() => () => {
+    const pending = starting
     handle?.service?.stop?.().catch(() => {})
+    // 清理跑的时候服务可能**还在启动中**（`ensureService` 的 Promise 没落地，
+    // `handle` 里就还没有实例）。落地之后再停一次，否则这个实例会一直占着端口和
+    // 定时器，插件重载一次漏一个。
+    pending?.then((value) => value?.service?.stop?.().catch(() => {})).catch(() => {})
     handle = null
     bound = null
     starting = null

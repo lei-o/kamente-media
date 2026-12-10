@@ -27,10 +27,10 @@
     padding: 2px 0 0;
   }
 
-  /* ---- 页头：标题 + 版本，同一行；右上角版本号与标题基线对齐 ---- */
+  /* ---- 页头：标题在左，版本号胶囊贴右边缘（同一行、垂直居中） ---- */
   .kc-root .kset-hd {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
     padding: 0 0 12px;
   }
@@ -41,8 +41,9 @@
   }
   .kc-root .kset-ver {
     flex: none;
+    margin-left: auto;
     height: 19px;
-    padding: 0 7px;
+    padding: 0 8px;
     display: inline-flex;
     align-items: center;
     border: 1px solid var(--border);
@@ -140,6 +141,19 @@
      模型下拉定 364（原 728 的一半）：名字一窄就截，但满宽又空出一大片。
      最终以下拉框右沿停在标签列之后约三分之一处为准，不跟其它控件抢右沿。 */
   .kc-root .kset-cv > .sel { width: 364px; max-width: 100%; }
+
+  /* ffmpeg 行：输入框满宽，占位符就是「检测到的路径 / 未检测到ffmpeg」；右边两个动作 */
+  .kc-root .kset-cv > .kset-fw { display: flex; flex: 1 1 auto; min-width: 0; }
+  .kc-root .kset-cv > .kset-fw .inp { width: 100%; }
+  /* 轨道里的按钮：不可用必须是看得见的灰，否则「更新」会像一个能点的按钮 */
+  .kc-root .kset-act .btn:disabled {
+    background: transparent;
+    border-color: var(--border-soft);
+    color: var(--text-3);
+    opacity: 0.5;
+    cursor: default;
+  }
+  .kc-root .kset-act .btn:disabled:hover { background: transparent; filter: none; }
   /* 轨道里的动作改成控件尾巴上的内联按钮：仍然贴着同一条右沿 */
   .kc-root .kset-row.wide .kset-cv .btn { flex: none; }
 
@@ -313,7 +327,7 @@
 
             <div class="kset-hd">
               <span class="kset-title">设置</span>
-              <span class="kset-ver" title="服务端 v0.2.36 · 面板构建 v0.2.36">v0.2.36</span>
+              <span class="kset-ver" title="服务端 v0.2.43 · 面板构建 v0.2.43">v0.2.43</span>
             </div>
 
             <!-- ---------- 通道 ---------- -->
@@ -332,7 +346,7 @@
                 <span class="kset-cv auto">
                   <span class="pills" role="group" aria-labelledby="lb-proto">
                     <button type="button" aria-pressed="true">原厂</button>
-                    <button type="button" aria-pressed="false">OPENAI</button>
+                    <button type="button" aria-pressed="false">OpenAI</button>
                   </span>
                 </span>
                 <span class="kset-act"></span>
@@ -421,10 +435,12 @@
               <div class="kset-row">
                 <span class="kset-lb" id="lb-ff">ffmpeg</span>
                 <span class="kset-cv">
-                  <input class="inp mono" aria-labelledby="lb-ff" placeholder="自动检测；找不到时手填 D:\tools\ffmpeg.exe" />
+                  <span class="kset-fw">
+                    <input class="inp mono" id="ff-path" aria-labelledby="lb-ff" placeholder="未检测到ffmpeg" />
+                  </span>
                 </span>
                 <span class="kset-act" id="ff-act">
-                  <span class="kset-st err"><span class="d"></span>找不到</span>
+                  <button class="btn" type="button" id="ff-update" disabled title="已是最新版本（9.1）">更新</button>
                   <button class="btn" type="button" id="ff-btn">安装</button>
                 </span>
               </div>
@@ -444,21 +460,28 @@
 </div>
 
 <script>
-  // ?theme=light / ?state=dirty|found|reveal 只是给截图用的开关
+  // ?theme=light / ?state=found|reveal 只是给截图用的开关
   const q = new URLSearchParams(location.search)
   const theme = q.get('theme') === 'light' ? 'light' : 'dark'
   document.getElementById('root').dataset.theme = theme
   document.body.style.background = theme === 'light' ? '#eef0f3' : '#0c0e11'
 
   const state = q.get('state')
-  if (state === 'dirty' || state === 'found') {
-    const note = document.getElementById('foot-note')
-    note.className = 'k-dirty'
-    note.innerHTML = '<span class="dot"></span>有改动未保存'
-  }
   if (state === 'found') {
-    document.querySelector('#ff-act').innerHTML =
-      '<span class="kset-st ok"><span class="d"></span>9.0.2</span><button class="btn" type="button">重新检测</button>'
+    // 装了：占位符就是检测到的路径，「更新」在没有新版时仍然是灰的；
+    // `state=found&update=1` 演示「有新版」—— 那个按钮才会亮。
+    const path = '/opt/homebrew/bin/ffmpeg'
+    document.getElementById('ff-path').placeholder = path
+    document.getElementById('ff-path').title = 'ffmpeg 9.0.2\n' + path
+    document.getElementById('ff-btn').textContent = '重新检测'
+    const update = document.getElementById('ff-update')
+    if (q.get('update') === '1') {
+      update.disabled = false
+      update.title = '更新到 9.1（当前 9.0.2）'
+    } else {
+      update.disabled = true
+      update.title = '已是最新版本（9.1）'
+    }
   }
   if (state === 'error') {
     const line = document.getElementById('status-line')

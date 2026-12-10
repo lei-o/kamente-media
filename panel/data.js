@@ -47,8 +47,9 @@ export function createApi({ baseUrl = '/kamente-media/api', token = '' } = {}) {
     refreshCaps: () => send('/caps/refresh', { method: 'POST', body: {} }),
     ideas: () => send('/ideas'),
     ffmpeg: () => send('/ffmpeg'),
-    // 一键安装：立刻返回当前进度，真正的下载在服务端后台跑，用 ffmpeg() 轮询。
-    installFfmpeg: () => send('/ffmpeg/install', { method: 'POST', body: {}, timeoutMs: 30000 }),
+    // 一键安装 / 更新：立刻返回当前进度，真正的下载在服务端后台跑，用 ffmpeg() 轮询。
+    // `{ upgrade: true }` 表示「更新到最新版」——强制重新下载，不吃已装的旧构建。
+    installFfmpeg: (body = {}) => send('/ffmpeg/install', { method: 'POST', body, timeoutMs: 30000 }),
     // Update endpoints belong to the plugin, not the media service; the host
     // answers them before the proxy (index.js), so they work with no gateway key.
     checkUpdate: (force = false) => send(`/update/check${force ? '?force=1' : ''}`, { timeoutMs: 20000 }),

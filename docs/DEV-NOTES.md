@@ -273,7 +273,8 @@ plugins/kamente-media-dev/
     报错；openai 协议没有视频模型，defaultVideoSize 直接空着。工作台打开时用它起步；用户在设置里改了默认
     值，工作台里那张还没提交的表单也跟着换（只在默认值本身变化时触发，不抢用户自己挑的尺寸）。
     顺带把保存按钮改成不再「没改动就灰着」：灰按钮既不说为什么，也把「我到底改没改」藏起来，现在点一下
-    给一句「没有改动」。页脚是一条贴底、半透明 + 模糊的保存条，左边说明状态（有改动未保存 / 改动存在本地）。
+    给一句「没有改动」。页脚是一条贴底、半透明 + 模糊的保存条；0.2.44 把左下角那条「有改动未保存」
+    也删了，只留右下角的保存按钮。
     回归测试：test/plugin.mjs 的「settings page shows the version in its header, not a build line」、
     test/smoke.mjs 的「default sizes are clamped to what the model supports」。
     接口与工具也跟着走：POST /api/generate 不传 width/height（只传一个也算没传）时按 defaultImageSize /
@@ -296,10 +297,28 @@ plugins/kamente-media-dev/
     - **API Key 默认显示掩码**（`sk-demo*******abcd`：真实 key 的头尾各 4 位，中间的星是固定 7 个），
       右内侧一枚眼睛；点开才向 `GET /api/config/key` 要明文（要 `x-kamente-token`），再点只清回掩码，
       不缓存。[`ConfigStore.keyState()`](lib/config.js) 因此多返回一个 `hint`，面板画掩码不必先拿明文。
-    - **ffmpeg 一键安装**：找不到时轨道里是「安装」，点下去在服务端后台下载 Windows 静态构建
-      （gyan.dev essentials）、用系统 `tar` 解压、定位 `bin/ffmpeg.exe`、写回 `config.ffmpegPath`，
-      面板轮询 `GET /api/ffmpeg` 的 `install.phase/received/total` 把按钮画成「安装中 42%」。
+    - **ffmpeg 一键安装**：找不到时轨道里是「安装」，点下去在服务端后台跑。Windows 下是
+      gyan.dev essentials 静态包、用 `zlib.inflateRawSync` 自己解 zip、定位 `bin/ffmpeg.exe`；
+      macOS 先 `brew install ffmpeg`，没有 Homebrew 或 brew 失败就退回 ffmpeg-static 的 darwin
+      单文件构建（arm64/x64 按 `process.arch`，0.2.42）。写完 `config.ffmpegPath` 之后要清掉
+      队列里缓存的探测结果——否则「装好了但第一张卡还说找不到 ffmpeg」得重开窗口才好。
+      面板轮询 `GET /api/ffmpeg` 的 `install.phase/received/total` 把按钮画成「安装中 42%」；
       进度状态是**数据驱动**的（不是本地开关），所以下载期间刷新页面还能接着看。装完按钮变「重新检测」。
+    - **「重新检测」每次都真探测，自动检测取版本最高的那个**（0.2.42）：PATH 里先出现的未必是
+      新的，而「刚装完新版，点一下看版本号」正是这个按钮的用途（`detectFfmpeg` 探测全部候选、
+      按 `candidates` 返回；手填路径仍是承诺，能跑就用、不参与版本比较）。回归测试：
+      test/ffmpeg.mjs（候选顺序 / 版本比较 / 平台拒绝不落文件）。
+    - **那一行只说现状**（0.2.43）：输入框回到满宽，**占位符**就是检测到的路径；没装写
+      「未检测到ffmpeg」。旁边那句「● 已找到 ffmpeg 9.0.2」和红点都删了 —— 状态改由右侧两个
+      动作表达：「安装」（没装）/「更新 + 重新检测」（装了）。版本号也能看见：输入框的 `title`。
+    - **「更新」的灰/亮是问出来的**（0.2.43）：`lib/ffmpeg-latest.js` 抓
+      `https://ffmpeg.org/download.html`（30KB，取所有 `ffmpeg-x.y.z.tar.*` 里最大的那个 ——
+      页面同时列着 8.0.4 / 7.1.6 这些老分支，**不能只取第一条**），6 小时缓存；第一次 `GET
+      /api/ffmpeg` 只回 `update.pending: true`，面板补一拍再问，绝不为一个按钮的字色等网络。
+      断网时 `update.error` 带一句人话、按钮灰着、设置页照常。点「更新」= `POST
+      /api/ffmpeg/install {upgrade:true}`：Windows 强制重下并清掉旧构建目录（不清的话 `findExe`
+      可能又把旧的那份交回来），macOS 走 `brew upgrade` 且**不**退回 6.1.1 静态构建（那是降级，
+      没有 Homebrew 就直接说清楚）。
     - **输出目录显示完全路径**：`/api/config` 多返回 resolve 过的 `outputDir`，字段用它起步；这一行是
       唯一的「满宽行」(`.kset-row.wide`，控件 728)，完整路径才有地方展开，「打开」跟到输入框尾巴上。
     模型下拉宽度按用户两次反馈定在 **364px**（满宽 556 → 728 太宽 → 一半 364）：名字放得下，右边不留
@@ -373,3 +392,47 @@ node scripts/release.mjs --notes "一句话说明"   # 备齐 update.json + tgz�
 后续版本的更新走 `docs/UPDATE.md` 那套：网关静态目录放清单与 tgz，面板顶栏出现「新版本 x.y.z」，
 点开是更新弹窗（设置页不放这张卡）；下载校验后把 `install_bundle` 指令交回助手。装完**重开窗口**——
 Host 半侧代码已在进程里，刷新换不掉。
+
+## 8. 0.2.44：一次安全审计的收尾
+
+这一版没有新功能，只有「把上一次审计列出来的口子都堵上」，外加两处体验清理。
+
+Host 与凭据：
+
+- `isLocalHost` 改成解析 `Host` 再比对回环名（`127.0.0.1` / `localhost` / `::1`）。原来用
+  `startsWith('127.0.0.1:')`，`127.0.0.1:80@evil.example` 这种带 userinfo 的串能混过去；缺
+  `Host` 头原来算「本机」，也一并改掉。
+- `GET /api/config` 的 `key.hint`（真实 key 头尾各 4 位）只在请求带 `x-kamente-token` 时给。
+  面板经宿主代理，代理每次都会补这个头；直接 `curl` 那个端口只看到 `hint: ''`。
+- `POST /api/test` 只接受 `https:`（本机回环的 `http:` 例外，本机中转站常用），并且「用已保存的
+  key 测」必须显式传 `useSaved: true`。原来省略 `apiKey` 就会把已存的 key 发到任意 `baseURL`，
+  是一条现成的外泄路径。设置页已经跟着补了这个字段。
+- 工具结果不再带签名 URL：`store.decorate()` 会往 `files[].url` 里塞 `?t=<写令牌>`（面板的
+  `<img>` 加不了请求头，只能这样），而工具结果会进模型上下文与日志。`lib/tools.js` 现在把
+  `url` / `downloadUrl` / `openUrl` 剥掉再返回，只留 `rel` 和 `workId`。
+- `openUrl` 整个删掉：本地端口只提供 API，那个 `/?tab=work` 打开只是一页探测 JSON。看作品去面板。
+  工具卡不再渲染那个链接，`/` 仍返回探测文档（它本来就写着「界面在 DSH 里」）。
+- 背景音乐只收本地路径：`http:` / `concat:` / `pipe:` 这类 ffmpeg「协议」前缀会被拒。ffmpeg 把
+  `-i` 的参数当协议解析，放进去就能让它出网或读设备。
+
+下载与自更新：
+
+- `lib/update.js`：清单里的 `tarball.url` 解析后必须是 https（本机回环除外），否则算 `bad-manifest`；
+  `stagedForInstall()` 每次重新算 sha256/大小，对不上就删掉暂存文件，而不是把一个被改过的包交给
+  Host 安装器。
+- `lib/ffmpeg-install.js`：下载地址与重定向后的最终地址都要在 https 白名单里（gyan.dev /
+  github.com / objects.githubusercontent.com / github-releases.githubusercontent.com /
+  evermeet.cx）。ffmpeg 的 zip 没有发布方可信的摘要，所以这一层是「只能从这些站点取」，不是内容校验。
+
+打包与测试：
+
+- `scripts/check-secrets.mjs`：用 `npm pack --dry-run --json` 拿到真正会进包的文件，逐个扫
+  本机 `~/.kamente` 里的凭据内容、`sk-…` / `AIza…` / `Bearer …` / `x-api-key: …` / 私钥头。
+  命中就退出 1，`release.mjs` 与 `npm test` 都会先跑它；`dist/update.json` 的说明也过同一套扫描。
+- `npm test` 以前只能在作者机器上跑：`index.js` 依赖的 `@deepseek-ai/dsh-tools` /
+  `@deepseek-ai/schemastery` 只是手动塞进 `node_modules` 的桩。现在两个包进了 `devDependencies`
+  （`0.0.1-rc.1` / `3.19.0`）并附 `package-lock.json`，CI 里 `npm ci && npm test` 能跑；
+  干净副本（无 `node_modules`）实测通过。`test/plugin.mjs` 里读 schema 的几处断言随之改成读
+  `parameters.properties.*` 与根 `required`（真实编译产物与旧桩的形状不同）。
+- `package.json` 补 `engines`：`node` 与 `dsh >= 0.2.3-alpha.2`（这是唯一实测过的宿主版本，
+  低版本没验证过，宁可让插件管理器在安装时拒绝，也不要运行到一半崩）。
