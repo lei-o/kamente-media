@@ -35,7 +35,7 @@ const toId = (abs) => rel(path.relative(ROOT, abs))
 async function readStyles() {
   const out = {}
   for (const [key, file] of Object.entries(STYLE_FILES)) {
-    out[key] = await readFile(path.join(ROOT, file), 'utf8')
+    out[key] = (await readFile(path.join(ROOT, file), 'utf8')).replace(/\r\n/g, '\n')
   }
   return out
 }
@@ -115,7 +115,11 @@ async function collect(entryId, styles) {
   async function visit(id) {
     if (seen.has(id)) return
     seen.add(id)
-    const source = virtual[id] ?? (await readFile(path.join(ROOT, id), 'utf8'))
+    // Normalise line endings: this bundle is committed, and a Windows working tree
+    // (CRLF) must emit the same bytes as the LF checkout the release workflow runs
+    // on. Without this the inlined stylesheets carry \r\n escapes and CI reports
+    // "client.js is stale" for a bundle that only differs by line endings.
+    const source = virtual[id] ?? (await readFile(path.join(ROOT, id), 'utf8')).replace(/\r\n/g, '\n')
     const mod = transform(id, source)
     listed.push(mod)
     const specs = [...source.matchAll(/^\s*import\s*\{[\s\S]*?\}\s*from\s*['"]\.\/([^'"]+)['"]/gm)].map((m) => m[1])
@@ -186,7 +190,7 @@ async function main() {
       current = ''
     }
     const problems = []
-    if (current !== output) problems.push(`${OUT} is stale; run: node scripts/build-client.mjs`)
+    if (current.replace(/\r\n/g, '\n') !== output) problems.push(`${OUT} is stale; run: node scripts/build-client.mjs`)
     if (/\bimport\s*\(/.test(current)) problems.push(`${OUT} still contains a runtime dynamic import()`)
     if (problems.length) {
       console.error(problems.join('\n'))
