@@ -839,8 +839,8 @@
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 2px;
+  gap: 8px;
+  padding-top: 1px;
   /* 参考图一多不能把输入框挤成一条缝：满了就往第二行折。 */
   max-width: 55%;
 }
@@ -879,29 +879,32 @@
   line-height: 1;
   vertical-align: 1px;
 }
-/* 空槽位：3:4 的方块（48×64），中间一个 ＋；填上之后是同样大小的缩略图，× 在角上。
-   参考图大多是立幅或方图，3:4 的槽位放进这两种都不至于被挤扁。 */
+/* 槽位：56×56 的方格，中间一个 ＋（视频的两个帧位多一行小字）；有图时同一格里
+   铺满缩略图。等大的方格让这一排读起来是「这一组的输入」，而不是一叠随手摆的
+   照片——对齐、等大、不旋转。 */
 .kc-root .k-ref {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  width: 48px;
-  height: 64px;
+  width: 56px;
+  height: 56px;
   padding: 0;
-  border: 0;
-  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--border) 88%, transparent);
+  border-radius: 8px;
   background: var(--surface-3);
   color: var(--text-3);
   cursor: pointer;
   white-space: nowrap;
   transition:
     background var(--dur) ease,
+    border-color var(--dur) ease,
     color var(--dur) ease;
 }
 .kc-root .k-ref:hover {
-  background: color-mix(in srgb, var(--brand) 16%, var(--surface-3));
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface-3));
   color: var(--text);
 }
 .kc-root .k-ref-cap {
@@ -911,92 +914,34 @@
 }
 .kc-root .k-ref.filled {
   position: relative;
-  width: 48px;
-  height: 64px;
+  width: 56px;
+  height: 56px;
   padding: 0;
-  border: 0;
-  border-radius: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
   background-size: cover;
   background-position: center;
-  /* 白框是相片的边框：一摞叠起来时，靠这圈边才看得出是好几张，而不是一张花图。 */
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--text) 55%, transparent),
-    0 2px 7px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
   cursor: pointer;
-}
-/* 0.2.33：相片摞。参考图一多，横着排会把输入框挤成一条缝（4 张就吃掉 210px），
-   所以改成负边距互相压住：每张只露 20px，4 张从 210px 收到 114px。
-   角上的 ＋ 也从槽位变成压在摞上的圆钮 —— 它现在说的是「往这摞上加一张」。 */
-.kc-root .k-compose-refs.is-pile {
-  position: relative;
-  gap: 0;
-}
-.kc-root .k-compose-refs.is-pile .k-ref.filled {
-  rotate: var(--tilt, 0deg);
-  translate: 0 var(--lift, 0px);
-  transform-origin: 0% 100%;
   transition:
-    rotate var(--dur) ease,
-    translate var(--dur) ease,
-    transform var(--dur) ease,
+    border-color var(--dur) ease,
     box-shadow var(--dur) ease;
 }
-.kc-root .k-compose-refs.is-pile .k-ref.filled:not(:first-child) {
-  margin-left: -28px;
-}
-/* 鼠标压到哪一张，哪一张就扶正、抬起、放大 —— 48px 的缩略图不放大根本认不出是哪张。
-   从左上角往外长（transform-origin 在左下），于是它朝上方那片空处展开，不盖住按钮。 */
-.kc-root .k-compose-refs.is-pile .k-ref.filled:hover,
-.kc-root .k-compose-refs.is-pile .k-ref.filled:focus-visible {
-  rotate: 0deg;
-  translate: 0 -6px;
-  transform: scale(2.1);
-  z-index: 5;
+/* 悬停只加一圈品牌色描边：缩略图本来就小，放大或旋转都会让这一排看起来在抖。 */
+.kc-root .k-ref.filled:hover,
+.kc-root .k-ref.filled:focus-visible {
+  border-color: var(--brand);
+  box-shadow:
+    0 0 0 2px var(--brand-soft),
+    0 3px 10px rgba(0, 0, 0, 0.22);
   outline: none;
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--text) 55%, transparent),
-    0 16px 38px rgba(0, 0, 0, 0.55);
 }
-/* 摞在一起时，每张角上的 × 会把整摞糊满小圆点；摊开的时机就是悬停，那时才露出来。 */
-.kc-root .k-compose-refs.is-pile .k-ref-x {
-  top: 1px;
-  right: 1px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--dur) ease;
-}
-.kc-root .k-compose-refs.is-pile .k-ref.filled:hover .k-ref-x,
-.kc-root .k-compose-refs.is-pile .k-ref.filled:focus-visible .k-ref-x {
-  opacity: 1;
-  pointer-events: auto;
-  /* 卡片被放大了 2.1 倍，× 得反向缩回去，否则跟着长成 34px 的大圆 */
-  transform: scale(0.476);
-  transform-origin: 100% 0;
-}
-.kc-root .k-ref.is-badge {
-  position: absolute;
-  right: -12px;
-  bottom: -8px;
-  z-index: 4;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--text) 24%, var(--surface-3));
-  color: var(--text);
-  gap: 0;
-  /* 一圈和输入框同色的外环：压在相片上也不会和照片糊在一起 */
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--surface-2) 94%, transparent),
-    0 4px 12px rgba(0, 0, 0, 0.45);
-}
-.kc-root .k-ref.is-badge:hover {
-  background: color-mix(in srgb, var(--brand) 62%, var(--surface-3));
-  color: var(--brand-ink);
-}
+/* × 落在方格自己的右上角里，而不是探到格子外面：探出去会顶到下一张的边，一排
+   方格里出现一个越界的小圆点，正是「看起来不齐」的来源。 */
 .kc-root .k-ref-x {
   position: absolute;
-  top: -5px;
-  right: -5px;
+  top: 3px;
+  right: 3px;
   width: 16px;
   height: 16px;
   display: grid;
@@ -1004,13 +949,19 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgba(8, 10, 13, 0.86);
+  background: rgba(8, 10, 13, 0.76);
   color: #fff;
   font-size: 12px;
   line-height: 1;
   /* 一圈白边：× 落在照片的右上角，碰巧那张照片那里也是深色时，光靠黑底看不清 */
-  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.72);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.6);
   cursor: pointer;
+  opacity: 0.92;
+  transition: opacity var(--dur) ease;
+}
+.kc-root .k-ref.filled:hover .k-ref-x,
+.kc-root .k-ref.filled:focus-visible .k-ref-x {
+  opacity: 1;
 }
 /* 看得见的只有 16px，点得到的是 26px：缩略图角上的小圆点不该要求瞄准。 */
 .kc-root .k-ref-x::after {
@@ -1044,6 +995,11 @@
   padding: 2px 2px 0;
   font-size: 11.5px;
   color: var(--warn);
+}
+/* 选图失败（太大 / 读不出来）走同一行，颜色换成错误色；它不是「还差一句描述」那种
+   待办提示，是这次动作没成功。 */
+.kc-root .k-compose-note.is-err {
+  color: var(--err);
 }
 /* 0.2.34：换个写法和「生成」回到同一行——输入区已经是独立的一块，按钮不必再自己
    占一行，「写什么」和「发出去」在同一行读成一个动作。chips 还是可以折行，

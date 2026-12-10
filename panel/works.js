@@ -79,7 +79,7 @@ function ImportDialog({ ws, onClose }) {
       ws.works.reload()
       setPicked([])
       setPhase('done')
-      setNote(`已导入 ${done} 张${skipped ? `，${skipped} 张已在画布上` : ''}；作品里从最新一张开始。`)
+      setNote(`已导入 ${done} 张${skipped ? `，${skipped} 张已经在作品里` : ''}；作品里从最新一张开始。`)
     } catch (failure) {
       setNote(String(failure?.message ?? failure))
     } finally {
@@ -134,7 +134,7 @@ function ImportDialog({ ws, onClose }) {
         h('img', { class: 'k-imp-img', src: item.url, alt: '', loading: 'lazy' }),
         h('span', { class: 'k-imp-tt' }, `${item.width ? sizeText(item.width, item.height) : item.mime.replace('image/', '')} · ${dayText(item.at)}`),
         item.imported
-          ? h('span', { class: 'k-imp-tag' }, '已在画布')
+          ? h('span', { class: 'k-imp-tag' }, '已在作品里')
           : on
             ? h('span', { class: 'k-imp-tick' }, '✓')
             : null,

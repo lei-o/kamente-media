@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Kamente 媒体",
+    "title": "Kmedia",
     "description": "通过 Kamente 中转生成 Seedream 图片与 Seedance 视频，支持任务轮询、列表查询与结果下载。",
     "detail": "docs/DETAIL.md"
   }

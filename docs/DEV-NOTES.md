@@ -1,4 +1,4 @@
-# K画布 · 实现记录
+# Kmedia · 实现记录
 
 对应 `DEV-SPEC.md`（模块）与 `UI-SPEC-v5.md`（界面/参数），接口事实见 `API.md`。
 本文件记录**已经落地的代码**、**与需求文档的偏差**、以及**怎么跑、怎么测**。
@@ -125,7 +125,7 @@ plugins/kamente-media-dev/
 21. **工作台默认落在「图片」。** `initialMode` 从 `vid` 改成 `img`（`client.src.js`、
     `panel/app.js`、`panel/store.js` 三处默认值同改）。图片是最常用的一档，进工作台先看到
     图片表单；从「用这张做视频」进来时仍由 `seedBench({ mode: 'vid' })` 切到视频。
-22. **对话里出的图要能「导入」进作品，不能只靠约定。** 0.2.9 曾把「以后出图直接走 K画布」
+22. **对话里出的图要能「导入」进作品，不能只靠约定。** 0.2.9 曾把「以后出图直接走 Kmedia」
     当成解法，即对话里改用插件工具 `kamente_image`。这条路不可靠：出图常常发生在**别的会话/
     工作区**，驱动出图的是那个会话的助手，它照样会用内置 `generate_images`（实测：13:01–13:02
     三张 JFIF 进了 `~/.dsh/attachments/v1/objects`，`works.json` 一条没加）。所以 0.2.10 在
@@ -333,7 +333,7 @@ plugins/kamente-media-dev/
 node bin/kamente.js serve            # 只起本地服务（http://127.0.0.1:47321/ 是探测 JSON，不是页面）
 node bin/kamente.js probe            # 实例、健康、ffmpeg
 
-# 面板：装进 DSH 后，会话视图右侧多一个「K画布」
+# 面板：装进 DSH 后，会话视图右侧多一个「Kmedia」
 # 状态目录：%USERPROFILE%\.kamente（KAMENTE_HOME 可覆盖）
 ```
 
@@ -368,7 +368,7 @@ node scripts/release.mjs --notes "一句话说明"   # 备齐 update.json + tgz�
 
 安装走 DSH 的插件管理（`plugin_manager` `install_bundle` / **插件 → 添加插件**，选那个 `.tgz` 或本目录），
 不要手工 `pnpm add`：手写 profile 的 `package.json` 不会登记到 `dsh.profile.bundles`，
-插件根本不会加载。装完刷新页面（或 `set_plugin` 重新组合一次），新会话里看「K画布」。
+插件根本不会加载。装完刷新页面（或 `set_plugin` 重新组合一次），新会话里看「Kmedia」。
 
 后续版本的更新走 `docs/UPDATE.md` 那套：网关静态目录放清单与 tgz，面板顶栏出现「新版本 x.y.z」，
 点开是更新弹窗（设置页不放这张卡）；下载校验后把 `install_bundle` 指令交回助手。装完**重开窗口**——

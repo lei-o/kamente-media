@@ -16,7 +16,7 @@ const API_PREFIX = '/kamente-media/api'
 const ATTACH_TIMEOUT_MS = 4000
 
 /**
- * Kamente Media — K画布.
+ * Kamente Media — Kmedia.
  *
  * A local HTTP service (REST + storage + the queue) is the product; this plugin
  * is the shell around it: it starts or attaches to that service, exposes the
@@ -417,7 +417,7 @@ export function apply(ctx, config) {
     defineTool({
       name: 'kamente_update',
       description:
-        'K画布 (Kamente Media) self-update: check the published manifest, download and verify the package (size + sha256), or install it. `action: "install"` hands the verified package to `plugin_manager install_bundle` itself, so no separate call is needed.',
+        'Kmedia (Kamente Media) self-update: check the published manifest, download and verify the package (size + sha256), or install it. `action: "install"` hands the verified package to `plugin_manager install_bundle` itself, so no separate call is needed.',
       parameters: {
         action: {
           type: 'string',

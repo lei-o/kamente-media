@@ -1,5 +1,5 @@
 /**
- * K画布 — the React workspace.
+ * Kmedia — the React workspace.
  *
  * Shell: the design's five-tab strip (作品 / 工作台 / 灵感 / 收藏 / 设置) and one
  * panel body. Each tab keeps its own state because every view stays mounted;
@@ -17,7 +17,7 @@ import { useUpdate, VersionPill, UpdateSheet } from './update.js'
 
 const TABS = [
   { id: 'work', label: '作品', icon: 'film' },
-  { id: 'bench', label: '工作台', icon: 'spark' },
+  { id: 'bench', label: '工作台', icon: 'bench' },
   { id: 'insp', label: '灵感', icon: 'star' },
   { id: 'fav', label: '收藏', icon: 'folder' },
   { id: 'set', label: '设置', icon: 'gear' },
@@ -69,7 +69,7 @@ export function App({ initialTab = 'work', initialMode = 'img', initialWorkId = 
         { class: 'panel-head' },
         h(
           'div',
-          { class: 'tabs', role: 'tablist', 'aria-label': 'K画布' },
+          { class: 'tabs', role: 'tablist', 'aria-label': 'Kmedia' },
           TABS.map((entry) =>
             h(
               'button',

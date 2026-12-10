@@ -376,7 +376,7 @@ await check('the service is an API: / probes and unknown paths 404', async () =>
   const doc = await root.json()
   assert.equal(doc.ok, true)
   assert.match(doc.version, /^\d+\.\d+\.\d+$/)
-  assert.ok(doc.hint.includes('K画布'))
+  assert.ok(doc.hint.includes('Kmedia'))
 
   const nothing = await fetch(`${base}/app.js`)
   assert.equal(nothing.status, 404)

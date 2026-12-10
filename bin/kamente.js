@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * `kamente serve` — run the local service on its own (headless: it serves the
- *                   REST API only; the interface lives in DSH's K画布 panel).
+ *                   REST API only; the interface lives in DSH's Kmedia panel).
  * `kamente probe` — print the service state and the detected ffmpeg.
  */
 import { Service } from '../lib/server.js'
@@ -72,7 +72,7 @@ if (command === 'probe') {
       process.exit(1)
     }
   }
-  console.log(`K画布 本地服务 ${service.origin}/ （只提供 API，界面在 DSH 面板里）`)
+  console.log(`Kmedia 本地服务 ${service.origin}/ （只提供 API，界面在 DSH 面板里）`)
   console.log(`state ${stateDir}`)
   console.log(`output ${service.configStore.outputDir()}`)
   const shutdown = async () => {

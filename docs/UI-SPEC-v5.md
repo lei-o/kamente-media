@@ -1,4 +1,4 @@
-# K画布 v5 · 界面与参数规格
+# Kmedia v5 · 界面与参数规格
 
 状态：与 `docs/ui/v5.html` 一致（本文件是实现依据，原 `MENU-DESIGN.md` 的 v1 信息架构作废）。
 范围：DSH Web 客户端插件 `kamente-media-dev` 的 `conversation.view` 面板。
@@ -13,7 +13,7 @@
 
 ## 1. 信息架构
 
-`conversation.view` 只注册一个 tab：**K画布**（order 40）。面板内五个 tab：
+`conversation.view` 只注册一个 tab：**Kmedia**（order 40）。面板内五个 tab：
 
 | tab | 职责 | 不做 |
 |---|---|---|

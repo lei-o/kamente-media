@@ -1,13 +1,13 @@
 ![Kamente media connects the agent to the Kamente gateway](preview.svg)
 
-# Kamente media · K画布
+# Kamente media · Kmedia
 
 One workspace for the Kamente gateway — Seedream images, Seedance videos and
 ffmpeg films — usable as tools in the chat and as a panel beside it.
 
 ## What you get
 
-- **K画布 panel** (`conversation.view`): 作品 / 工作台 / 灵感 / 收藏 / 设置,
+- **Kmedia panel** (`conversation.view`): 作品 / 工作台 / 灵感 / 收藏 / 设置,
   rendered with the host's React inside the conversation view. The workbench has
   three modes — 图片, 视频, 编排 — with the result on the left and the only
   parameter form on the right. Every size is an exact pixel pair (`1280×720`),

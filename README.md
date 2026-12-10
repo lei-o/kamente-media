@@ -1,9 +1,9 @@
-# K画布 · Kamente Media for DeepSeek Harness
+# Kmedia · Kamente Media for DeepSeek Harness
 
 在 DeepSeek Harness 里直接生成 **Seedream 图片**、**Seedance 视频**，再把片段用 ffmpeg 剪成一部片子。
 面板是一个完整的本地工作台：提示词、参考图、首尾帧、批量、收藏、作品库、字幕与配乐，全部在一处。
 
-![K画布](docs/preview.svg)
+![Kmedia](docs/preview.svg)
 
 ## 装什么、怎么装
 
@@ -39,7 +39,7 @@ plugin_manager install_bundle target=github:Kamente/kamente-media#<40位提交>
 
 ### 在面板里点
 
-有新版时，K画布面板标题栏右侧会出现版本胶囊（`新版本 0.2.38`）：
+有新版时，Kmedia面板标题栏右侧会出现版本胶囊（`新版本 0.2.38`）：
 
 1. 点胶囊 → 打开更新弹窗，看更新说明
 2. **下载并校验** → 包落到本机，校验 size 与 sha256
@@ -69,7 +69,7 @@ releases/kamente-dsh-media-dev-0.2.38.tgz
 
 ## 配置
 
-插件设置页（**插件 → K画布**）里配：网关地址、API Key、默认模型、分辨率、输出目录、ffmpeg 路径、
+插件设置页（**插件 → Kmedia**）里配：网关地址、API Key、默认模型、分辨率、输出目录、ffmpeg 路径、
 并发数、更新地址。面板里的「设置」页写的是同一份配置，两边不会打架。
 
 | 项 | 默认 | 说明 |

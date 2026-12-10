@@ -117,7 +117,7 @@ function updatePayload() {
   }
 }
 
-const page = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>K画布 · client harness</title>
+const page = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>Kmedia · client harness</title>
 <style>html,body{margin:0;height:100%;background:#0c0e11;color:#e9ebee;font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
 #root{height:100%;display:flex;flex-direction:column}
 #card{padding:16px;display:grid;gap:12px;max-width:640px}

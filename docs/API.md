@@ -1,4 +1,4 @@
-# K画布 · 前后端契约（实现稿）
+# Kmedia · 前后端契约（实现稿）
 
 对应 `UI-SPEC-v5.md`（界面/参数）与 `DEV-SPEC.md`（模块）。本文件是本地服务的接口事实：
 DSH 面板与工具层都按这里读写。（0.2.3 起插件不再托管 SPA / 面板资源，
@@ -29,7 +29,7 @@ DSH 面板与工具层都按这里读写。（0.2.3 起插件不再托管 SPA / 
 | GET | `/health` | `{ ok, version, pid, port, startedAt, outputDir }` |
 
 服务是 API，不是站点：除 `/` 与 `/health` 外的非 `/api/*` 路径一律 404。
-界面只有一处——DSH 里的「K画布」面板。
+界面只有一处——DSH 里的「Kmedia」面板。
 
 ## 2. 配置
 

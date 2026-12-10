@@ -686,14 +686,14 @@ await check('the composer seats the ref slot beside the prompt and draws the @ k
   assert.ok(start > -1, 'Composer must exist')
   const composer = bench.slice(start, bench.indexOf('\nfunction ', start + 10))
   assert.match(composer, /class: 'k-compose-main'/, 'the slot and the prompt share one row')
-  assert.match(composer, /class: `k-compose-refs\$\{/, 'the slots keep their own column')
+  assert.match(composer, /class: 'k-compose-refs'/, 'the slots keep their own column')
   assert.match(composer, /'k-compose-input'/, 'the prompt owns the drawn hint')
   assert.match(composer, /h\('kbd'/, 'the @ in the hint is a keycap, not punctuation')
   assert.ok(!composer.includes("class: 'k-compose-top'"), 'the stacked slot row above the prompt is gone')
   assert.ok(!composer.includes('placeholder:'), 'the browser placeholder gives way to the drawn hint')
   // 说明文字搬到了占位里：两种模式各说各的那件事
-  assert.match(bench, /上传参考图、输入文字或 @ 主体/, 'the hint names both ways in')
-  assert.match(bench, /上传首帧、输入文字或 @ 主体/, 'video names the first frame instead')
+  assert.match(bench, /选择参考图、输入文字或 @ 主体/, 'the hint names both ways in')
+  assert.match(bench, /选择首帧、输入文字或 @ 主体/, 'video names the first frame instead')
 
   const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }))
@@ -727,8 +727,8 @@ await check('the composer seats the ref slot beside the prompt and draws the @ k
     /\.kc-root \.k-compose\.is-req \.k-compose-main \{[^}]*--warn/,
     'the missing-prompt state also rings the field',
   )
-  assert.match(declaration('.kc-root .k-ref', 'width'), /^48px$/, 'the slot is a card, not a pill')
-  assert.match(declaration('.kc-root .k-ref', 'height'), /^64px$/, '3:4 —— portraits fill it without being squashed')
+  assert.match(declaration('.kc-root .k-ref', 'width'), /^56px$/, 'the slot is a square card, not a pill')
+  assert.match(declaration('.kc-root .k-ref', 'height'), /^56px$/, 'as tall as it is wide — one tidy grid')
   assert.match(declaration('.kc-root .k-ref', 'border-radius'), /px$/, 'and it has rounded corners')
   assert.match(declaration('.kc-root .k-compose-ph', 'position'), /^absolute$/, 'the hint floats over the prompt')
   assert.match(declaration('.kc-root .k-compose-ph', 'pointer-events'), /^none$/, 'clicks fall through to the prompt')
@@ -738,19 +738,34 @@ await check('the composer seats the ref slot beside the prompt and draws the @ k
   assert.match(declaration('.kc-root .k-compose-foot .chipsrow', 'flex'), /^1 1 auto$/, 'the chips take the free width')
 })
 
-// 0.2.33: 多张参考图叠成一摞（负边距互相压住、各自带角度、带白框），鼠标压到哪张
-// 哪张就扶正放大；角上的 ＋ 从空槽位变成压在摞上的圆钮。视频的两个帧位不算一摞。
-await check('many reference images stack into a fan that opens on hover', async () => {
+// 0.2.40：参考图 / 首帧 / 尾帧 点下去直接开操作系统的文件对话框（隐藏的 file input），
+// 不再先弹面板内的作品网格。缩略图回到一排等大方格——0.2.33 的「相片摞」（旋转 +
+// 负边距 + 悬停放大）随之删掉。
+await check('reference slots open the OS file dialog and sit as tidy squares', async () => {
   const bench = await readFile(path.join(root, 'panel/bench.js'), 'utf8')
-  assert.match(bench, /const TILTS = \[/, 'each photo in the fan gets an angle')
-  assert.match(bench, /const LIFTS = \[/, 'and a small vertical offset')
-  assert.match(bench, /'--tilt':/, 'the angle travels to CSS as a variable')
-  assert.match(bench, /'--lift':/, 'and so does the offset')
-  // 图片模式才成摞；视频是两个具名帧位，叠起来就分不出首尾了
-  assert.match(bench, /const imageComposer = h\(Composer, \{\s*pile: true,/, 'image refs pile up')
-  assert.ok(!/videoComposer[\s\S]{0,200}pile: true/.test(bench), 'video frames stay side by side')
-  // 有图之后 ＋ 变成圆钮压在摞角上
-  assert.match(bench, /variant: 'badge'/, 'the add slot turns into a badge over the pile')
+  const local = await readFile(path.join(root, 'panel/local-file.js'), 'utf8')
+  assert.match(path.join(root, 'panel/local-file.js'), /local-file\.js$/, 'the dialog helper lives on its own')
+  assert.match(bench, /import \{ pickLocalImage \} from '\.\/local-file\.js'/, 'the bench imports the dialog helper')
+  assert.match(local, /input\.type = 'file'/, 'a file input is what calls the OS dialog')
+  assert.match(local, /input\.click\(\)/, 'and it is clicked as the user clicks the slot')
+  assert.match(local, /LOCAL_LIMIT_MB = 10/, 'one careless 40 MB photo is refused before it becomes a request')
+  assert.ok(!/is-pile/.test(bench), 'the photo pile is gone')
+  assert.ok(!/TILTS|LIFTS|--tilt|--lift/.test(bench), 'so is the fan of angles')
+  assert.ok(!/variant: 'badge'/.test(bench), 'and the round add button riding on the pile')
+  // 三处入口都走同一个 helper：图片参考图、首帧、尾帧
+  assert.match(bench, /pickInto\(\(asset\) => setRefAt\(index, asset\)\)/, 'clicking a filled slot replaces that one')
+  assert.match(bench, /pickInto\(\(asset\) => setRefAt\(undefined, asset\)\)/, 'the ＋ appends the next one')
+  assert.match(bench, /firstFrame: asset/, 'the first frame comes from the dialog too')
+  assert.match(bench, /lastFrame: asset/, 'and so does the last frame')
+  // 作品网格只剩「编排挑片段」一处
+  assert.match(bench, /onPickClip: \(\) => setPicker\(true\)/, 'the picker survives only for 编排 clips')
+  assert.ok(!/setPicker\(\{ type: 'ref'/.test(bench), 'reference images no longer open the in-panel grid')
+  const picker = await readFile(path.join(root, 'panel/picker.js'), 'utf8')
+  assert.ok(!/type: 'file'/.test(picker), 'the in-panel picker no longer carries a local-file button')
+  assert.ok(!/allowLocal/.test(picker), 'nor the flag that used to show it')
+  // 选不了的时候用输入框里那一行说，不弹 alert
+  assert.match(bench, /role: 'alert'/, 'a refused file reports inline')
+  assert.match(bench, /note: refNote/, 'both composers show it')
 
   const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }))
@@ -760,17 +775,14 @@ await check('many reference images stack into a fan that opens on hover', async 
       .flatMap((rule) => [...rule.body.matchAll(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+)`, 'g'))])
       .map((hit) => hit[1].trim())
       .at(-1) ?? ''
-  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref.filled:not(:first-child)', 'margin-left'), /^-28px$/, 'cards overlap instead of marching right')
-  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref.filled', 'rotate'), /--tilt/, 'the fan keeps its angles')
-  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref.filled', 'transform-origin'), /100%$/, 'cards open upward from their bottom')
-  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref.filled:hover', 'transform'), /scale\(2\.1\)/, 'hover blows the photo up so it is legible')
-  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref.filled:hover', 'rotate'), /^0deg$/, 'and straightens it')
-  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref.filled:hover .k-ref-x', 'transform'), /scale\(0\.4/, 'the remove badge scales back down with it')
-  assert.match(declaration('.kc-root .k-compose-refs.is-pile .k-ref-x', 'opacity'), /^0$/, 'no × clutter while the pile sits still')
-  assert.match(declaration('.kc-root .k-ref.is-badge', 'position'), /^absolute$/, 'the add key rides on the pile')
-  assert.match(declaration('.kc-root .k-ref.is-badge', 'border-radius'), /^50%$/, 'as a round button')
-  // 相片框：一摞叠起来时靠这圈边才看得出是好几张
-  assert.match(declaration('.kc-root .k-ref.filled', 'box-shadow'), /^0 0 0 2px/, 'each photo keeps a light frame')
+  assert.match(declaration('.kc-root .k-ref.filled', 'width'), /^56px$/, 'a filled thumb is the same square as the empty slot')
+  assert.match(declaration('.kc-root .k-compose-refs', 'gap'), /^8px$/, 'squares are spaced, never overlapped')
+  assert.match(declaration('.kc-root .k-ref', 'border'), /^1px dashed/, 'the empty slot reads as a place to put something')
+  assert.equal(declaration('.kc-root .k-compose-refs.is-pile', 'gap'), '', 'the overlap rules are deleted, not dormant')
+  // × 在格子里面：探出去会顶到下一张的边
+  assert.match(declaration('.kc-root .k-ref-x', 'top'), /^3px$/, 'the remove key sits inside the square')
+  assert.match(declaration('.kc-root .k-ref-x', 'right'), /^3px$/, 'in its own corner')
+  assert.match(declaration('.kc-root .k-compose-note.is-err', 'color'), /--err/, 'a refused file is an error, not a to-do hint')
 })
 
 // 0.2.17: people paste the endpoint, not the base. trimBase has to keep the

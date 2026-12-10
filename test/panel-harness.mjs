@@ -164,7 +164,7 @@ function page() {
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>K画布 · React panel harness</title>
+<title>Kmedia · React panel harness</title>
 <link rel="stylesheet" href="/panel/theme.css"/>
 <link rel="stylesheet" href="/panel/extra.css"/>
 <style>html,body{margin:0;height:100%;background:#0c0e11;} #root{height:100%;}

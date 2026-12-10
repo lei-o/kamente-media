@@ -27,6 +27,7 @@ import {
 import { reconcile, modelsOf, secondsLeft, servedIds, sizeFrom, sizeText } from './data.js'
 import { PreviewPortal } from './overlay.js'
 import { AssetPicker } from './picker.js'
+import { pickLocalImage } from './local-file.js'
 import { CutPanel } from './cut.js'
 
 const CHIPS = {
@@ -108,6 +109,7 @@ export function BenchTab({ ws }) {
   const [busy, setBusy] = useState({ img: false, vid: false, cut: false })
   const [cache, setCache] = useState({})
   const [picker, setPicker] = useState(null)
+  const [refNote, setRefNote] = useState('')
   const [selected, setSelected] = useState(0)
   const [viewing, setViewing] = useState(null)
 
@@ -249,6 +251,32 @@ export function BenchTab({ ws }) {
   const imgGate = usePromptGate(img, setImg, () => submit('img', imagePayload(img)))
   const vidGate = usePromptGate(vid, setVid, () => submit('vid', videoPayload(vid)))
 
+  /**
+   * 参考图 / 首帧 / 尾帧：点下去就是操作系统的「打开文件」对话框，选完把 data URL
+   * 交给调用方放进表单。取消 = 什么都不发生；选不了（太大 / 读不出来）就在输入框
+   * 里那句话下面留一行说明，而不是弹一个 alert 打断。
+   */
+  const pickInto = async (apply) => {
+    const picked = await pickLocalImage()
+    if (!picked) return
+    if (picked.error) {
+      setRefNote(picked.error)
+      return
+    }
+    setRefNote('')
+    apply(picked.asset)
+  }
+
+  /** 图片模式的参考图：有 index 就替换那一张，没有就往后排，上限仍由能力表决定。 */
+  const setRefAt = (index, asset) =>
+    setImg((current) => {
+      const max = caps[current.model]?.refMax ?? 1
+      const refs = [...(current.refs ?? [])]
+      if (typeof index === 'number') refs[index] = asset
+      else refs.push(asset)
+      return { ...current, refs: refs.slice(0, max) }
+    })
+
   if (!img) {
     return h('div', { class: 'hint' }, '能力表还没有加载')
   }
@@ -273,39 +301,35 @@ export function BenchTab({ ws }) {
     workApi: ws,
   })
 
-  // 参考图上限决定了左侧槽位和占位文案：模型不吃参考图时，槽位和「上传参考图」都不出现。
+  // 参考图上限决定了左侧槽位和占位文案：模型不吃参考图时，槽位和「添加参考图」都不出现。
   const refMax = caps[img.model]?.refMax ?? 0
   const imageRefs = img.refs ?? []
   const imageComposer = h(Composer, {
-    pile: true,
     refs: imageRefs.map((ref, index) =>
       h(RefChip, {
         key: `${ref.value}-${index}`,
-        index,
         label: `参考图 ${index + 1}`,
         url: ref.url,
         ariaLabel: `参考图 ${index + 1}，点击更换`,
-        onClick: () => setPicker({ type: 'ref', index }),
-        onClear: () => setImg((current) => ({ ...current, refs: current.refs.filter((_, i) => i !== index) })),
+        onClick: () => pickInto((asset) => setRefAt(index, asset)),
+        onClear: () => setImg((current) => ({ ...current, refs: (current.refs ?? []).filter((_, i) => i !== index) })),
       }),
     ),
     add: (() => {
       if (refMax <= 0 || imageRefs.length >= refMax) return null
       const label = refMax > 1 ? `添加参考图（最多 ${refMax} 张）` : '添加参考图'
-      // 已经有图了，＋ 就变成压在相片摞角上的圆钮；还没有图时它是一个空槽位。
-      return imageRefs.length
-        ? h(RefChip, { label, ariaLabel: '添加参考图', variant: 'badge', onClick: () => setPicker({ type: 'ref' }) })
-        : h(RefChip, { label, ariaLabel: '添加参考图', onClick: () => setPicker({ type: 'ref' }) })
+      return h(RefChip, { label, ariaLabel: '添加参考图', onClick: () => pickInto((asset) => setRefAt(undefined, asset)) })
     })(),
     value: img.prompt,
     onChange: imgGate.type,
     hint:
       refMax > 0
-        ? '上传参考图、输入文字或 @ 主体，描述你想生成的图片。'
+        ? '选择参考图、输入文字或 @ 主体，描述你想生成的图片。'
         : '输入文字或 @ 主体，描述你想生成的图片。',
     chips: CHIPS.img,
     inputRef: imgGate.promptRef,
     need: imgGate.need,
+    note: refNote,
     busy: busy.img,
     onGenerate: imgGate.fire,
   })
@@ -319,7 +343,7 @@ export function BenchTab({ ws }) {
             caption: '首帧',
             url: vid.firstFrame?.url,
             ariaLabel: vid.firstFrame ? '首帧，点击更换' : '添加首帧',
-            onClick: () => setPicker({ type: 'firstFrame' }),
+            onClick: () => pickInto((asset) => setVid((current) => ({ ...current, firstFrame: asset }))),
             onClear: vid.firstFrame ? () => setVid((current) => ({ ...current, firstFrame: null })) : null,
           }),
           caps[vid.model]?.lastFrame
@@ -329,7 +353,7 @@ export function BenchTab({ ws }) {
                 caption: '尾帧',
                 url: vid.lastFrame?.url,
                 ariaLabel: vid.lastFrame ? '尾帧，点击更换' : '添加尾帧',
-                onClick: () => setPicker({ type: 'lastFrame' }),
+                onClick: () => pickInto((asset) => setVid((current) => ({ ...current, lastFrame: asset }))),
                 onClear: vid.lastFrame ? () => setVid((current) => ({ ...current, lastFrame: null })) : null,
               })
             : null,
@@ -337,10 +361,11 @@ export function BenchTab({ ws }) {
         add: null,
         value: vid.prompt,
         onChange: vidGate.type,
-        hint: '上传首帧、输入文字或 @ 主体，描述你想生成的视频。',
+        hint: '选择首帧、输入文字或 @ 主体，描述你想生成的视频。',
         chips: CHIPS.vid,
         inputRef: vidGate.promptRef,
         need: vidGate.need,
+        note: refNote,
         busy: busy.vid,
         onGenerate: vidGate.fire,
       })
@@ -385,7 +410,7 @@ export function BenchTab({ ws }) {
             caps,
             onSubmit: () => submit('cut', filmPayload(cut)),
             busy: busy.cut,
-            onPickClip: () => setPicker({ type: 'clip' }),
+            onPickClip: () => setPicker(true),
             works: ws.works.items,
           }),
         )
@@ -405,44 +430,16 @@ export function BenchTab({ ws }) {
         ),
     picker
       ? h(AssetPicker, {
-          title:
-            picker.type === 'clip'
-              ? '从「作品」里再挑一段'
-              : picker.type === 'ref'
-                ? '选一张参考图'
-                : picker.type === 'firstFrame'
-                  ? '选开头画面（首帧）'
-                  : '选结尾画面（尾帧）',
-          works:
-            picker.type === 'clip'
-              ? ws.works.items.filter((work) => (work.kind === 'video' || work.kind === 'film') && work.status === 'succeeded')
-              : ws.works.items.filter((work) => work.kind === 'image' && work.status === 'succeeded'),
-          allowLocal: picker.type !== 'clip',
-          onPick: (picked) => {
-            if (picker.type === 'clip') {
-              const clip = picked.work
-              setCut((current) =>
-                current.clips.some((entry) => entry.id === clip.id)
-                  ? current
-                  : { ...current, clips: [...current.clips, { ...clip, in: null, out: null }] },
-              )
-            } else if (picker.type === 'ref') {
-              const asset = picked.work
-                ? { value: picked.work.id, url: picked.work.poster?.url ?? picked.work.files?.[0]?.url ?? '', name: picked.work.prompt }
-                : { value: picked.dataUrl, url: picked.dataUrl, name: picked.name }
-              setImg((current) => {
-                const max = caps[current.model]?.refMax ?? 1
-                const refs = [...current.refs]
-                if (typeof picker.index === 'number') refs[picker.index] = asset
-                else refs.push(asset)
-                return { ...current, refs: refs.slice(0, max) }
-              })
-            } else {
-              const asset = picked.work
-                ? { value: picked.work.id, url: picked.work.poster?.url ?? picked.work.files?.[0]?.url ?? '', name: picked.work.prompt }
-                : { value: picked.dataUrl, url: picked.dataUrl, name: picked.name }
-              setVid((current) => ({ ...current, [picker.type]: asset }))
-            }
+          title: '从「作品」里再挑一段',
+          works: ws.works.items.filter(
+            (work) => (work.kind === 'video' || work.kind === 'film') && work.status === 'succeeded',
+          ),
+          onPick: (clip) => {
+            setCut((current) =>
+              current.clips.some((entry) => entry.id === clip.id)
+                ? current
+                : { ...current, clips: [...current.clips, { ...clip, in: null, out: null }] },
+            )
             setPicker(null)
           },
           onClose: () => setPicker(null),
@@ -538,22 +535,17 @@ function ModelRow({ caps, model, kind, onChange, served }) {
  */
 
 /**
- * 参考图槽位：空着是一个方形的 ＋，有图就是缩略图。
+ * 参考图槽位：空着是一个方形 ＋，有图就是缩略图。
  *
  * 0.2.32：从「虚线小胶囊 + 一行说明文字」收成方形槽位。说明文字不再挤在槽位里——
- * 它搬到输入框的占位文案（「上传参考图、输入文字或 @ 主体…」），槽位只留一个 ＋，
+ * 它搬到输入框的占位文案（「选择参考图、输入文字或 @ 主体…」），槽位只留一个 ＋，
  * 高度和一行字对齐，不再把输入框往下压一行。
  *
- * 0.2.33：多张参考图叠成一摞。每张缩略图是一张带白框的相片，按序号给一点角度和
- * 上下错位（`tilt` / `lift` 用 CSS 变量传下去），相邻之间负边距互相压住；鼠标移到
- * 哪一张，哪一张就扶正、抬起、放大（样式在 extra.css 里，这里只管给角度）。
+ * 0.2.40：取消 0.2.33 的「相片摞」（旋转、错位、负边距互相压住）。一摞歪着的照片
+ * 在输入框里读起来像随手摊开的一堆素材，而不是「这次要生成的输入」。现在就是
+ * 一排等大的方格，边对齐输入框顶边；点方格换图，角上的 × 移除。
  */
-
-/** 一摞相片的角度与上下错位：第一张端正，后面的像随手撂上去的。 */
-const TILTS = [0, -5, 4, -3, 5, -4]
-const LIFTS = [0, -3, 2, -2, 3, -2]
-
-function RefChip({ label, caption, url, onClick, onClear, ariaLabel, index = 0, variant }) {
+function RefChip({ label, caption, url, onClick, onClear, ariaLabel }) {
   const key = (event) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
@@ -564,16 +556,16 @@ function RefChip({ label, caption, url, onClick, onClear, ariaLabel, index = 0, 
     return h(
       'button',
       {
-        class: `k-ref k-ref-add${variant === 'badge' ? ' is-badge' : ''}`,
+        class: 'k-ref k-ref-add',
         type: 'button',
         'aria-label': ariaLabel ?? label,
         title: label,
         onClick,
       },
-      h(Icon, { name: 'plus', size: variant === 'badge' ? 16 : 14 }),
+      h(Icon, { name: 'plus', size: 14 }),
       // 图片模式只有一个槽位，写着「参考图」是废话；视频模式有两个（首帧/尾帧），
       // 光凭两个 ＋ 分不出哪个是开头，才给一行小字。
-      caption && variant !== 'badge' ? h('span', { class: 'k-ref-cap' }, caption) : null,
+      caption ? h('span', { class: 'k-ref-cap' }, caption) : null,
     )
   }
   return h(
@@ -582,11 +574,7 @@ function RefChip({ label, caption, url, onClick, onClear, ariaLabel, index = 0, 
       class: 'k-ref filled',
       role: 'button',
       tabIndex: 0,
-      style: {
-        backgroundImage: `url("${url}")`,
-        '--tilt': `${TILTS[index % TILTS.length]}deg`,
-        '--lift': `${LIFTS[index % LIFTS.length]}px`,
-      },
+      style: { backgroundImage: `url("${url}")` },
       'aria-label': ariaLabel ?? label,
       title: '点击更换',
       onClick,
@@ -620,7 +608,7 @@ function RefChip({ label, caption, url, onClick, onClear, ariaLabel, index = 0, 
  * 占位读过去像标点。textarea 的 placeholder 不能只给一个字符上样式，所以占位不交给
  * 浏览器，自己画一层（value 一有内容就撤掉）。
  */
-function Composer({ refs, add, pile, value, onChange, hint, chips, inputRef, need, busy, onGenerate }) {
+function Composer({ refs, add, value, onChange, hint, chips, inputRef, need, note, busy, onGenerate }) {
   const hintNodes = []
   const at = hint.indexOf('@')
   if (at < 0) hintNodes.push(hint)
@@ -631,9 +619,7 @@ function Composer({ refs, add, pile, value, onChange, hint, chips, inputRef, nee
     h(
       'div',
       { class: 'k-compose-main' },
-      refs.length || add
-        ? h('div', { class: `k-compose-refs${pile && refs.length ? ' is-pile' : ''}` }, refs, add)
-        : null,
+      refs.length || add ? h('div', { class: 'k-compose-refs' }, refs, add) : null,
       h(
         'div',
         { class: 'k-compose-input' },
@@ -648,7 +634,11 @@ function Composer({ refs, add, pile, value, onChange, hint, chips, inputRef, nee
         }),
         value ? null : h('div', { class: 'k-compose-ph', id: 'k-compose-hint' }, hintNodes),
         // 提示挂在文字列下面，而不是框的左边缘：它说的是这里要写东西。
-        need ? h('div', { class: 'k-compose-note' }, '先写一句描述') : null,
+        note
+          ? h('div', { class: 'k-compose-note is-err', role: 'alert' }, note)
+          : need
+            ? h('div', { class: 'k-compose-note' }, '先写一句描述')
+            : null,
       ),
     ),
     h(

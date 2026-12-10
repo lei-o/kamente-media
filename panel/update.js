@@ -222,7 +222,7 @@ export function UpdateBody({ update }) {
                 { onClick: () => update.install(), disabled: busy, variant: 'next' },
                 update.installing ? '安装中…' : '一键升级',
               )
-            : h(CopyButton, { text: `请把 K画布 更新到 v${data.latest}`, label: '让助手下载' }),
+            : h(CopyButton, { text: `请把 Kmedia 更新到 v${data.latest}`, label: '让助手下载' }),
           update.staged ? h(CopyButton, { text: update.installCommand, label: '复制指令' }) : null,
           update.staged
             ? null
@@ -261,7 +261,7 @@ export function UpdateSheet({ update, onClose }) {
   return h(
     Modal,
     {
-      title: 'K画布 更新',
+      title: 'Kmedia 更新',
       onClose,
       footer: h(
         'div',
