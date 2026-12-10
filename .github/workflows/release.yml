@@ -52,7 +52,7 @@ jobs:
             cp "release-notes/${version}.md" .release-notes.txt
           else
             notes="$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")"
-            if [ -z "$notes" ]; then notes="K画布 ${version}"; fi
+            if [ -z "$notes" ]; then notes="Kmedia ${version}"; fi
             printf '%s\n' "$notes" > .release-notes.txt
           fi
           node scripts/release.mjs --notes-file .release-notes.txt
@@ -66,7 +66,7 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" dist/releases/*.tgz --clobber
           else
             gh release create "$GITHUB_REF_NAME" dist/releases/*.tgz \
-              --title "K画布 ${GITHUB_REF_NAME#v}" \
+              --title "Kmedia ${GITHUB_REF_NAME#v}" \
               --notes-file .release-notes.txt
           fi
 
