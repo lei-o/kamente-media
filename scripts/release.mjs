@@ -71,26 +71,52 @@ const dist = path.join(root, 'dist')
 const releases = path.join(dist, 'releases')
 await mkdir(releases, { recursive: true })
 
+/**
+ * Every place `npm` hides, in the order worth trying.
+ *
+ * There is no single answer: the Windows installer keeps it in
+ * `<prefix>/node_modules/npm`, a `/usr` install in `<prefix>/lib/node_modules/npm`,
+ * and a tarball install (which is what the hosted GitHub runners use, at
+ * `<prefix>/bin/node`) in `<prefix>/lib/node_modules/npm` — one level above the
+ * node binary. Missing that last shape is why a release run can report nothing
+ * packed even though `npm` is on PATH.
+ */
+function npmCliCandidates() {
+  const bin = path.dirname(process.execPath)
+  const list = []
+  const execpath = process.env.npm_execpath
+  if (execpath && execpath.endsWith('npm-cli.js')) list.push(execpath)
+  list.push(path.join(bin, 'node_modules', 'npm', 'bin', 'npm-cli.js'))
+  list.push(path.join(bin, 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'))
+  list.push(path.join(bin, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'))
+  return list
+}
+
 function pack() {
   // `execFile` cannot run the `npm.cmd` shim on Windows, and `shell: true` both
   // trips DEP0190 and concatenates arguments. Run npm's own entry point with the
-  // node that is already running this script instead.
-  const npmCli = [
-    path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
-    path.join(path.dirname(process.execPath), 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
-  ].find((file) => existsSync(file))
-  if (npmCli) {
-    try {
-      const output = execFileSync(process.execPath, [npmCli, 'pack', '--pack-destination', dist], {
-        cwd: root,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
-      const file = output.trim().split(/\r?\n/).filter(Boolean).pop()
-      if (file && file.endsWith('.tgz')) return path.join(dist, path.basename(file))
-    } catch (error) {
-      console.error(`npm pack 失败：${error.message}`)
-    }
+  // node that is already running this script instead; if no entry point is
+  // findable, fall back to the PATH shim (with a shell only where it is needed).
+  const npmArgs = ['pack', '--pack-destination', dist]
+  const npmCli = npmCliCandidates().find((file) => existsSync(file))
+  try {
+    const output = npmCli
+      ? execFileSync(process.execPath, [npmCli, ...npmArgs], {
+          cwd: root,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        })
+      : execFileSync('npm', npmArgs, {
+          cwd: root,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          shell: process.platform === 'win32',
+        })
+    const file = String(output).trim().split(/\r?\n/).filter(Boolean).pop()
+    if (file && file.endsWith('.tgz')) return path.join(dist, path.basename(file))
+    console.error(`npm pack 没有输出 tgz：${String(output).trim().slice(-400)}`)
+  } catch (error) {
+    console.error(`npm pack 失败：${error.message}`)
   }
   console.error('没有打包成功；先手动 `pnpm pack`（或 `npm pack`），再把 tgz 路径传进来。')
   process.exit(1)
