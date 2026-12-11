@@ -191,8 +191,10 @@ jobs:
 
       # 发版现场的自助通道：Actions 日志要仓库 admin 权限才看得到，这里把关键输出
       # 推到 ci-status 分支，任何人（含没有后台权限的维护者）用 git 就能读。
-      - name: 把发版现场推到 ci-status 分支
-        if: always()
+      #
+      # 只在失败时写：成功时不留分支噪音，真出事时现场才落盘（成功那次不需要它）。
+      - name: 失败时把发版现场推到 ci-status 分支
+        if: failure()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
