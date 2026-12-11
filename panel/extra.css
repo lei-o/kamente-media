@@ -83,7 +83,7 @@
   padding: 2px 0 0;
 }
 
-/* 页头：标题在左，版本号胶囊贴在右边缘（同一行、垂直居中） */
+/* 页头：只有标题。版本号不在这里显示，更新入口是标题栏左侧那颗胶囊。 */
 .kc-root .kset-hd {
   display: flex;
   align-items: center;
@@ -94,22 +94,6 @@
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.01em;
-}
-.kc-root .kset-ver {
-  flex: none;
-  /* 胶囊靠右：页头只有「设置」一个词，版本号挂在右边才不挡标题 */
-  margin-left: auto;
-  height: 19px;
-  padding: 0 8px;
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text-3);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-  user-select: text;
 }
 
 /* 分节：一条发丝线分开，不再套卡片 */

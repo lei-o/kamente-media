@@ -674,16 +674,16 @@ await check('deletion is one batch action with a confirmation, not a card menu',
   assert.match(sheet, /pointer-events:\s*auto/, 'the sheet sits in the click-through layer and must opt back in')
 })
 
-// 0.2.24: 设置页重新排过版。页脚那行「面板构建」不再出现、版本号挪到页头右上角。
+// 0.2.24: 设置页重新排过版。0.2.59: 页头的版本号也去掉了——更新/版本只由标题栏
+// 左侧那颗胶囊承担，设置页不再重复报一遍。
 // 0.2.26: 默认分辨率/默认数量的设置整块删除（尺寸与数量是生成时按模型能力选的事），
 // 接口协议换成「原厂 / OPENAI」单选卡片，模型自动匹配协议。
-await check('settings page shows the version in its header, not a build line', async () => {
+await check('settings page no longer repeats the version in its header', async () => {
   const tab = await readFile(path.join(root, 'panel/settings-tab.js'), 'utf8')
   assert.ok(!tab.includes("'k-build'"), 'the build line is gone from the settings page')
-  // 构建号只留在版本胶囊的 title 里：正常看不见，用来分辨「装上了但页面还是旧 bundle」。
-  assert.match(tab, /title: versionTitle/, 'the build number survives only as the chip tooltip')
   assert.match(tab, /heading: '设置'/, 'the settings page keeps its own header')
-  assert.match(tab, /version: ws\.version/, 'the header carries the version reported by the service')
+  assert.ok(!tab.includes('version: ws.version'), 'the form is not handed a version to render')
+  assert.ok(!tab.includes('BUILD'), 'the build number no longer rides on the settings header')
 
   const form = await readFile(path.join(root, 'panel/settings.js'), 'utf8')
   assert.ok(!form.includes('defaultImageSize'), 'the image default size setting is removed')
@@ -692,7 +692,7 @@ await check('settings page shows the version in its header, not a build line', a
   assert.ok(!form.includes('defaultVideoCount'), 'the video default count setting is removed')
   assert.ok(!form.includes('SizeChoice'), 'the size picker component is gone with the setting')
   assert.ok(!form.includes('恢复默认'), 'reset-to-defaults belonged to the removed default rows')
-  assert.match(form, /kset-ver/, 'the version chip is part of the header markup')
+  assert.ok(!form.includes('kset-ver'), 'the header renders no version chip')
 
   const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
   const block = (selector) =>
@@ -700,9 +700,35 @@ await check('settings page shows the version in its header, not a build line', a
       .filter((rule) => rule[1].split(',').some((part) => part.trim() === selector))
       .map((rule) => rule[2])
       .join(';')
-  assert.match(block('.kc-root .kset-hd'), /display:\s*flex/, 'the header is one row, so the chip can sit beside the title')
-  assert.match(block('.kc-root .kset-ver'), /flex:\s*none/, 'the version chip must not shrink away')
+  assert.match(block('.kc-root .kset-hd'), /display:\s*flex/, 'the header stays a row')
+  assert.ok(!/\.kset-ver/.test(css), 'the version chip styles are gone with the chip')
   assert.ok(!/\.k-build/.test(css), 'the build-line styles are gone with the line')
+})
+
+// 0.2.59: 卸载清掉整个状态目录，但作品目录只在面板里确认后才删；删除按钮必须先弹确认。
+await check('uninstall clears the state dir but only a confirmed action deletes works', async () => {
+  const form = await readFile(path.join(root, 'panel/settings.js'), 'utf8')
+  assert.match(form, /本机数据/, 'the danger section has a name')
+  assert.match(form, /删除作品目录/, 'the destructive action is named')
+  assert.match(form, /confirmAction\(/, 'it goes through the confirmation dialog')
+  assert.match(form, /danger:\s*true/, 'the confirmation is marked dangerous')
+  assert.match(form, /onDeleteWorks/, 'the action is wired to the host')
+
+  const tab = await readFile(path.join(root, 'panel/settings-tab.js'), 'utf8')
+  assert.match(tab, /onDeleteWorks:\s*async \(\) => client\.deleteOutputDir\(\)/, 'the settings tab calls the delete endpoint')
+
+  const data = await readFile(path.join(root, 'panel/data.js'), 'utf8')
+  assert.match(data, /deleteOutputDir:\s*\(\) => send\('\/output\/delete'/, 'the panel has a delete endpoint')
+  assert.match(data, /deleteWorks:\s*\(ids, mode/, 'the works batch delete keeps its own name')
+
+  const server = await readFile(path.join(root, 'lib/server.js'), 'utf8')
+  assert.match(server, /postDeleteOutput/, 'the service owns the deletion')
+  assert.match(server, /rest\[0\] === 'delete'/, 'and routes it under /output')
+
+  const index = await readFile(path.join(root, 'index.js'), 'utf8')
+  assert.match(index, /cleanupHome\(stateDir, config\.outputDir\)/, 'uninstall clears the state dir')
+  assert.match(index, /keys\.unset\(\)/, 'the API key goes with it')
+  assert.match(index, /shouldCleanupAfterUnload|PACKAGE_DIR/, 'reload and uninstall are told apart')
 })
 
 // 0.2.56: 更新入口从标题栏右侧挪到左侧，并且常驻——没有更新时显示当前版本，
@@ -789,7 +815,6 @@ await check('the ffmpeg row puts the detected path in the placeholder and greys 
       .filter((rule) => rule[1].split(',').some((part) => part.trim() === selector))
       .map((rule) => rule[2])
       .join(';')
-  assert.match(block('.kc-root .kset-ver'), /margin-left:\s*auto/, 'the version capsule sits on the right edge')
   assert.match(block('.kc-root .kset-act .btn:disabled'), /opacity/, 'a disabled rail button has to look grey')
 })
 

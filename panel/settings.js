@@ -47,6 +47,7 @@
  */
 import { h, useState, useEffect, useRef } from './runtime.js'
 import { servedIds } from './data.js'
+import { confirmAction } from './overlay.js'
 import { Button, Icon, Pills, Select, Spinner, TextInput } from './ui.js'
 
 /** 一节：标题 + 同一行的说明 + 右侧轨道，下面的行不再套卡片。 */
@@ -103,10 +104,10 @@ export function SettingsForm({
   onRevealKey = async () => ({ key: '' }),
   onInstallFfmpeg = async () => ({}),
   onFfmpegStatus = async () => null,
+  onDeleteWorks = async () => ({}),
   busy = null,
   dirty = false,
   heading = null,
-  version = null,
 }) {
   const [apiKey, setApiKey] = useState('')
   const [revealed, setRevealed] = useState(null)
@@ -114,6 +115,7 @@ export function SettingsForm({
   // `status` 带着 `where`：一句话只出现在产生它的那一行，不再有页脚那条常驻提示。
   const [status, setStatus] = useState(null)
   const [outputDraft, setOutputDraft] = useState(null)
+  const [deleting, setDeleting] = useState(false)
   const [ffmpegView, setFfmpegView] = useState(ffmpeg)
   // The poll below reads `value` from the tick, not from its own closure.
   const valueRef = useRef(value)
@@ -398,6 +400,27 @@ export function SettingsForm({
     }
   }
 
+  // 删除作品目录：卸载默认保留它，所以这是唯一会删作品的入口，必须先确认。
+  const deleteWorks = async () => {
+    const yes = await confirmAction({
+      title: '删除作品目录',
+      message: `将删除 ${outputPath || '作品目录'} 下的全部图片、视频和作品记录，不经过回收站，删除后无法恢复。\n\n卸载插件不会自动删除这个目录；只有在这里确认才会删。`,
+      confirmLabel: '删除作品目录',
+      danger: true,
+    })
+    if (!yes) return
+    setDeleting(true)
+    try {
+      const result = await onDeleteWorks()
+      if (result?.ok === false) throw new Error(result.message ?? '删除失败')
+      setStatus({ ok: true, message: '作品目录已删除', where: 'works' })
+    } catch (error) {
+      setStatus({ ok: false, message: String(error?.message ?? error), where: 'works' })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   // ---- Key 掩码：掩码 / 明文 / 用户正在输入的三态 ----------------
   const hint = keyState?.hint || ''
   const keyShown = apiKey !== '' ? apiKey : revealed !== null ? revealed : keyFocus ? '' : hint
@@ -459,7 +482,6 @@ export function SettingsForm({
           'div',
           { class: 'kset-hd' },
           h('span', { class: 'kset-title' }, heading),
-          version?.label ? h('span', { class: 'kset-ver', title: version.title ?? '' }, version.label) : null,
         )
       : null,
 
@@ -663,6 +685,25 @@ export function SettingsForm({
             : canInstallFfmpeg
               ? h(Button, { key: 'b', disabled: busy !== null, onClick: () => startInstall(), children: '安装' })
               : h('span', { key: 'b', class: 'kset-note', title: '这个平台没有一键安装，请用系统包管理器安装' }, '用包管理器安装'),
+      }),
+    ),
+
+    // 卸载会清掉整个状态目录，只留作品；所以作品只能从这里显式确认删除。
+    h(
+      Section,
+      {
+        title: '本机数据',
+        desc: '卸载会删除整个 Kmedia 状态目录（配置、密钥、缓存、ffmpeg）；作品目录默认保留',
+      },
+      h(Row, {
+        label: '作品目录',
+        control: h('span', { class: 'kset-note', title: outputPath }, outputPath || '默认目录'),
+        action: h(Button, {
+          variant: 'danger',
+          disabled: deleting || busy !== null,
+          onClick: deleteWorks,
+          children: deleting ? '删除中…' : '删除作品目录…',
+        }),
       }),
     ),
 

@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { existsSync } from 'node:fs'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import Schema from '@deepseek-ai/schemastery'
 import { Service, rewriteFileUrls } from './lib/server.js'
@@ -8,6 +9,8 @@ import { buildTools, toDshParameters } from './lib/tools.js'
 import { ApiClient } from './lib/api-client.js'
 import { forwardWithHeal } from './lib/proxy.js'
 import { createUpdater } from './lib/update.js'
+import { PACKAGE_DIR } from './lib/version.js'
+import { cleanupHome } from './lib/cleanup.js'
 
 export const name = 'kamente-media'
 export const inject = ['tools']
@@ -476,6 +479,29 @@ export function apply(ctx, config) {
     handle = null
     bound = null
     starting = null
+
+    // 卸载 ≠ 重载：重载时包目录还在，绝不能动配置。卸载由 pluginManager 把包移走，
+    // 这里隔一会儿确认包真没了，再清插件自己的本机状态（媒体目录与 tools/ 保留）。
+    const startedAt = Date.now()
+    const timer = setInterval(async () => {
+      if (existsSync(path.join(PACKAGE_DIR, 'package.json'))) {
+        // 20 秒还在就是重载/升级，不是卸载；停掉轮询，什么都不删。
+        if (Date.now() - startedAt > 20000) clearInterval(timer)
+        return
+      }
+      clearInterval(timer)
+      try {
+        // 先把 API Key 从凭据服务和 api-key 文件里清掉，再删目录：keys.unset()
+        // 还要读 config.apiKeyRef 与文件路径。
+        await keys.unset()
+        // 整个状态目录都清掉，只保留作品目录（空的话连它一起删）。作品不自动删：
+        // 要删只能走面板里那个需要确认的动作。
+        await cleanupHome(stateDir, config.outputDir)
+      } catch {
+        /* 清理失败不影响卸载，也不该把 DSH 带崩 */
+      }
+    }, 1500)
+    timer.unref?.()
   })
 
   // -------- the one web route: the API proxy the panel talks to --------

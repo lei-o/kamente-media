@@ -59,6 +59,8 @@ export function createApi({ baseUrl = '/kamente-media/api', token = '' } = {}) {
     installUpdate: () => send('/update/install', { method: 'POST', body: {}, timeoutMs: 60000 }),
     updateStatus: () => send('/update/status', { timeoutMs: 10000 }),
     revealOutput: () => send('/output/reveal', { method: 'POST', body: {} }),
+    // 唯一会删作品的入口：设置页里确认之后才调用，卸载流程不走这里。
+    deleteOutputDir: () => send('/output/delete', { method: 'POST', body: {}, timeoutMs: 120000 }),
     generate: (payload) => send('/generate', { method: 'POST', body: payload }),
     renderFilm: (payload) => send('/films', { method: 'POST', body: payload }),
     tasks: (since) => send(`/tasks${since ? `?since=${encodeURIComponent(since)}` : ''}`),

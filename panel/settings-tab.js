@@ -3,12 +3,10 @@
  * The same component renders on the plugin page's row, so both surfaces can
  * never drift (DEV-SPEC M13).
  *
- * 0.2.24: 页脚那行「面板构建 vX」去掉了。版本号改在页头右上角显示，取服务端上报的
- * 版本（/api/config 的 `version`）；面板自己构建自哪个版本只留在 title 提示里，
- * 用来分辨「装上了但页面还是旧 bundle」——正常使用时不必看见它。
+ * 0.2.59: 页头右上角不再显示版本号。更新入口只有标题栏左侧那颗胶囊；
+ * 设置页只负责设置本身，不重复报版本。
  */
 import { h, frag, useState, useEffect, api } from './runtime.js'
-import { BUILD } from './build.js'
 import { SettingsForm } from './settings.js'
 
 export function SettingsTab({ ws }) {
@@ -48,10 +46,6 @@ export function SettingsTab({ ws }) {
     }
   }
 
-  const versionTitle = ws.version
-    ? `服务端 v${ws.version} · 面板构建 v${BUILD}`
-    : `面板构建 v${BUILD}`
-
   return frag([
     h(SettingsForm, {
       value: draft,
@@ -62,7 +56,6 @@ export function SettingsTab({ ws }) {
       busy,
       dirty,
       heading: '设置',
-      version: ws.version ? { label: `v${ws.version}`, title: versionTitle } : null,
       onChange: (patch) => setDraft((current) => ({ ...current, ...patch })),
       onSave: save,
       onTest: async (payload) => client.test(payload),
@@ -93,6 +86,7 @@ export function SettingsTab({ ws }) {
         }
       },
       onRevealOutput: () => client.revealOutput(),
+      onDeleteWorks: async () => client.deleteOutputDir(),
     }),
   ])
 }
