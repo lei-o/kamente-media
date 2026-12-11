@@ -565,24 +565,18 @@ window.__ModuleLoader__.load({
       const PILL_STYLE_ID = 'kamente-pill-style'
       const PILL_CSS = `
         .kcp-wrap{position:relative;display:inline-flex;align-items:center}
-        .kcp-btn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px 0 8px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:14px;background:var(--dsw-alias-bg-layer-3,#fff);color:var(--dsw-alias-label-secondary,#4b5563);font:inherit;font-size:13px;line-height:20px;cursor:pointer;transition:border-color .15s,color .15s;-webkit-user-select:none;user-select:none}
-        .kcp-btn:hover:not(:disabled){border-color:var(--dsw-alias-label-dimmed,#9ca3af);color:var(--dsw-alias-label-primary,#111827)}
-        .kcp-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#4c78ff);outline-offset:1px}
-        .kcp-btn.is-open{border-color:var(--dsw-alias-brand-primary,#4c78ff);color:var(--dsw-alias-label-primary,#111827)}
-        .kcp-ico{flex:none;color:var(--dsw-alias-label-tertiary,#6b7280)}
-        .kcp-btn.is-open .kcp-ico{color:var(--dsw-alias-brand-primary,#4c78ff)}
-        .kcp-label{max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        .kcp-caret{flex:none;transition:transform .15s}
-        .kcp-btn.is-open .kcp-caret{transform:rotate(180deg)}
-        @container (max-width:700px){
-          .kcp-label,.kcp-caret{display:none}
-          .kcp-btn{width:28px;padding:0;justify-content:center}
-        }
+        /* 收起时只有一颗图标：没有模型名、没有箭头、没有描边。悬停 / 打开时浮出一层
+           底色（宿主的 composer chip 也是这么表达的），平时就是一枚 28px 的小图标。 */
+        .kcp-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--dsw-radius-sm,8px);background:transparent;color:var(--dsw-alias-label-secondary,#4b5563);cursor:pointer;transition:background .12s,color .12s;-webkit-user-select:none;user-select:none}
+        .kcp-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));color:var(--dsw-alias-label-primary,#111827)}
+        .kcp-btn:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#4c78ff));outline-offset:1px}
+        .kcp-btn.is-open{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));color:var(--dsw-alias-label-primary,#111827)}
+        .kcp-ico{flex:none;color:inherit}
         /* 弹层照宿主的模型菜单（ModelSelect.module.css）那套材料，不自己发明一套：
            卡片 = radius 16 + 内边距 4 + elevation-prominent（描边走 border-l1）；
            行 = min-height 34、radius 12、13/18、gap 6；悬停 = interactive-bg-hover；
            选中不铺底色 —— 宿主那套「选中」只是行尾一枚 14px 的对勾。 */
-        .kcp-menu{position:fixed;z-index:1000;min-width:min(240px,calc(100vw - 24px));max-width:min(320px,calc(100vw - 24px));padding:4px;border:0;border-radius:var(--dsw-radius-lg,16px);background:var(--dsw-alias-bg-layer-3,#fff);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1,rgba(15,23,42,.06));box-shadow:var(--dsw-elevation-prominent,0 0 0 1px rgba(15,23,42,.06),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));color:var(--dsw-alias-label-primary,#111827);max-height:min(360px,calc(100vh - 48px));overflow-y:auto}
+        .kcp-menu{position:fixed;z-index:1000;box-sizing:border-box;width:200px;max-width:calc(100vw - 24px);padding:4px;border:0;border-radius:var(--dsw-radius-lg,16px);background:var(--dsw-alias-bg-layer-3,#fff);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1,rgba(15,23,42,.06));box-shadow:var(--dsw-elevation-prominent,0 0 0 1px rgba(15,23,42,.06),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));color:var(--dsw-alias-label-primary,#111827);max-height:min(360px,calc(100vh - 48px));overflow-y:auto}
         .kcp-hd{display:flex;align-items:baseline;gap:6px;padding:8px 8px 3px}
         .kcp-hd b{font-size:12px;line-height:18px;font-weight:400;color:var(--dsw-alias-label-tertiary,#6b7280)}
         .kcp-hd span{font-size:12px;line-height:18px;color:var(--dsw-alias-label-caption,#9ca3af)}
@@ -661,8 +655,8 @@ window.__ModuleLoader__.load({
           'svg',
           {
             className: 'kcp-ico',
-            width: 14,
-            height: 14,
+            width: 15,
+            height: 15,
             viewBox: '0 0 24 24',
             fill: 'none',
             stroke: 'currentColor',
@@ -702,6 +696,18 @@ window.__ModuleLoader__.load({
           window.addEventListener('resize', anchor)
           return () => window.removeEventListener('resize', anchor)
         }, [open])
+
+        // 菜单的锚点是图标的左沿 —— 图标本来就在输入框那一行最右边，200 宽的弹层在窄窗口
+        // 里会顶出窗口。量一次真实右沿，超了就整体左移：往左多出来的一段总比被裁掉强。
+        React.useLayoutEffect(() => {
+          if (!open || menuStyle === null) return
+          const node = menuRef.current
+          const button = buttonRef.current
+          if (!node || !button) return
+          const overflow = node.getBoundingClientRect().right - (window.innerWidth - 12)
+          if (overflow <= 0) return
+          setMenuStyle((current) => (current && 'left' in current ? { ...current, left: current.left - overflow } : current))
+        }, [open, menuStyle])
 
         React.useEffect(() => {
           if (!open) return undefined
@@ -801,30 +807,16 @@ window.__ModuleLoader__.load({
               className: `kcp-btn${open ? ' is-open' : ''}`,
               'aria-haspopup': 'menu',
               'aria-expanded': String(open),
-              title,
+              // 图标里没有文字了：「当前用的是哪个模型」靠 title / aria-label 说清楚，
+              // 菜单打开时选中项那枚对勾也还是同一句话的另一种说法。
+              title: `${title}：${label}`,
+              'aria-label': `${title}：${label}`,
               onClick: () => {
                 setError('')
                 setOpen((value) => !value)
               },
             },
             h(PillIcon, { kind }),
-            h('span', { className: 'kcp-label' }, label),
-            h(
-              'svg',
-              {
-                className: 'kcp-caret',
-                width: 10,
-                height: 10,
-                viewBox: '0 0 16 16',
-                fill: 'none',
-                stroke: 'currentColor',
-                strokeWidth: 2,
-                strokeLinecap: 'round',
-                strokeLinejoin: 'round',
-                'aria-hidden': 'true',
-              },
-              h('path', { d: 'M4 6l4 4 4-4' }),
-            ),
           ),
           open && menuStyle !== null
             ? h(
@@ -1365,7 +1357,7 @@ window.__ModuleLoader__.load({
 
     })
     __def__("panel/build.js", function (__req__, __exports__) {
-      const BUILD = "0.2.50"
+      const BUILD = "0.2.51"
       __exports__.BUILD = BUILD
 
     })

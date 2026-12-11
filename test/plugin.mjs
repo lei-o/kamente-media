@@ -475,6 +475,33 @@ await check('the pill menu wears the host model-menu material', async () => {
   assert.match(source, /\.kcp-tick\{[^}]*width:14px;height:14px/, 'the check is 14px, like the host')
 })
 
+// 0.2.51: 胶囊收成一颗图标 —— 没有模型名、没有箭头、没有描边，弹层 200 宽。
+// 文字回潮或宽度长回 248，这条会红。
+await check('the composer pill is a bare 28px icon with a 200px menu', async () => {
+  const source = await readFile(path.join(root, 'client.src.js'), 'utf8')
+  const rule = (selector) => {
+    const at = source.indexOf(`${selector}{`)
+    if (at < 0) throw new Error(`missing rule ${selector}`)
+    return source.slice(at, source.indexOf('}', at))
+  }
+  const button = rule('.kcp-btn')
+  assert.match(button, /width:28px;height:28px/, 'the pill is a 28px square')
+  assert.match(button, /border:0/, 'no outline at rest — hover/open draws the plate')
+  assert.match(button, /border-radius:var\(--dsw-radius-sm,8px\)/, 'radius follows the host chip (--dsw-radius-sm)')
+  assert.match(button, /background:transparent/, 'transparent until hover/open')
+  assert.match(rule('.kcp-btn.is-open'), /interactive-bg-hover/, 'the open state keeps the hover plate')
+  assert.ok(!source.includes("className: 'kcp-label'"), 'the model name is no longer printed in the pill')
+  assert.ok(!source.includes("className: 'kcp-caret'"), 'the chevron is gone')
+  assert.ok(!/\.kcp-label\{/.test(source) && !/\.kcp-caret\{/.test(source), 'and their rules went with them')
+  assert.match(rule('.kcp-menu'), /width:200px/, 'the menu is 200px wide (landscape 60% of the old 248 is too narrow for the caption)')
+  assert.match(rule('.kcp-menu'), /box-sizing:border-box/, 'padding must not add to the 200px')
+  assert.ok(
+    source.includes('useLayoutEffect(() => {\n    if (!open || menuStyle === null) return') ||
+      /useLayoutEffect\(\(\) => \{\s*if \(!open \|\| menuStyle === null\) return/.test(source),
+    'an open menu is measured once and shifted left instead of being clipped by the window',
+  )
+})
+
 /** WCAG relative luminance helpers: the close button has to survive any photo. */
 const sRGB = (value) => {
   const level = value / 255
