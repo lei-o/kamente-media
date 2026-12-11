@@ -81,6 +81,19 @@ jobs:
           # 命令和返回码都摊成 ::error::，出问题时 check-run annotation 里就是全部现场。
           echo "gh: $(gh --version | head -n1)"
 
+          # 删标签会把已有的 Release 变成「无标签草稿」。gh release view 之后按名字认到它并
+          # 返回 0，「创建」分支就永远不走了 —— Release 一直停在草稿、也没关到标签上。
+          # 所以先把同名 / 同标题的残留草稿清掉，再按正常流程发。
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft) | "\(.id)\t\(.tag_name)\t\(.name)"' 2>/dev/null |
+          while IFS=$'\t' read -r rid rtag rname; do
+            [ -z "$rid" ] && continue
+            if [ "$rtag" = "$tag" ] || [ "$rname" = "Kmedia ${tag#v}" ]; then
+              echo "清理残留草稿 id=$rid tag=${rtag:-(无)} name=$rname"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$rid" >/dev/null || true
+            fi
+          done
+
           view_out="$(gh release view "$tag" --json name,isDraft,url 2>&1)"
           view_rc=$?
           echo "view rc=$view_rc -> ${view_out:0:400}"
