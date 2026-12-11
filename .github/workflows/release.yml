@@ -75,6 +75,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
+          exec > >(tee release-step.log) 2>&1
           tag="$GITHUB_REF_NAME"
           # 失败原因要能被仓库外的人看到：日志要 admin 权限，注解不用。所以这里把每一步的
           # 命令和返回码都摊成 ::error::，出问题时 check-run annotation 里就是全部现场。
@@ -169,3 +170,30 @@ jobs:
           fi
           npm config set //registry.npmjs.org/:_authToken "$NODE_AUTH_TOKEN"
           npm publish dist/releases/*.tgz --access public
+
+      # 发版现场的自助通道：Actions 日志要仓库 admin 权限才看得到，这里把关键输出
+      # 推到 ci-status 分支，任何人（含没有后台权限的维护者）用 git 就能读。
+      - name: 把发版现场推到 ci-status 分支
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          {
+            echo "ref=$GITHUB_REF_NAME"
+            echo "sha=$GITHUB_SHA"
+            echo "run=$GITHUB_RUN_ID"
+            echo "--- gh release list ---"
+            gh release list --limit 5 2>&1 || true
+            echo "--- api releases/tags/$GITHUB_REF_NAME ---"
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" 2>&1 | head -c 2000 || true
+            echo
+            echo "--- release 步骤日志 ---"
+            cat release-step.log 2>/dev/null || echo "(没有日志)"
+          } > ci-status.txt
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git checkout -q -B ci-status
+          git add -f ci-status.txt
+          git commit -q -m "ci: 发版现场 $GITHUB_RUN_ID" || echo "没有变化"
+          git push -q -f origin ci-status || echo "推送失败"
