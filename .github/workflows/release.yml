@@ -74,6 +74,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # GitHub 的 run: 默认是 `bash -e`：`x="$(cmd)"` 里 cmd 返回非 0 会直接退出整个脚本，
+          # 于是「没有 Release 就走创建」这条分支永远到不了。这里关掉 errexit，改成每一步
+          # 自己接返回码、自己判断。
+          set +e
           set -uo pipefail
           tag="$GITHUB_REF_NAME"
           logfile=release-step.log
