@@ -272,7 +272,7 @@ await check('image generation writes 4 files and one work', async () => {
 })
 
 // 0.2.24: 不传 width/height = 用设置里的默认分辨率；请求点名别的模型时按那个模型再夹一次。
-await check('a request without width/height uses the configured default size', async () => {
+await check('a request without a size starts at the lowest official tier', async () => {
   const { withDefaultSize } = await import('../lib/caps.js')
   const fitted = withDefaultSize('doubao-seedream-5.0', {}, { defaultImageSize: '2048x2048' })
   assert.deepEqual([fitted.width, fitted.height], [1280, 720], '默认尺寸该模型没有时回落到它自己的默认')
@@ -290,7 +290,9 @@ await check('a request without width/height uses the configured default size', a
   const task = await waitForTask(service, res.body.task.id)
   assert.equal(task.phase, 'done', task.error ?? '')
   const work = await service.store.get(task.result.workId)
-  assert.equal(`${work.params.width}x${work.params.height}`, '1200x900')
+  assert.equal(`${work.params.width}x${work.params.height}`, '1024x1024', '最低档 1K / 1:1')
+  assert.equal(work.params.resolution, '1K')
+  assert.equal(work.params.ratio, '1:1')
   await api('/api/config', { method: 'POST', body: JSON.stringify({ defaultImageSize: '1280x720' }) })
 })
 
@@ -315,6 +317,56 @@ await check('video generation polls, downloads and records the duration', async 
   assert.equal(work.durationSec, 5)
   const info = await stat(service.store.abs(work.files[0].rel))
   assert.ok(info.size > 0)
+})
+
+await check('video resolution is a top-level field, never a prompt flag', async () => {
+  const res = await api('/api/generate', {
+    method: 'POST',
+    body: JSON.stringify({
+      kind: 'video',
+      model: 'doubao-seedance-2.5',
+      prompt: '参数检查',
+      resolution: '480p',
+      ratio: '9:16',
+      duration: 7,
+      count: 1,
+    }),
+  })
+  assert.equal(res.status, 200)
+  const task = await waitForTask(service, res.body.task.id)
+  assert.equal(task.phase, 'done', task.error ?? '')
+  const call = gateway.calls.filter((entry) => entry.path === '/contents/generations/tasks' && entry.method === 'POST').at(-1)
+  assert.equal(call.body.resolution, '480p')
+  assert.equal(call.body.ratio, '9:16')
+  assert.equal(call.body.duration, 7)
+  assert.ok(!String(call.body.content?.[0]?.text).includes('--resolution'), 'no prompt flags')
+  const work = await service.store.get(task.result.workId)
+  assert.equal(work.params.resolution, '480p')
+  assert.equal(work.params.width, 480)
+  assert.equal(work.params.height, 854)
+})
+
+await check('image resolution is mapped to an official pixel size', async () => {
+  const res = await api('/api/generate', {
+    method: 'POST',
+    body: JSON.stringify({
+      kind: 'image',
+      model: 'doubao-seedream-5.5',
+      prompt: '参数检查',
+      resolution: '2K',
+      ratio: '1:1',
+      format: 'png',
+      count: 1,
+    }),
+  })
+  assert.equal(res.status, 200)
+  const task = await waitForTask(service, res.body.task.id)
+  assert.equal(task.phase, 'done', task.error ?? '')
+  const call = gateway.calls.filter((entry) => entry.path === '/images/generations' && entry.method === 'POST').at(-1)
+  assert.equal(call.body.size, '2048x2048')
+  const work = await service.store.get(task.result.workId)
+  assert.equal(work.params.resolution, '2K')
+  assert.equal(work.params.width, 2048)
 })
 
 await check('a gateway failure leaves a failed work and a readable message', async () => {

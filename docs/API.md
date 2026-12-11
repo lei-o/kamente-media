@@ -71,19 +71,21 @@ resolve 过的绝对路径（配置里存的可能是相对值），设置页拿
   outputDir: 'kamente-output',       // 绝对路径或相对 state 目录
   ffmpegPath: '',
   maxConcurrent: 4,
-  paramStyle: 'top',                 // 'top' | 'prompt'
+  paramStyle: 'top',                 // 旧字段：请求始终结构化下发，服务端不再读它
   port: 47321,
+  // 以下四个是 0.2.54 及以前的设置项；0.2.55 起工作台按模型官方最低档起步，
+  // 生成请求不再读它们。保留字段只为旧配置能正常加载。
   defaultImageCount: 4,
   defaultVideoCount: 1,
-  defaultImageSize: '1280x720',       // `WxH`；工作台打开时的默认尺寸
+  defaultImageSize: '1280x720',
   defaultVideoSize: '1920x1080',
   watermark: false,
 }
 ```
 
-`defaultImageSize` / `defaultVideoSize` 只对**当前模型支持的尺寸**生效：写入一个该模型没有的尺寸
-（或换了模型之后）会回落成那个模型自己的默认尺寸，而不是等到生成时才报错。`openai` 协议没有视频
-模型，此时 `defaultVideoSize` 为空字符串。
+0.2.55 起，图片和视频参数由工作台右侧直接设置：分辨率取模型官方最低档（Seedance 480p、Seedream 1K），
+数量 1，时长取官方最小值，水印关。旧接口不带 `resolution`/`ratio` 时也按这套最低档补，而不是读
+`defaultImageSize` / `defaultVideoSize`。`openai` 协议没有视频模型。
 
 `protocol` 决定请求长什么样，也决定哪些模型可选（换协议时模型会被换到该协议的第一个）：
 
@@ -128,19 +130,20 @@ OpenAI 方言的细节：`size` 传 `宽x高`（官方枚举是 `1024x1024`、`1
 `POST /api/generate`
 
 ```js
-// kind: 'image'
-{ kind:'image', model, prompt, width, height, format, count, seed?, watermark?, refs?: string[], source?: 'bench'|'chat' }
-// kind: 'video'
-{ kind:'video', model, prompt, width, height, duration, count, seed?, watermark?, firstFrame?, lastFrame?, source? }
+// kind: 'image'（新客户端）
+{ kind:'image', model, prompt, resolution:'1K'|'2K'|'4K', ratio:'1:1'|'4:3'|'3:4'|'16:9'|'9:16'|'3:2'|'2:3'|'21:9', format, count, seed?, watermark?, refs?: string[], source?: 'bench'|'chat' }
+// kind: 'video'（新客户端）
+{ kind:'video', model, prompt, resolution:'480p'|'720p'|'1080p'|'4K', ratio, duration, count, seed?, watermark?, firstFrame?, lastFrame?, source? }
+// 旧客户端仍可传 width/height，服务端原样保留
 ```
 
 `refs` / `firstFrame` / `lastFrame` 取 `workId`、绝对路径或 `data:` URL。
 返回 `{ ok, task }`，任务立即入队（`phase: 'queued' | 'running'`）。
 
-`width` / `height` 可以不传（只传一个也算没传）：此时按设置里的 `defaultImageSize` /
-`defaultVideoSize` 补。这个默认值是夹在**配置的模型**上的，而请求可能点名另一个模型，所以服务端会再按
-请求里的模型夹一次——该模型没有这个尺寸就用它自己的默认，行为与配置的归一化一致。
-`count` / `watermark` 同理，缺省取 `defaultImageCount` / `defaultVideoCount` / `watermark`。
+`resolution` / `ratio` 缺省时取该模型的官方最低档与默认画幅；`count` 默认 1，`watermark` 默认关，
+`duration` 取官方最小值。视频请求体里 `resolution`、`ratio`、`duration` 是**顶层字段**；图片按官方
+`size` 发实际像素（例如 2K/1:1 → `2048x2048`）。`width` / `height` 只作为旧客户端的兼容路径，
+新客户端不再发送它们来驱动参数。
 
 `POST /api/films`
 

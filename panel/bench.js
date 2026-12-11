@@ -24,7 +24,7 @@ import {
   Button,
   Empty,
 } from './ui.js'
-import { reconcile, modelsOf, secondsLeft, servedIds, sizeFrom, sizeText } from './data.js'
+import { durationRange, modelsOf, pixelsFor, reconcile, resetForModel, secondsLeft, servedIds, sizeText } from './data.js'
 import { PreviewPortal } from './overlay.js'
 import { AssetPicker } from './picker.js'
 import { pickLocalImage } from './local-file.js'
@@ -45,28 +45,27 @@ const CHIPS = {
   ],
 }
 
-function clampCount(value, range, fallback) {
-  const n = Number(value)
-  if (!Number.isInteger(n)) return fallback
-  return Math.min(range.max, Math.max(range.min, n))
-}
-
 export function makeImageState(caps, config, served) {
   const options = modelsOf(caps, 'image').filter((entry) => !served || served.includes(entry.id))
   const model = options.some((entry) => entry.id === config?.imageModel) ? config.imageModel : options[0]?.id
   const spec = caps?.[model]
   if (!spec) return null
-  const count = clampCount(config?.defaultImageCount, spec.count, spec.defaults.count)
-  // 设置页里的「默认分辨率」压过模型自带的默认值；不支持的尺寸仍然回到模型默认。
-  const size = sizeFrom(spec, config?.defaultImageSize) ?? spec.defaults.size
+  const resolution = spec.defaults.resolution
+  const ratio = spec.defaults.ratio
+  const pair = resolution && ratio ? pixelsFor(spec, resolution, ratio) : null
+  const size = pair ?? spec.defaults.size
+  // 最低档起步：数量 1、官方最低分辨率、水印关。不读设置里的“上次尺寸/数量”，
+  // 否则昨天用过 4K 会让今天第一次打开就按 4K 计费。
   return {
     model,
     prompt: '',
     width: size[0],
     height: size[1],
-    count,
+    ...(resolution ? { resolution } : {}),
+    ...(ratio ? { ratio } : {}),
+    count: spec.defaults.count,
     format: spec.defaults.format,
-    watermark: config?.watermark === true,
+    watermark: spec.defaults.watermark,
     seed: '',
     refs: [],
   }
@@ -77,16 +76,20 @@ export function makeVideoState(caps, config, served) {
   const model = options.some((entry) => entry.id === config?.videoModel) ? config.videoModel : options[0]?.id
   const spec = caps?.[model]
   if (!spec) return null
-  const count = clampCount(config?.defaultVideoCount, spec.count, spec.defaults.count)
-  const size = sizeFrom(spec, config?.defaultVideoSize) ?? spec.defaults.size
+  const resolution = spec.defaults.resolution
+  const ratio = spec.defaults.ratio
+  const pair = resolution && ratio ? pixelsFor(spec, resolution, ratio) : null
+  const size = pair ?? spec.defaults.size
   return {
     model,
     prompt: '',
     width: size[0],
     height: size[1],
+    ...(resolution ? { resolution } : {}),
+    ...(ratio ? { ratio } : {}),
     duration: spec.defaults.duration,
-    count,
-    watermark: config?.watermark === true,
+    count: spec.defaults.count,
+    watermark: spec.defaults.watermark,
     seed: '',
     firstFrame: null,
     lastFrame: null,
@@ -134,28 +137,6 @@ export function BenchTab({ ws }) {
       return { ...reconcile(current.model, current, caps), prompt: current.prompt, seed: current.seed }
     })
   }, [capsKey, servedKey])
-
-  // 设置页改了「默认分辨率」：工作台里那张还没提交的表单跟着走。否则改完默认值
-  // 切回工作台，看到的还是旧尺寸，会以为设置没生效。只在默认值本身变化时触发，
-  // 所以用户在表单里自己挑的尺寸不会被抢走。
-  const imageDefault = config.defaultImageSize ?? ''
-  const videoDefault = config.defaultVideoSize ?? ''
-  useEffect(() => {
-    setImg((current) => {
-      if (!current) return current
-      const size = sizeFrom(caps[current.model], imageDefault)
-      if (!size || (size[0] === current.width && size[1] === current.height)) return current
-      return { ...current, width: size[0], height: size[1] }
-    })
-  }, [imageDefault])
-  useEffect(() => {
-    setVid((current) => {
-      if (!current) return current
-      const size = sizeFrom(caps[current.model], videoDefault)
-      if (!size || (size[0] === current.width && size[1] === current.height)) return current
-      return { ...current, width: size[0], height: size[1] }
-    })
-  }, [videoDefault])
 
   // ---- one-shot seed from 作品 / 灵感 -------------------------------------
   useEffect(() => {
@@ -452,6 +433,8 @@ function imagePayload(state) {
     kind: 'image',
     model: state.model,
     prompt: state.prompt,
+    ...(state.resolution ? { resolution: state.resolution } : {}),
+    ...(state.ratio ? { ratio: state.ratio } : {}),
     width: state.width,
     height: state.height,
     format: state.format,
@@ -468,6 +451,8 @@ function videoPayload(state) {
     kind: 'video',
     model: state.model,
     prompt: state.prompt,
+    ...(state.resolution ? { resolution: state.resolution } : {}),
+    ...(state.ratio ? { ratio: state.ratio } : {}),
     width: state.width,
     height: state.height,
     duration: state.duration,
@@ -695,25 +680,226 @@ function usePromptGate(state, setState, onSubmit) {
   return { promptRef, need, type, fire }
 }
 
+function ResolutionRow({ spec, state, onChange }) {
+  return h(
+    Row,
+    { label: '分辨率', className: 'k-res-row' },
+    h(
+      'div',
+      { class: `k-res-grid${spec.resolutions.length === 3 ? ' c3' : ''}`, role: 'group', 'aria-label': '分辨率' },
+      spec.resolutions.map((entry) => {
+        const pair = pixelsFor(spec, entry.id, state.ratio)
+        return h(
+          'button',
+          {
+            key: entry.id,
+            type: 'button',
+            class: 'k-res-opt',
+            'aria-pressed': String(state.resolution === entry.id),
+            onClick: () => onChange(entry.id),
+          },
+          h('span', { class: 'k-res-t' }, entry.id),
+          pair ? h('span', { class: 'k-res-d' }, sizeText(pair[0], pair[1])) : null,
+        )
+      }),
+    ),
+  )
+}
+
+function RatioRow({ spec, state, onChange }) {
+  return h(
+    Row,
+    { label: '画幅' },
+    h(
+      'div',
+      { class: `k-ratio-grid${spec.kind === 'image' ? ' c4' : ' c6'}`, role: 'group', 'aria-label': '画幅' },
+      spec.ratios.map((ratio) => {
+        const [rw, rh] = ratio.split(':').map(Number)
+        const maxW = 12
+        const maxH = 9
+        let gw = maxW
+        let gh = (maxW * rh) / rw
+        if (gh > maxH) {
+          gh = maxH
+          gw = (maxH * rw) / rh
+        }
+        return h(
+          'button',
+          {
+            key: ratio,
+            type: 'button',
+            class: 'k-ratio-chip',
+            'aria-pressed': String(state.ratio === ratio),
+            onClick: () => onChange(ratio),
+          },
+          h('span', {
+            class: 'k-ratio-g',
+            style: { width: `${gw.toFixed(1)}px`, height: `${gh.toFixed(1)}px` },
+          }),
+          ratio,
+        )
+      }),
+    ),
+  )
+}
+
+function DurationRow({ spec, state, onChange }) {
+  const range = durationRange(spec)
+  if (!range) return null
+  if (range.min === range.max) return h(Row, { label: '时长' }, h(Value, null, `${range.min} 秒`))
+  const pct = ((state.duration - range.min) / (range.max - range.min)) * 100
+  return h(
+    Row,
+    { label: '时长' },
+    h(
+      'div',
+      { class: 'k-range-wrap' },
+      h('span', { class: 'k-range-cap' }, `${range.min}s`),
+      h('input', {
+        class: 'k-range',
+        type: 'range',
+        min: range.min,
+        max: range.max,
+        step: range.step,
+        value: state.duration,
+        'aria-label': '时长（秒）',
+        style: {
+          background: `linear-gradient(to right, var(--brand) 0 ${pct}%, var(--surface-3) ${pct}% 100%)`,
+        },
+        onInput: (event) => onChange(Number(event.target.value)),
+      }),
+      h('span', { class: 'k-range-cap' }, `${range.max}s`),
+      h('span', { class: 'k-range-val' }, `${state.duration} 秒`),
+    ),
+  )
+}
+
+function AdvancedRows({ spec, state, set, adv, setAdv }) {
+  const summary = [
+    `水印 ${state.watermark ? '开' : '关'}`,
+    spec.seed ? (state.seed ? `种子 ${state.seed}` : '种子 自动') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return [
+    h(
+      Row,
+      { key: 'adv', label: '高级' },
+      h(
+        'button',
+        {
+          class: 'k-adv',
+          type: 'button',
+          'aria-expanded': String(adv),
+          onClick: () => setAdv(!adv),
+        },
+        h(Icon, { name: 'arrow', size: 12, style: { transform: adv ? 'rotate(90deg)' : 'none' } }),
+        adv ? '收起' : '展开',
+      ),
+      adv ? null : h('span', { class: 'k-adv-note' }, summary),
+    ),
+    adv && spec.watermark
+      ? h(
+          Row,
+          { key: 'watermark', label: '水印' },
+          h(Pills, {
+            label: '水印',
+            value: state.watermark,
+            options: [
+              { value: false, label: '关' },
+              { value: true, label: '开' },
+            ],
+            onChange: (watermark) => set({ watermark }),
+          }),
+        )
+      : null,
+    adv && spec.seed
+      ? h(
+          Row,
+          { key: 'seed', label: '种子' },
+          h(TextInput, {
+            numeric: true,
+            value: state.seed,
+            label: '种子',
+            placeholder: '留空由服务端生成',
+            onChange: (seed) => set({ seed }),
+          }),
+          h(
+            'button',
+            {
+              class: 'btn',
+              type: 'button',
+              style: { height: '30px' },
+              onClick: () => set({ seed: String(Math.floor(Math.random() * 900000) + 100000) }),
+            },
+            '随机',
+          ),
+        )
+      : null,
+  ].filter(Boolean)
+}
+
+function ParamPreview({ kind, state }) {
+  const list = []
+  if (kind === 'video') {
+    if (state.resolution) list.push(['resolution', state.resolution])
+    if (state.ratio) list.push(['ratio', state.ratio])
+    list.push(['duration', `${state.duration}s`])
+  } else {
+    list.push(['size', sizeText(state.width, state.height)])
+    if (state.ratio) list.push(['ratio', state.ratio])
+    list.push(['format', state.format])
+  }
+  list.push(['n', state.count])
+  return h(
+    'div',
+    { class: 'k-param-preview' },
+    h('div', { class: 'k-param-preview-h' }, h('span', { class: 'd' }), '本次请求'),
+    h(
+      'div',
+      { class: 'k-param-preview-code' },
+      list.map(([key, value]) => h('span', { key, class: 'k-kv' }, key, ' ', h('b', null, String(value)))),
+    ),
+  )
+}
+
 function ImageForm({ caps, served, state, setState }) {
   const spec = caps[state.model]
   if (!spec) return null
+  const [adv, setAdv] = useState(false)
   const set = (patch) => setState((current) => ({ ...current, ...patch }))
+  const setResolution = (resolution) => {
+    const pair = pixelsFor(spec, resolution, state.ratio)
+    set({ resolution, ...(pair ? { width: pair[0], height: pair[1] } : {}) })
+  }
+  const setRatio = (ratio) => {
+    const pair = pixelsFor(spec, state.resolution, ratio)
+    set({ ratio, ...(pair ? { width: pair[0], height: pair[1] } : {}) })
+  }
   return h(
     'div',
     { class: 'pform k-flat' },
-    h(ModelRow, { caps, served, model: state.model, kind: 'image', onChange: (model) => setState((current) => ({ ...current, ...reconcile(model, current, caps) })) }),
-    h(
-      Row,
-      { label: '尺寸' },
-      h(SizeGrid, {
-        label: '尺寸',
-        sizes: spec.sizes,
-        count: spec.sizes.length,
-        value: state,
-        onChange: (width, height) => set({ width, height }),
-      }),
-    ),
+    h(ModelRow, {
+      caps,
+      served,
+      model: state.model,
+      kind: 'image',
+      onChange: (model) => setState((current) => resetForModel(model, current, caps)),
+    }),
+    spec.resolutions
+      ? h(ResolutionRow, { spec, state, onChange: setResolution })
+      : h(
+          Row,
+          { label: '尺寸' },
+          h(SizeGrid, {
+            label: '尺寸',
+            sizes: spec.sizes,
+            count: spec.sizes.length,
+            value: state,
+            onChange: (width, height) => set({ width, height }),
+          }),
+        ),
+    spec.ratios ? h(RatioRow, { spec, state, onChange: setRatio }) : null,
     spec.formats.length > 1
       ? h(
           Row,
@@ -726,8 +912,6 @@ function ImageForm({ caps, served, state, setState }) {
           }),
         )
       : h(Row, { label: '格式' }, h(Value, null, spec.formats[0])),
-    // 0.2.31: 「画面」「生成」两条分组标题删了。空出来的高度不是留给嘴的，是给眼睛
-    // 的：行距自己分组——组内 3px，换组 12px。数量这一行就是分界。
     h(
       Row,
       { label: '数量', className: 'k-group' },
@@ -740,70 +924,49 @@ function ImageForm({ caps, served, state, setState }) {
       }),
       h(Value, null, '张'),
     ),
-    // OpenAI 系模型没有水印开关；有才渲染这一行
-    spec.watermark
-      ? h(
-          Row,
-          { label: '水印' },
-          h(Pills, {
-            label: '水印',
-            value: state.watermark,
-            options: [
-              { value: false, label: '关' },
-              { value: true, label: '开' },
-            ],
-            onChange: (watermark) => set({ watermark }),
-          }),
-        )
-      : null,
-    spec.seed
-      ? h(
-          Row,
-          { label: '种子' },
-          h(TextInput, {
-            numeric: true,
-            value: state.seed,
-            label: '种子',
-            placeholder: '留空由服务端生成',
-            onChange: (seed) => set({ seed }),
-          }),
-          h('button', { class: 'btn', type: 'button', style: { height: '30px' }, onClick: () => set({ seed: String(Math.floor(Math.random() * 900000) + 100000) }) }, '随机'),
-        )
-      : null,
+    ...AdvancedRows({ spec, state, set, adv, setAdv }),
+    h(ParamPreview, { kind: 'image', state }),
   )
 }
 
 function VideoForm({ caps, served, state, setState }) {
   const spec = caps[state.model]
   if (!spec) return null
+  const [adv, setAdv] = useState(false)
   const set = (patch) => setState((current) => ({ ...current, ...patch }))
+  const setResolution = (resolution) => {
+    const pair = pixelsFor(spec, resolution, state.ratio)
+    set({ resolution, ...(pair ? { width: pair[0], height: pair[1] } : {}) })
+  }
+  const setRatio = (ratio) => {
+    const pair = pixelsFor(spec, state.resolution, ratio)
+    set({ ratio, ...(pair ? { width: pair[0], height: pair[1] } : {}) })
+  }
   return h(
     'div',
     { class: 'pform k-flat' },
-    h(ModelRow, { caps, served, model: state.model, kind: 'video', onChange: (model) => setState((current) => ({ ...current, ...reconcile(model, current, caps) })) }),
-    h(
-      Row,
-      { label: '尺寸' },
-      h(SizeGrid, {
-        label: '尺寸',
-        sizes: spec.sizes,
-        count: spec.sizes.length,
-        value: state,
-        onChange: (width, height) => set({ width, height }),
-      }),
-    ),
-    spec.durations.length > 1
-      ? h(
+    h(ModelRow, {
+      caps,
+      served,
+      model: state.model,
+      kind: 'video',
+      onChange: (model) => setState((current) => resetForModel(model, current, caps)),
+    }),
+    spec.resolutions
+      ? h(ResolutionRow, { spec, state, onChange: setResolution })
+      : h(
           Row,
-          { label: '时长' },
-          h(Pills, {
-            label: '时长',
-            value: state.duration,
-            options: spec.durations.map((duration) => ({ value: duration, label: `${duration} 秒` })),
-            onChange: (duration) => set({ duration }),
+          { label: '尺寸' },
+          h(SizeGrid, {
+            label: '尺寸',
+            sizes: spec.sizes,
+            count: spec.sizes.length,
+            value: state,
+            onChange: (width, height) => set({ width, height }),
           }),
-        )
-      : h(Row, { label: '时长' }, h(Value, null, `${spec.durations[0]} 秒`)),
+        ),
+    spec.ratios ? h(RatioRow, { spec, state, onChange: setRatio }) : null,
+    h(DurationRow, { spec, state, onChange: (duration) => set({ duration }) }),
     h(
       Row,
       { label: '数量', className: 'k-group' },
@@ -816,33 +979,8 @@ function VideoForm({ caps, served, state, setState }) {
       }),
       h(Value, null, '条'),
     ),
-    h(
-      Row,
-      { label: '水印' },
-      h(Pills, {
-        label: '水印',
-        value: state.watermark,
-        options: [
-          { value: false, label: '关' },
-          { value: true, label: '开' },
-        ],
-        onChange: (watermark) => set({ watermark }),
-      }),
-    ),
-    spec.seed
-      ? h(
-          Row,
-          { label: '种子' },
-          h(TextInput, {
-            numeric: true,
-            value: state.seed,
-            label: '种子',
-            placeholder: '留空由服务端生成',
-            onChange: (seed) => set({ seed }),
-          }),
-          h('button', { class: 'btn', type: 'button', style: { height: '30px' }, onClick: () => set({ seed: String(Math.floor(Math.random() * 900000) + 100000) }) }, '随机'),
-        )
-      : null,
+    ...AdvancedRows({ spec, state, set, adv, setAdv }),
+    h(ParamPreview, { kind: 'video', state }),
   )
 }
 

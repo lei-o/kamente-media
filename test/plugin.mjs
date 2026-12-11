@@ -178,9 +178,14 @@ await check('eight tools are registered, including the update helper', () => {
   assert.equal(image.parameters.properties.width.type, 'integer')
   // 0.2.24: 尺寸可以不传，服务端按设置里的「默认分辨率」补。
   assert.ok(!requiredOf(image).includes('width'), 'width must be optional; the service fills the default')
+  assert.ok(!requiredOf(image).includes('resolution'), 'resolution must be optional; the lowest tier is the default')
+  assert.equal(image.parameters.properties.resolution.type, 'string')
+  assert.equal(image.parameters.properties.ratio.type, 'string')
   const video = tools.find((tool) => tool.name === 'kamente_video')
   assert.ok(!requiredOf(video).includes('height'), 'height must be optional too')
-  assert.match(image.description, /default resolution/i)
+  assert.ok(!requiredOf(video).includes('resolution'), 'resolution must be optional on video too')
+  assert.match(image.description, /lowest tier is the default/i)
+  assert.match(video.description, /lowest tier and shortest duration/i)
   assert.ok(image.description.length > 40)
   const update = tools.find((tool) => tool.name === 'kamente_update')
   assert.ok(requiredOf(update).includes('action'), 'action is required')
@@ -845,6 +850,17 @@ await check('the settings form is a capped table with one setting per row', asyn
 
 // 0.2.30: 输入框挪进左侧主栏、贴在结果下方——结果只占上面一段，剩下的是提示词的位置。
 // 参数（模型/画面/生成）留在右边一窄列；参考图、提示词、生成按钮仍在同一个 composer 里。
+await check('the bench uses official tiers, ratios and a duration slider', async () => {
+  const bench = await readFile(path.join(root, 'panel/bench.js'), 'utf8')
+  const css = await readFile(path.join(root, 'panel/extra.css'), 'utf8')
+  for (const token of ['k-res-grid', 'k-ratio-grid', 'k-range', 'k-param-preview', 'resetForModel']) {
+    assert.match(bench, new RegExp(token), `bench.js must render ${token}`)
+  }
+  assert.match(css, /\.k-res-grid/)
+  assert.match(css, /\.k-range\b/)
+  assert.match(css, /\.k-param-preview/)
+})
+
 await check('the bench keeps the composer in the main column, under the result', async () => {
   const bench = await readFile(path.join(root, 'panel/bench.js'), 'utf8')
   const form = (name) => bench.slice(bench.indexOf(`function ${name}(`), bench.indexOf('\nfunction ', bench.indexOf(`function ${name}(`) + 10))

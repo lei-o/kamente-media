@@ -1776,3 +1776,237 @@
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
+
+/* ---------------------------------------------------------------- 模型参数
+   0.2.55: 参数按模型官方档位出，工作台右侧独占。默认最低档，时长用滑块。 */
+.kc-root .k-res-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+.kc-root .k-res-grid.c3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.kc-root .k-res-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  height: 52px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: pointer;
+  text-align: left;
+}
+.kc-root .k-res-opt:hover {
+  border-color: color-mix(in srgb, var(--text-3) 55%, var(--border));
+}
+.kc-root .k-res-opt[aria-pressed="true"] {
+  background: var(--brand-soft);
+  border-color: color-mix(in srgb, var(--brand) 62%, var(--border));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 45%, transparent);
+}
+.kc-root .k-res-opt .k-res-t {
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--text);
+}
+.kc-root .k-res-opt[aria-pressed="true"] .k-res-t {
+  color: var(--brand-text);
+}
+.kc-root .k-res-opt .k-res-d {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  letter-spacing: -0.03em;
+}
+.kc-root .k-ratio-grid {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+}
+.kc-root .k-ratio-grid.c6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.kc-root .k-ratio-grid.c4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.kc-root .k-ratio-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 3px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.kc-root .k-ratio-chip:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--text-3) 55%, var(--border));
+}
+.kc-root .k-ratio-chip[aria-pressed="true"] {
+  background: var(--chip-on);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.kc-root .k-ratio-g {
+  display: inline-block;
+  border: 1.4px solid currentColor;
+  border-radius: 1.5px;
+  opacity: 0.65;
+  flex: none;
+}
+.kc-root .k-ratio-chip[aria-pressed="true"] .k-ratio-g {
+  opacity: 1;
+}
+.kc-root .k-range-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.kc-root .k-range-cap {
+  flex: none;
+  width: 22px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.kc-root .k-range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 4px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+}
+.kc-root .k-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--brand);
+  box-shadow: 0 0 0 1px var(--border);
+  cursor: pointer;
+}
+.kc-root .k-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--brand);
+  box-shadow: 0 0 0 1px var(--border);
+  cursor: pointer;
+}
+.kc-root .k-range-val {
+  flex: none;
+  min-width: 38px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.kc-root .k-adv {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.kc-root .k-adv:hover {
+  color: var(--text);
+}
+.kc-root .k-adv .i {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--dur) ease;
+}
+.kc-root .k-adv-note {
+  margin-left: 2px;
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kc-root .k-param-preview {
+  flex: none;
+  display: grid;
+  gap: 5px;
+  padding: 9px 16px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.kc-root .k-param-preview-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.kc-root .k-param-preview-h .d {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex: none;
+}
+.kc-root .k-param-preview-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.kc-root .k-kv {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  height: 19px;
+  padding: 0 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+  background: var(--surface-3);
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.kc-root .k-kv b {
+  color: var(--text);
+  font-weight: 600;
+}
+@media (max-width: 620px) {
+  .kc-root .k-res-grid,
+  .kc-root .k-res-grid.c3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kc-root .k-ratio-grid.c6,
+  .kc-root .k-ratio-grid.c4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

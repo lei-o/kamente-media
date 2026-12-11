@@ -118,6 +118,31 @@ export function sizeFrom(spec, key) {
   return ok ? [width, height] : null
 }
 
+/** Pixels for one official tier + ratio, mirrored from lib/caps.js. */
+export function pixelsFor(spec, resolutionId, ratio) {
+  const tier = (spec?.resolutions ?? []).find((entry) => entry.id === resolutionId)
+  const pair = /^\s*(\d{1,2})\s*[:：]\s*(\d{1,2})\s*$/.exec(String(ratio ?? ''))
+  if (!tier || !pair) return null
+  const [rw, rh] = [Number(pair[1]), Number(pair[2])]
+  if (!rw || !rh) return null
+  const even = (n) => Math.max(2, Math.round(n / 2) * 2)
+  if (spec.kind === 'image') {
+    const long = tier.longEdge ?? tier.height
+    return rw >= rh ? [even(long), even((long * rh) / rw)] : [even((long * rw) / rh), even(long)]
+  }
+  const short = tier.height
+  return rw >= rh ? [even((short * rw) / rh), even(short)] : [even(short), even((short * rh) / rw)]
+}
+
+/** The model's official duration slider range; null for fixed-size models. */
+export function durationRange(spec) {
+  if (spec?.duration) {
+    return { min: Number(spec.duration.min), max: Number(spec.duration.max), step: Number(spec.duration.step) || 1 }
+  }
+  const list = spec?.durations ?? []
+  return list.length ? { min: list[0], max: list[list.length - 1], step: list.length > 1 ? list[1] - list[0] : 1 } : null
+}
+
 export function durationText(seconds) {
   const value = Number(seconds)
   if (!Number.isFinite(value) || value <= 0) return ''
@@ -183,16 +208,32 @@ export function reconcile(model, current, caps) {
   const defaults = {
     width: spec.defaults.size[0],
     height: spec.defaults.size[1],
+    ...(spec.defaults.resolution ? { resolution: spec.defaults.resolution } : {}),
+    ...(spec.defaults.ratio ? { ratio: spec.defaults.ratio } : {}),
     count: spec.defaults.count,
     watermark: spec.defaults.watermark,
     ...(spec.kind === 'image' ? { format: spec.defaults.format } : { duration: spec.defaults.duration }),
   }
   const next = { model }
-  const keepsSize = (spec.sizes ?? []).some(
-    ([w, h]) => w === Number(current?.width) && h === Number(current?.height),
-  )
-  next.width = keepsSize ? Number(current.width) : defaults.width
-  next.height = keepsSize ? Number(current.height) : defaults.height
+  if (!(spec.resolutions ?? []).length) {
+    delete next.resolution
+    delete next.ratio
+  }
+  if ((spec.resolutions ?? []).length) {
+    const keepResolution = spec.resolutions.some((entry) => entry.id === current?.resolution)
+    next.resolution = keepResolution ? current.resolution : defaults.resolution
+    const keepRatio = (spec.ratios ?? []).includes(current?.ratio)
+    next.ratio = keepRatio ? current.ratio : defaults.ratio
+    const pair = pixelsFor(spec, next.resolution, next.ratio) ?? spec.defaults.size
+    next.width = pair[0]
+    next.height = pair[1]
+  } else {
+    const keepsSize = (spec.sizes ?? []).some(
+      ([w, h]) => w === Number(current?.width) && h === Number(current?.height),
+    )
+    next.width = keepsSize ? Number(current.width) : defaults.width
+    next.height = keepsSize ? Number(current.height) : defaults.height
+  }
   const min = spec.count?.min ?? 1
   const max = spec.count?.max ?? 1
   const count = Number(current?.count)
@@ -203,15 +244,54 @@ export function reconcile(model, current, caps) {
     next.format = (spec.formats ?? []).includes(current?.format) ? current.format : defaults.format
     next.refs = Array.isArray(current?.refs) ? current.refs.filter(Boolean).slice(0, spec.refMax ?? 0) : []
   } else {
+    const range = durationRange(spec)
     const duration = Number(current?.duration)
-    next.duration = (spec.durations ?? []).includes(duration) ? duration : defaults.duration
+    next.duration = range && duration >= range.min && duration <= range.max ? duration : defaults.duration
     if (spec.firstFrame) next.firstFrame = current?.firstFrame ?? null
     if (spec.lastFrame) next.lastFrame = current?.lastFrame ?? null
   }
   if (spec.seed) next.seed = current?.seed ?? ''
   // Keep everything the capability table does not own (prompt, refs of other
   // kinds, in/out trims) so a model switch never wipes the form.
-  return { ...current, ...next }
+  const merged = { ...current, ...next }
+  if (!(spec.resolutions ?? []).length) {
+    delete merged.resolution
+    delete merged.ratio
+  }
+  return merged
+}
+
+/**
+ * A model switch starts from that model's lowest official tier, not the previous
+ * model's values: opening the panel after a 4K run must not silently keep 4K.
+ * Prompt, references and first frame survive because they describe the shot.
+ */
+export function resetForModel(model, current = {}, caps = {}) {
+  const spec = caps?.[model]
+  if (!spec) return { ...current, model }
+  const resolution = spec.defaults.resolution
+  const ratio = spec.defaults.ratio
+  const pair = resolution && ratio ? pixelsFor(spec, resolution, ratio) : spec.defaults.size
+  const next = {
+    ...current,
+    model,
+    width: pair?.[0] ?? spec.defaults.size[0],
+    height: pair?.[1] ?? spec.defaults.size[1],
+    count: spec.defaults.count,
+    watermark: spec.defaults.watermark,
+    ...(spec.kind === 'image' ? { format: spec.defaults.format } : { duration: spec.defaults.duration }),
+    seed: '',
+    ...(spec.kind === 'image'
+      ? { refs: Array.isArray(current?.refs) ? current.refs.filter(Boolean).slice(0, spec.refMax ?? 0) : [] }
+      : {}),
+    firstFrame: spec.firstFrame ? current?.firstFrame ?? null : null,
+    lastFrame: spec.lastFrame ? current?.lastFrame ?? null : null,
+  }
+  if (resolution) next.resolution = resolution
+  else delete next.resolution
+  if (ratio) next.ratio = ratio
+  else delete next.ratio
+  return next
 }
 
 export function modelsOf(caps, kind) {
