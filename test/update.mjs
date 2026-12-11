@@ -195,6 +195,14 @@ await check('a downloaded package is remembered across restarts', async () => {
   assert.equal(state.staged?.version, NEWER, 'check() must find the staged tarball without downloading again')
 })
 
+await check('the tarball kept from the last update is not reported as a pending update', async () => {
+  withLatest(NEWER)
+  const installed = createUpdater({ stateDir, updateURL: manifestURLValue, version: NEWER })
+  const state = await installed.check({ force: true })
+  assert.equal(state.available, false)
+  assert.equal(state.staged, null, 'already on this version: the leftover file must not look like an upgrade')
+})
+
 await check('a staged file that no longer matches the manifest is deleted, not installed', async () => {
   withLatest(NEWER)
   const dir = await mkdtemp(path.join(os.tmpdir(), 'kamente-tampered-'))

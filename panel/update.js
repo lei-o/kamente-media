@@ -182,14 +182,15 @@ export function VersionChip({ update, onOpen }) {
   const current = update.data?.current ?? update.service ?? null
   const installed = update.installed ?? null
   const pending = Boolean(update.pendingRestart)
-  const hasNew = Boolean(update.available || update.staged)
+  const hasNew = Boolean(update.available)
+  const ready = hasNew && Boolean(update.staged)
   if (!pending && !hasNew && !current) return null
   const label = pending ? `v${installed} 待重启` : hasNew ? '有新版本' : `v${current}`
-  const tone = pending || update.staged ? 'is-ready' : hasNew ? 'is-new' : 'is-current'
+  const tone = pending || ready ? 'is-ready' : hasNew ? 'is-new' : 'is-current'
   const title = pending
     ? `已安装 v${installed}，重开 DSH 窗口生效`
     : hasNew
-      ? update.staged
+      ? ready
         ? `v${update.staged.version} 已下载并校验，点开升级`
         : `新版本 v${update.data?.latest ?? ''}，点开查看`
       : `当前版本 v${current}，点开检查更新`
@@ -262,14 +263,16 @@ export function UpdateBody({ update }) {
               ),
         )
       : null,
-    update.staged && !pending ? h('div', { class: 'k-upd-cmd' }, h('code', null, update.installCommand)) : null,
+    update.staged && update.available && !pending
+      ? h('div', { class: 'k-upd-cmd' }, h('code', null, update.installCommand))
+      : null,
     pending && doneVersion
       ? h('div', { class: 'k-ok' }, `已安装 v${doneVersion}，重开 DSH 窗口生效`)
       : null,
     update.install && update.install.ok === false
       ? h(StatusLine, { status: { ok: false, message: update.install.message ?? '安装失败' } })
       : null,
-    update.staged && !pending
+    update.staged && update.available && !pending
       ? h('div', { class: 'k-hint' }, '装完请重开 DSH 窗口：Host 半侧代码已经在进程里，刷新面板换不掉。')
       : null,
     update.serviceStale
