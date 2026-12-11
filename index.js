@@ -58,6 +58,12 @@ export const Config = Schema.object({
     .default('1920x1080')
     .description('Default video size (`WxH`); clamped to what the video model supports'),
   watermark: Schema.boolean().default(false),
+  showImagePill: Schema.boolean()
+    .default(false)
+    .description('在对话输入框右侧显示图片模型胶囊'),
+  showVideoPill: Schema.boolean()
+    .default(false)
+    .description('在对话输入框右侧显示视频模型胶囊'),
   updateURL: Schema.string()
     .default('https://lei-o.github.io/kamente-media/update.json')
     .description('更新清单地址；留空则按 baseURL 的同源 /media/update/update.json 推导'),
@@ -100,6 +106,8 @@ function configFromPlugin(config) {
     defaultImageSize: config.defaultImageSize,
     defaultVideoSize: config.defaultVideoSize,
     watermark: config.watermark,
+    showImagePill: config.showImagePill === true,
+    showVideoPill: config.showVideoPill === true,
   }
   // Plugin-only settings: the service config has no such fields, so copying them
   // as `undefined` from a panel save would erase whatever the plugin page wrote.

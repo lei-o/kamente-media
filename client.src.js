@@ -13,7 +13,7 @@
  */
 
 import { setRuntime } from './panel/runtime.js'
-import { createApi } from './panel/data.js'
+import { createApi, shelfOptions } from './panel/data.js'
 import { PANEL_CSS } from './panel/css.js'
 import { BUILD } from './panel/build.js'
 import { App } from './panel/app.js'
@@ -93,6 +93,14 @@ function panel() {
     // ancestor transforms or clips it. The host hands us its react-dom too.
     const ReactDOM = require('react-dom')
     const api = createApi({ baseUrl: BACKEND, token: '' })
+    // 设置页保存后把同一份 config 推回胶囊的缓存：开关关/开、模型改没改，
+    // 输入框那边立刻跟上，不用等下一次窗口可见。
+    const rawSaveConfig = api.saveConfig
+    api.saveConfig = async (payload) => {
+      const body = await rawSaveConfig(payload)
+      syncConfigCache(body?.config)
+      return body
+    }
     setRuntime({ React, ReactDOM, api, embed: true })
     panelRuntime = { React, App, SettingsForm, api }
   }
@@ -326,8 +334,6 @@ function readArgs(block) {
 
 function readResult(block) {
   if (!block) return null
-  const raw = block.result ?? block.output ?? block.value ?? block.content ?? null
-  if (!raw) return null
   const parse = (text) => {
     try {
       return JSON.parse(text)
@@ -335,13 +341,20 @@ function readResult(block) {
       return null
     }
   }
-  if (typeof raw === 'string') return parse(raw)
-  if (Array.isArray(raw?.content)) {
-    const text = raw.content.find((item) => item?.type === 'text')?.text
+  // DSH 的 settled 块是 ToolResultNode（`{ kind:'tool-result', content, isError }`）：
+  // 工具返回的 JSON 是 `content` 数组里的 text 块，不在 `result` 字段上。只认
+  // `raw.content` 会把整个数组当成结果对象，`ok` 永远是 undefined。
+  const parts = Array.isArray(block.content)
+    ? block.content
+    : Array.isArray(block.result?.content) ? block.result.content : null
+  if (parts) {
+    const text = parts.find((item) => item?.type === 'text')?.text
     return text ? parse(text) : null
   }
-  if (typeof raw === 'object') return raw
-  return null
+  const raw = block.result ?? block.output ?? block.value ?? null
+  if (!raw) return null
+  if (typeof raw === 'string') return parse(raw)
+  return typeof raw === 'object' ? raw : null
 }
 
 function useWork(workId) {
@@ -383,7 +396,7 @@ function ToolStyles() {
   return h('style', { id: TOOL_STYLE_ID, dangerouslySetInnerHTML: { __html: TOOL_CSS } })
 }
 
-function ToolWorkCard({ t, args, result, phase }) {
+function ToolWorkCard({ t, args, result, phase, block }) {
   const workId = result?.workId ?? null
   const work = useWork(workId)
   const poster = work?.poster?.url ?? (work?.kind === 'image' ? work?.files?.[0]?.url : '') ?? ''
@@ -393,7 +406,10 @@ function ToolWorkCard({ t, args, result, phase }) {
   else if (args?.width) parts.push(`${args.width}×${args.height}`)
   if (work?.durationSec) parts.push(`${Number(work.durationSec).toFixed(1)} 秒`)
   if (work?.kind === 'image' && work?.files?.length) parts.push(`${work.files.filter((f) => f.role === 'main').length} 张`)
-  const failed = result?.ok === false || (phase === 'result' && result && result.ok !== true && !workId)
+  // Failure has exactly two sources: the tool's own structured `ok:false`, or the
+  // host marking the call as errored. "Result exists but is not ok:true" is not a
+  // failure signal — a settled block always exists, so that test fired on success.
+  const failed = result?.ok === false || block?.isError === true
 
   return h(
     'div',
@@ -442,8 +458,419 @@ function makeToolView(kind) {
     const args = readArgs(props.block)
     const result = readResult(props.block)
     if (kind === 'works') return h(ToolWorksCard, { t, result })
-    return h(ToolWorkCard, { t, args, result, phase: props.phase })
+    return h(ToolWorkCard, { t, args, result, phase: props.phase, block: props.block })
   }
+}
+
+// ------------------------------------------------- composer model pills
+
+/**
+ * 输入框右侧的两颗胶囊：图片默认模型 / 视频默认模型。
+ *
+ * 读写都走本地服务的 `/config`（`config.json` 是权威副本），所以工具真正用的
+ * 模型和胶囊显示的是同一份；`cordis.patch.yml` 仍由服务端在后台镜像。一颗模块级
+ * 缓存让两颗胶囊和设置页共用同一次请求，任何一处写完都广播刷新。
+ */
+const configCache = { value: null, error: null, at: 0, loading: null, listeners: new Set() }
+
+function notifyConfig() {
+  for (const listener of configCache.listeners) {
+    try {
+      listener()
+    } catch {
+      /* 一个监听者出错不能连累胶囊 */
+    }
+  }
+}
+
+/** `{ config, caps }`；失败时保留上一次成功的值，只把 error 记下来。 */
+function readConfig({ force = false } = {}) {
+  if (!force && configCache.loading) return configCache.loading
+  if (!force && configCache.value && Date.now() - configCache.at < 1500) return Promise.resolve(configCache.value)
+  configCache.loading = fetch(`${BACKEND}/config`, { cache: 'no-store' })
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return res.json()
+    })
+    .then((body) => {
+      configCache.value = { config: body?.config ?? {}, caps: body?.caps ?? null }
+      configCache.error = null
+      configCache.at = Date.now()
+      notifyConfig()
+      return configCache.value
+    })
+    .catch((error) => {
+      configCache.error = String(error?.message ?? error)
+      notifyConfig()
+      throw error
+    })
+    .finally(() => {
+      configCache.loading = null
+    })
+  return configCache.loading
+}
+
+/** 设置页保存之后把同一份 config 塞回缓存，胶囊不用等下一次请求。 */
+function syncConfigCache(config) {
+  if (!config) return
+  configCache.value = { config, caps: configCache.value?.caps ?? null }
+  configCache.at = Date.now()
+  configCache.error = null
+  notifyConfig()
+}
+
+function useKmediaConfig() {
+  const React = require('react')
+  const [, setTick] = React.useState(0)
+  React.useEffect(() => {
+    const listener = () => setTick((tick) => tick + 1)
+    configCache.listeners.add(listener)
+    readConfig().catch(() => {})
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') readConfig().catch(() => {})
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      configCache.listeners.delete(listener)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
+  return configCache.value
+}
+
+const PILL_STYLE_ID = 'kamente-pill-style'
+const PILL_CSS = `
+  .kcp-wrap{position:relative;display:inline-flex;align-items:center}
+  .kcp-btn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px 0 8px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:14px;background:var(--dsw-alias-bg-layer-3,#fff);color:var(--dsw-alias-label-secondary,#4b5563);font:inherit;font-size:13px;line-height:20px;cursor:pointer;transition:border-color .15s,color .15s;-webkit-user-select:none;user-select:none}
+  .kcp-btn:hover:not(:disabled){border-color:var(--dsw-alias-label-dimmed,#9ca3af);color:var(--dsw-alias-label-primary,#111827)}
+  .kcp-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#4c78ff);outline-offset:1px}
+  .kcp-btn.is-open{border-color:var(--dsw-alias-brand-primary,#4c78ff);color:var(--dsw-alias-label-primary,#111827)}
+  .kcp-ico{flex:none;color:var(--dsw-alias-label-tertiary,#6b7280)}
+  .kcp-btn.is-open .kcp-ico{color:var(--dsw-alias-brand-primary,#4c78ff)}
+  .kcp-label{max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .kcp-caret{flex:none;transition:transform .15s}
+  .kcp-btn.is-open .kcp-caret{transform:rotate(180deg)}
+  @container (max-width:700px){
+    .kcp-label,.kcp-caret{display:none}
+    .kcp-btn{width:28px;padding:0;justify-content:center}
+  }
+  .kcp-menu{position:fixed;z-index:1000;min-width:264px;max-width:min(320px,calc(100vw - 24px));padding:6px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:12px;background:var(--dsw-alias-bg-layer-3,#fff);box-shadow:0 12px 32px rgba(16,24,40,.16),0 2px 8px rgba(16,24,40,.08);max-height:min(320px,calc(100vh - 48px));overflow-y:auto}
+  .kcp-hd{display:flex;align-items:baseline;gap:6px;padding:6px 8px 5px}
+  .kcp-hd b{font-size:11px;font-weight:650;color:var(--dsw-alias-label-tertiary,#6b7280)}
+  .kcp-hd span{font-size:11px;color:var(--dsw-alias-label-dimmed,#9ca3af)}
+  .kcp-opt{display:flex;width:100%;align-items:center;gap:8px;padding:7px 8px;border:0;border-radius:8px;background:none;font:inherit;font-size:12.5px;color:var(--dsw-alias-label-secondary,#4b5563);text-align:left;cursor:pointer}
+  .kcp-opt:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,#f3f4f6)}
+  .kcp-opt:disabled{opacity:.55;cursor:default}
+  .kcp-opt:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#4c78ff);outline-offset:-2px}
+  .kcp-opt.is-on{background:var(--dsw-alias-brand-primary-soft,rgba(76,120,255,.10));color:var(--dsw-alias-label-primary,#111827)}
+  .kcp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .kcp-tick{flex:none;color:var(--dsw-alias-brand-primary,#4c78ff)}
+  .kcp-spin{flex:none;width:12px;height:12px;border-radius:50%;border:1.5px solid var(--dsw-alias-border-l2,#e5e7eb);border-top-color:var(--dsw-alias-brand-primary,#4c78ff);animation:kcp-spin .7s linear infinite}
+  @keyframes kcp-spin{to{transform:rotate(360deg)}}
+  .kcp-err{margin:4px 8px 2px;padding:6px 8px;border-radius:8px;background:rgba(239,68,68,.08);color:#ef4444;font-size:11.5px;line-height:1.4;word-break:break-all}
+`
+
+function ensurePillStyle() {
+  if (document.getElementById(PILL_STYLE_ID)) return
+  const style = document.createElement('style')
+  style.id = PILL_STYLE_ID
+  style.textContent = PILL_CSS
+  document.head.appendChild(style)
+}
+
+/**
+ * 宿主 composer 的外层带 `will-change: transform`，`fixed` 会相对那个盒子解析；
+ * 两个零尺寸探针取真实原点，菜单才不会因为侧栏而偏一段。
+ */
+function pillFixedOrigin(host) {
+  const probe = (css) => {
+    const element = document.createElement('div')
+    element.style.cssText = `position:fixed;width:0;height:0;visibility:hidden;pointer-events:none;${css}`
+    host.appendChild(element)
+    const rect = element.getBoundingClientRect()
+    element.remove()
+    return rect
+  }
+  const topLeft = probe('left:0;top:0')
+  return { left: topLeft.left, top: topLeft.top, bottom: probe('left:0;bottom:0').bottom }
+}
+
+/** 以胶囊为锚点：输入框在下半屏就向上弹，否则向下。 */
+function pillAnchor(button) {
+  const rect = button?.getBoundingClientRect()
+  const host = button?.parentElement
+  if (!rect || !host) return null
+  const origin = pillFixedOrigin(host)
+  const left = rect.left - origin.left
+  if (rect.top >= 320) return { left, bottom: origin.bottom - rect.top + 6 }
+  return { left, top: rect.bottom + 6 - origin.top }
+}
+
+/** 能力表 + 「更新模型」拉回来的可用列表，和设置页的模型下拉同一套规则。 */
+function pillOptions(caps, kind, keep) {
+  const entries = caps ? shelfOptions(caps, kind, keep) : []
+  const options = entries.map((entry) => ({ value: entry.id, label: entry.label ?? entry.id }))
+  if (keep && !options.some((option) => option.value === keep)) {
+    options.unshift({ value: keep, label: caps?.models?.[keep]?.label ?? keep })
+  }
+  return options
+}
+
+const PILL_ICON = {
+  image: [
+    ['rect', { x: '3', y: '4', width: '18', height: '16', rx: '2' }],
+    ['circle', { cx: '9', cy: '10', r: '1.6' }],
+    ['path', { d: 'M4 18l5-4 4 3 3-2 4 3' }],
+  ],
+  video: [
+    ['rect', { x: '3', y: '4', width: '18', height: '16', rx: '2' }],
+    ['path', { d: 'M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4' }],
+  ],
+}
+
+function PillIcon({ kind }) {
+  return h(
+    'svg',
+    {
+      className: 'kcp-ico',
+      width: 14,
+      height: 14,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      strokeWidth: 1.7,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      'aria-hidden': 'true',
+    },
+    ...(PILL_ICON[kind] ?? []).map(([tag, attrs], index) => h(tag, { key: index, ...attrs })),
+  )
+}
+
+function KmediaPill({ kind, snapshot, options }) {
+  const React = require('react')
+  const [open, setOpen] = React.useState(false)
+  const [pending, setPending] = React.useState(null)
+  const [error, setError] = React.useState('')
+  const [menuStyle, setMenuStyle] = React.useState(null)
+  const buttonRef = React.useRef(null)
+  const menuRef = React.useRef(null)
+  const config = snapshot.config ?? {}
+  const current = kind === 'image' ? config.imageModel : config.videoModel
+  const label = options.find((option) => option.value === current)?.label ?? current ?? ''
+  const title = kind === 'image' ? '图片默认模型' : '视频默认模型'
+  const menuTitle = kind === 'image' ? '图片模型' : '视频模型'
+
+  React.useEffect(() => {
+    if (!open) {
+      setMenuStyle(null)
+      return undefined
+    }
+    const anchor = () => {
+      const next = pillAnchor(buttonRef.current)
+      if (next) setMenuStyle(next)
+    }
+    anchor()
+    window.addEventListener('resize', anchor)
+    return () => window.removeEventListener('resize', anchor)
+  }, [open])
+
+  React.useEffect(() => {
+    if (!open) return undefined
+    const onPointerDown = (event) => {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (buttonRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      setOpen(false)
+    }
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      setOpen(false)
+      buttonRef.current?.focus?.()
+    }
+    const onReflow = (event) => {
+      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return
+      const rect = buttonRef.current?.getBoundingClientRect()
+      if (rect && (rect.bottom < 0 || rect.top > window.innerHeight)) {
+        setOpen(false)
+        return
+      }
+      const next = pillAnchor(buttonRef.current)
+      if (next) setMenuStyle(next)
+    }
+    document.addEventListener('mousedown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('resize', onReflow)
+    window.addEventListener('scroll', onReflow, true)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('resize', onReflow)
+      window.removeEventListener('scroll', onReflow, true)
+    }
+  }, [open])
+
+  // 菜单打开后焦点落在当前项上，方向键在选项之间移动。
+  React.useEffect(() => {
+    if (!open || menuStyle === null) return
+    const node = menuRef.current?.querySelector('.kcp-opt[aria-checked="true"]') ?? menuRef.current?.querySelector('.kcp-opt')
+    node?.focus?.({ preventScroll: true })
+  }, [open, menuStyle])
+
+  const choose = async (option) => {
+    if (pending !== null) return
+    if (option.value === current) {
+      setOpen(false)
+      return
+    }
+    setPending(option.value)
+    setError('')
+    try {
+      const res = await fetch(`${BACKEND}/config`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(kind === 'image' ? { imageModel: option.value } : { videoModel: option.value }),
+      })
+      const body = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(body?.message ?? `HTTP ${res.status}`)
+      syncConfigCache(body?.config)
+      setOpen(false)
+    } catch (cause) {
+      setError(String(cause?.message ?? cause))
+    } finally {
+      setPending(null)
+    }
+  }
+
+  const onMenuKey = (event) => {
+    const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End']
+    if (!keys.includes(event.key)) return
+    const items = [...(menuRef.current?.querySelectorAll('.kcp-opt:not(:disabled)') ?? [])]
+    if (items.length === 0) return
+    event.preventDefault()
+    const at = items.indexOf(document.activeElement)
+    const nextKey = event.key
+    const next =
+      nextKey === 'Home'
+        ? 0
+        : nextKey === 'End'
+          ? items.length - 1
+          : nextKey === 'ArrowDown'
+            ? (at + 1 + items.length) % items.length
+            : (at - 1 + items.length) % items.length
+    items[next]?.focus?.()
+  }
+
+  return h(
+    'span',
+    { className: 'kcp-wrap' },
+    h(
+      'button',
+      {
+        type: 'button',
+        ref: buttonRef,
+        className: `kcp-btn${open ? ' is-open' : ''}`,
+        'aria-haspopup': 'menu',
+        'aria-expanded': String(open),
+        title,
+        onClick: () => {
+          setError('')
+          setOpen((value) => !value)
+        },
+      },
+      h(PillIcon, { kind }),
+      h('span', { className: 'kcp-label' }, label),
+      h(
+        'svg',
+        {
+          className: 'kcp-caret',
+          width: 10,
+          height: 10,
+          viewBox: '0 0 16 16',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 2,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': 'true',
+        },
+        h('path', { d: 'M4 6l4 4 4-4' }),
+      ),
+    ),
+    open && menuStyle !== null
+      ? h(
+          'div',
+          {
+            className: 'kcp-menu',
+            role: 'menu',
+            'aria-label': menuTitle,
+            style: menuStyle,
+            ref: menuRef,
+            onKeyDown: onMenuKey,
+          },
+          h('div', { className: 'kcp-hd' }, h('b', null, menuTitle), h('span', null, '切换后立即生效')),
+          options.map((option) =>
+            h(
+              'button',
+              {
+                key: option.value,
+                type: 'button',
+                role: 'menuitemradio',
+                'aria-checked': String(option.value === current),
+                className: `kcp-opt${option.value === current ? ' is-on' : ''}`,
+                disabled: pending !== null && pending !== option.value,
+                onClick: () => choose(option),
+              },
+              h('span', { className: 'kcp-name' }, option.label),
+              pending === option.value ? h('span', { className: 'kcp-spin', 'aria-hidden': 'true' }) : null,
+              option.value === current
+                ? h(
+                    'svg',
+                    {
+                      className: 'kcp-tick',
+                      width: 13,
+                      height: 13,
+                      viewBox: '0 0 16 16',
+                      fill: 'none',
+                      stroke: 'currentColor',
+                      strokeWidth: 2.2,
+                      strokeLinecap: 'round',
+                      strokeLinejoin: 'round',
+                      'aria-hidden': 'true',
+                    },
+                    h('path', { d: 'M2.5 8.5l3.5 3.5 7-8' }),
+                  )
+                : null,
+            ),
+          ),
+          error ? h('div', { className: 'kcp-err' }, error) : null,
+        )
+      : null,
+  )
+}
+
+/** 一个槽位渲染两颗胶囊；两颗各有自己的开关，关掉那颗就整个不渲染（不留空位）。 */
+function ComposerPills() {
+  const React = require('react')
+  const snapshot = useKmediaConfig()
+  React.useEffect(() => {
+    ensurePillStyle()
+  }, [])
+  const config = snapshot?.config
+  if (!config) return null
+  const caps = snapshot.caps
+  const imageOptions = pillOptions(caps, 'image', config.imageModel)
+  const videoOptions = pillOptions(caps, 'video', config.videoModel)
+  const showImage = config.showImagePill === true && imageOptions.length > 0
+  const showVideo = config.showVideoPill === true && videoOptions.length > 0
+  if (!showImage && !showVideo) return null
+  return h(
+    React.Fragment,
+    null,
+    showImage ? h(KmediaPill, { key: 'image', kind: 'image', snapshot, options: imageOptions }) : null,
+    showVideo ? h(KmediaPill, { key: 'video', kind: 'video', snapshot, options: videoOptions }) : null,
+  )
 }
 
 export function createPlugin() {
@@ -506,6 +933,17 @@ export function createPlugin() {
           SettingsMount,
         ),
       )
+      // 对话输入框右侧的两颗模型胶囊。槽位缺失（老宿主）不该连累整个面板。
+      try {
+        ctx.slots.inject('conversation.input.right', () =>
+          ctx.slots.register(
+            { name: 'conversation.input.right', id: 'kamente-model-pill', order: 30 },
+            () => h(ComposerPills),
+          ),
+        )
+      } catch (error) {
+        console.error('[kamente] conversation.input.right is unavailable:', error)
+      }
       ctx.slots.inject('plugins.bundle.config', () =>
         ctx.slots.register({ name: 'plugins.bundle.config', key: '@kamente/dsh-media-dev', locale: 'kamenteMedia' }, SettingsMount),
       )

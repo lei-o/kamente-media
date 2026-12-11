@@ -131,6 +131,9 @@
   }
   /* 不需要满宽的控件（胶囊组）靠左站，别被拉成一条空输入框 */
   .kc-root .kset-cv.auto { width: auto; }
+  /* API地址 / API Key：控件列收到 556 的 70%（389） —— 右半截让给 Key 行「测试」
+     按钮前面那句结果，两行输入框的右沿仍对齐 */
+  .kc-root .kset-cv.narrow { max-width: 389px; }
 
   /* ---- 满宽行：输出路径 ----
      完全路径比控件列 556 长，这一行吃掉右侧轨道那一列，控件列 556 → 728（+31%），
@@ -156,6 +159,23 @@
   .kc-root .kset-act .btn:disabled:hover { background: transparent; filter: none; }
   /* 轨道里的动作改成控件尾巴上的内联按钮：仍然贴着同一条右沿 */
   .kc-root .kset-row.wide .kset-cv .btn { flex: none; }
+  /* 输出目录输入框与下面 ffmpeg 那一行等宽（556），「打开」跟在尾巴上 */
+  .kc-root .kset-row.wide .kset-cv > .inp { width: 556px; flex: 0 1 556px; min-width: 0; }
+  /* Key 行：轨道按内容长，结果文字才有地方停在「测试」按钮左边 */
+  .kc-root .kset-row.keyrow { grid-template-columns: 104px minmax(0, 1fr) auto; }
+  /* 一句结果：贴着产生它的动作，长了给省略号（全文在 title 里） */
+  .kc-root .kset-res {
+    min-width: 0;
+    max-width: 220px;
+    font-size: 11.5px;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-3);
+  }
+  .kc-root .kset-res.ok { color: var(--ok); }
+  .kc-root .kset-res.err { color: var(--err-text); }
 
   /* 右侧轨道：状态点、次要动作都贴在同一个右边缘上，形成一列 */
   .kc-root .kset-act {
@@ -263,6 +283,15 @@
     backdrop-filter: blur(8px);
   }
   .kc-root .kset-foot .save { margin-left: auto; }
+  /* 保存结果与按钮同一组贴右沿：一句话停在「保存设置」左边 */
+  .kc-root .kset-foot .kset-foot-end {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .kc-root .kset-foot .kset-foot-end .save { margin-left: 0; }
 
   /* 焦点环：键盘用户的唯一位置线索 */
     .kc-root .kset-row .inp:focus-visible,
@@ -354,15 +383,15 @@
 
               <div class="kset-row">
                 <span class="kset-lb" id="lb-url">API地址</span>
-                <span class="kset-cv">
+                <span class="kset-cv narrow">
                   <input class="inp mono" aria-labelledby="lb-url" value="https://test.kamente.com/api/v3" />
                 </span>
                 <span class="kset-act"></span>
               </div>
 
-              <div class="kset-row">
+              <div class="kset-row keyrow">
                 <span class="kset-lb" id="lb-key">API Key</span>
-                <span class="kset-cv">
+                <span class="kset-cv narrow">
                   <span class="kset-key">
                     <input class="inp mono" id="key-inp" aria-labelledby="lb-key" value="sk-Ai7Q*******Bv8T" spellcheck="false" />
                     <button class="kset-eye" id="key-eye" type="button" aria-label="显示完整 Key" aria-pressed="false">
@@ -371,7 +400,8 @@
                   </span>
                 </span>
                 <span class="kset-act">
-                  <button class="btn" type="button">测试连接</button>
+                  <span class="kset-res ok" id="key-res" hidden>网关已响应</span>
+                  <button class="btn" type="button">测试</button>
                   <button class="kset-link" type="button">清除</button>
                 </span>
               </div>
@@ -447,11 +477,11 @@
             </div>
 
             <div class="kset-foot">
-              <span id="foot-note"></span>
-              <button class="btn primary save" type="button">保存设置</button>
+              <span class="kset-foot-end">
+                <span id="foot-note" class="kset-res ok" hidden></span>
+                <button class="btn primary save" type="button">保存设置</button>
+              </span>
             </div>
-
-            <div class="k-status ok" id="status-line" hidden><span class="dotok"></span>已保存</div>
           </form>
         </section>
       </div>
@@ -484,10 +514,12 @@
     }
   }
   if (state === 'error') {
-    const line = document.getElementById('status-line')
+    // 失败的那句话落在 Key 行的「测试」按钮左边，不再掉到页脚左下角
+    const line = document.getElementById('key-res')
     line.hidden = false
-    line.className = 'k-status err'
+    line.className = 'kset-res err'
     line.textContent = '网关没有响应：ECONNREFUSED 127.0.0.1:8080'
+    line.title = line.textContent
   }
 
   // 眼睛：掩码 ↔ 明文（真机里掩码由本地服务按真实 key 算好下发，明文按 token 点开才取）

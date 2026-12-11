@@ -182,6 +182,68 @@ h4{margin:0;font-size:12px;color:#8a929d;font-weight:600}
           useDisclosure: () => ({ open: false, setOpen() {}, toggle() {} }),
         }),
       ))
+    } else if (view === 'pill') {
+      // 输入框右侧的模型胶囊：用真的 client.js（含真实样式与 /config 读写）在
+      // 一个模拟的 composer 条里渲染。view=pill&w=640 收窄容器，验证 <700px
+      // 时压成图标的容器查询；on=0 全关，on=image / on=video 只留一颗。
+      const slot = regs.find((r) => r.spec.name === 'conversation.input.right')
+      const params2 = new URLSearchParams(location.search)
+      const on = params2.get('on') ?? 'both'
+      await fetch('/kamente-media/api/config', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          showImagePill: on === 'both' || on === 'image',
+          showVideoPill: on === 'both' || on === 'video',
+        }),
+      })
+      const width = Number(params2.get('w') || 880)
+      const Composer = () =>
+        window.React.createElement(
+          'div',
+          { style: { padding: '28px', boxSizing: 'border-box', background: '#f6f7f9', minHeight: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center' } },
+          window.React.createElement(
+            'div',
+            {
+              style: {
+                width: 'min(' + width + 'px, 100%)',
+                containerType: 'inline-size',
+                border: '1px solid #e6e8ec',
+                borderRadius: '22px',
+                background: '#fff',
+                boxShadow: '0 1px 2px rgba(16,24,40,.04)',
+                padding: '14px 14px 10px',
+              },
+            },
+            window.React.createElement(
+              'div',
+              { style: { padding: '2px 6px 26px', color: '#9aa1ab', fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden' } },
+              '发消息或创建任务，/ 调用指令，@ 文件或对话',
+            ),
+            window.React.createElement(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: '8px', minHeight: '32px' } },
+              window.React.createElement('span', { style: { width: '28px', height: '28px', border: '1px solid #e6e8ec', borderRadius: '14px', color: '#4b5563', fontSize: '13px', display: 'grid', placeItems: 'center' } }, '+'),
+              window.React.createElement('span', { style: { fontSize: '12.5px', color: '#4b5563' } }, '工作区内修改'),
+              window.React.createElement('span', { style: { flex: '1 1 auto' } }),
+              slot ? window.React.createElement(slot.component, {}) : null,
+              window.React.createElement('span', { style: { fontSize: '12.5px', color: '#4b5563' } }, 'glm-5.3-flash'),
+              window.React.createElement('span', { style: { width: '28px', height: '28px', borderRadius: '50%', background: '#c7d4f7' } }),
+            ),
+          ),
+        )
+      ReactDOM.createRoot(rootEl).render(window.React.createElement(Composer, {}))
+    } else if (view === 'settings') {
+      // 设置页：渲染真的 plugins.row.config 那一行（真实的 SettingsForm + 真实样式），
+      // 用来核对「默认模型」两行里各自的对话显示开关。
+      const settings = regs.find((r) => r.spec.name === 'plugins.row.config')
+      ReactDOM.createRoot(rootEl).render(
+        window.React.createElement(
+          'div',
+          { style: { padding: '24px', background: '#f6f7f9', minHeight: '100vh', boxSizing: 'border-box' } },
+          settings ? window.React.createElement(settings.component, {}) : 'no settings form',
+        ),
+      )
     } else {
       const media = regs.find((r) => r.spec.name === 'conversation.view')
       // 0.2.22: the enlarged view is registered in the host's frame-wide overlay

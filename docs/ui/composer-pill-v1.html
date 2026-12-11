@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kmedia · 对话内模型胶囊（设计稿 v1）</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --line: #e6e8ec;
+    --line-2: #d9dde3;
+    --text: #111827;
+    --text-2: #4b5563;
+    --text-3: #6b7280;
+    --text-4: #667079;
+    --brand: #4c78ff;
+    --brand-ink: #2f56c9;
+    --brand-soft: rgba(76, 120, 255, 0.10);
+    --hover: #f3f4f6;
+    --ok: #22c55e;
+    --err: #ef4444;
+    --shadow-menu: 0 12px 32px rgba(16, 24, 40, 0.14), 0 2px 8px rgba(16, 24, 40, 0.06);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .doc { max-width: 1040px; margin: 0 auto; padding: 34px 28px 90px; }
+
+  header.top { padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+  header.top h1 { margin: 0 0 6px; font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+  header.top p { margin: 0; color: var(--text-3); font-size: 12.5px; }
+  header.top .tag {
+    display: inline-flex; align-items: center; gap: 6px; margin-top: 12px;
+    padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px;
+    background: #fff; color: var(--text-3); font-size: 11.5px;
+  }
+
+  .block { margin-top: 40px; }
+  .block > h2 {
+    margin: 0 0 4px; font-size: 14.5px; font-weight: 650;
+    display: flex; align-items: center; gap: 9px;
+  }
+  .block > h2 .no {
+    flex: none; width: 20px; height: 20px; border-radius: 6px;
+    display: inline-grid; place-items: center;
+    background: var(--brand-soft); color: var(--brand-ink);
+    font-size: 11px; font-weight: 700;
+  }
+  .block > p.cap { margin: 0 0 14px; color: var(--text-3); font-size: 12.5px; }
+
+  /* ---------------- 宿主输入框外壳（照着 GUI 画的） ---------------- */
+  .frame {
+    padding: 26px 26px 30px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: linear-gradient(#fbfcfd, #f7f8fa);
+    display: flex;
+    justify-content: center;
+    overflow: visible;
+  }
+  .frame { position: relative; }
+  .frame.narrow { padding: 26px 10px 30px; }
+  .anno { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--text-4); white-space: nowrap; }
+  .frame.tall { padding-top: 176px; }
+
+  .composer {
+    width: 100%;
+    max-width: 880px;
+    position: relative;
+  }
+  .composer .box {
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+    padding: 14px 14px 10px;
+  }
+  .composer .ph {
+    padding: 2px 6px 26px;
+    color: var(--text-4);
+    font-size: 13px;
+    user-select: none;
+  }
+  .composer .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+  }
+  .composer .grow { flex: 1 1 auto; min-width: 0; }
+
+  .ctl {
+    height: 28px; padding: 0 9px;
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: #fff;
+    color: var(--text-2);
+    font: inherit; font-size: 12.5px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ctl.icon-only { width: 28px; padding: 0; justify-content: center; }
+  .ctl:hover { background: var(--hover); }
+
+  /* ---------------- 胶囊（本次设计的主角） ---------------- */
+  .pill-wrap { position: relative; display: inline-flex; }
+
+  .pill {
+    height: 28px;
+    padding: 0 9px 0 8px;
+    display: inline-flex; align-items: center; gap: 5px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: #fff;
+    color: var(--text-2);
+    font: inherit; font-size: 13px; line-height: 20px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color .15s, color .15s, background .15s;
+  }
+  .pill:hover { border-color: var(--line-2); color: var(--text); }
+  .pill:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+  .pill .rt {
+    max-width: 132px; overflow: hidden; text-overflow: ellipsis;
+  }
+  .pill .gl { flex: none; color: var(--text-3); }
+  .pill .caret { flex: none; color: var(--text-4); transition: transform .15s; }
+  .pill-wrap.open .pill { border-color: var(--brand); color: var(--text); }
+  .pill-wrap.open .pill .gl { color: var(--brand); }
+  .pill-wrap.open .caret { transform: rotate(180deg); }
+
+  /* 窄屏：只留图标 */
+  .pill.icon-mode { width: 28px; padding: 0; justify-content: center; }
+  .pill.icon-mode .rt, .pill.icon-mode .caret { display: none; }
+
+  /* ---------------- 菜单 ---------------- */
+  .menu {
+    position: absolute;
+    z-index: 30;
+    bottom: calc(100% + 8px);
+    left: 0;
+    width: 272px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: var(--shadow-menu);
+    display: none;
+  }
+  .menu.right { left: auto; right: 0; }
+  .pill-wrap.open .menu { display: block; }
+
+  .menu .hd {
+    display: flex; align-items: baseline; gap: 6px;
+    padding: 6px 8px 5px;
+  }
+  .menu .hd b { font-size: 11px; font-weight: 650; color: var(--text-3); letter-spacing: .02em; }
+  .menu .hd span { font-size: 11px; color: var(--text-4); }
+
+  .opt {
+    width: 100%;
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 8px;
+    border: 0; border-radius: 8px;
+    background: none;
+    color: var(--text-2);
+    font: inherit; font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .opt:hover { background: var(--hover); }
+  .opt .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .opt .tick { flex: none; color: var(--brand); visibility: hidden; }
+  .opt.on { background: var(--brand-soft); color: var(--text); }
+  .opt.on .tick { visibility: visible; }
+  .opt .sub { flex: none; font-size: 11px; color: var(--text-4); }
+  .opt:disabled { opacity: .55; cursor: default; }
+  .opt.busy .sp {
+    flex: none; width: 12px; height: 12px; border-radius: 50%;
+    border: 1.5px solid var(--line-2); border-top-color: var(--brand);
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .menu .err {
+    margin: 4px 8px 2px; padding: 6px 8px;
+    border-radius: 8px; background: rgba(239, 68, 68, 0.08);
+    color: var(--err); font-size: 11.5px; line-height: 1.4;
+    word-break: break-all;
+  }
+  .menu .sep { height: 1px; margin: 5px 6px; background: var(--line); }
+
+  /* 双栏菜单（方案 B） */
+  .menu.wide { width: 420px; }
+  .menu .cols { display: flex; gap: 4px; }
+  .menu .col { flex: 1 1 0; min-width: 0; padding-bottom: 2px; }
+
+  /* ---------------- 宿主的模型选择器 / 图标按钮 ---------------- */
+  .hostbtn {
+    height: 28px; padding: 0 8px;
+    display: inline-flex; align-items: center; gap: 5px;
+    border: 0; border-radius: 14px;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit; font-size: 12.5px;
+    cursor: pointer;
+  }
+  .hostbtn:hover { background: var(--hover); }
+  .mic { width: 28px; padding: 0; justify-content: center; color: var(--text-2); }
+  .send {
+    flex: none;
+    width: 28px; height: 28px; border: 0; border-radius: 50%;
+    display: grid; place-items: center;
+    background: #c7d4f7; color: #fff;
+    cursor: pointer;
+  }
+
+  /* ---------------- 说明 ---------------- */
+  .notes { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+  .notes li { color: var(--text-3); font-size: 12px; padding-left: 14px; position: relative; }
+  .notes li::before {
+    content: ""; position: absolute; left: 2px; top: 8px;
+    width: 4px; height: 4px; border-radius: 50%; background: var(--line-2);
+  }
+  .notes li b { color: var(--text-2); font-weight: 600; }
+  .notes li code {
+    font: 11.5px/1.4 ui-monospace, "Cascadia Code", Consolas, monospace;
+    background: #fff; border: 1px solid var(--line); border-radius: 5px;
+    padding: 0 4px; color: var(--text-2);
+  }
+
+  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .duo { grid-template-columns: 1fr; } }
+
+  .panelcard {
+    border: 1px solid var(--line); border-radius: 14px; background: #fff; padding: 18px 20px;
+  }
+  .panelcard h3 { margin: 0 0 12px; font-size: 12.5px; font-weight: 650; color: var(--text-2); }
+
+  /* ---------------- 设置页那一段（照 kset 行式表） ---------------- */
+  .kset-title { font-size: 15px; font-weight: 650; margin: 0 0 12px; }
+  .kset-sec { padding: 0; }
+  .kset-sec + .kset-sec { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .kset-sec-hd { display: flex; align-items: center; gap: 8px; height: 24px; margin-bottom: 4px; }
+  .kset-sec-hd .tt { font-size: 12.5px; font-weight: 650; }
+  .kset-sec-hd .ds { font-size: 11.5px; color: var(--text-4); }
+  .kset-row { display: grid; grid-template-columns: 104px 1fr 156px; align-items: center; gap: 0; min-height: 36px; }
+  /* 没有右侧动作内容的行：控件列吃掉那 156px，一行才排得下 下拉 + 对话显示 + 水印 */
+  .kset-row.wide { grid-template-columns: 104px 1fr; }
+  .kset-row.wide .sel { width: 364px; }
+  .kset-lb { font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
+  .kset-cv { min-width: 0; display: flex; align-items: center; gap: 6px; }
+  .kset-act { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .sel {
+    width: 364px; max-width: 100%; height: 30px;
+    border: 1px solid var(--line); border-radius: 7px;
+    background: #fff; color: var(--text);
+    font: inherit; font-size: 12.5px; padding: 0 8px;
+  }
+  .pills { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .pills button {
+    height: 28px; padding: 0 12px; border: 0; background: #fff;
+    color: var(--text-3); font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .pills button[aria-pressed="true"] { background: var(--brand-soft); color: var(--brand-ink); font-weight: 600; }
+  .pills button + button { border-left: 1px solid var(--line); }
+  .kset-note { font-size: 11.5px; color: var(--text-4); }
+  .kset-pillsw { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .newrow { position: relative; }
+  .new-chip {
+    font-style: normal; font-size: 11px; font-weight: 650; line-height: 17px;
+    margin-left: 6px; padding: 0 6px; border-radius: 999px;
+    background: var(--brand-soft); color: var(--brand-ink); white-space: nowrap;
+  }
+
+  /* ---------------- 状态小卡 ---------------- */
+  .stategrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 860px) { .stategrid { grid-template-columns: 1fr; } }
+  .statecard { border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 14px; }
+  .statecard .t { font-size: 11.5px; color: var(--text-4); margin-bottom: 10px; }
+  .statecard .row { display: flex; align-items: center; gap: 8px; }
+  .pill.dead { color: var(--text-4); background: #fafbfc; border-style: dashed; }
+  .pill.dead .gl { color: var(--text-4); }
+  .pill .dotbad { width: 6px; height: 6px; border-radius: 50%; background: var(--err); flex: none; }
+
+  /* 方案 C 只读 */
+  .readonly { gap: 6px; }
+  .readonly .sep2 { color: var(--line-2); }
+
+  footer.foot { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--text-4); font-size: 11.5px; }
+  footer.foot code { font: 11px ui-monospace, Consolas, monospace; }
+</style>
+</head>
+<body>
+<div class="doc">
+
+  <header class="top">
+    <h1>Kmedia · 对话内模型胶囊</h1>
+    <p>在输入框右侧显示「图片 / 视频默认模型」两个胶囊，点开即切，不用进设置。设置页一个开关统一控制。</p>
+    <span class="tag">设计稿 v1 · 2026-12-11 · 可点击</span>
+  </header>
+
+  <!-- ============================================================ 方案 A -->
+  <section class="block">
+    <h2><span class="no">A</span>双胶囊（推荐）</h2>
+    <p class="cap">每个模型一颗胶囊：图标 + 当前模型短名 + 展开箭头。点胶囊开自己的菜单，选完立即保存并关闭。点页面空白处 / Esc 关闭。</p>
+
+    <div class="frame tall">
+      <div class="anno">↑ 菜单贴着输入框上沿向上弹（真实实现用 fixed 定位，底部对齐）</div>
+      <div class="composer" id="composer">
+        <div class="box">
+          <div class="ph">发消息或创建任务，/ 调用指令，@ 文件或对话</div>
+          <div class="bar">
+            <button class="ctl icon-only" aria-label="更多">+</button>
+            <button class="ctl">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 8-7 10-4-2-7-5.6-7-10V6z"/></svg>
+              工作区内修改
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+            </button>
+
+            <span class="grow"></span>
+
+            <!-- 图片胶囊 -->
+            <span class="pill-wrap open" data-menu="img">
+              <button class="pill" aria-haspopup="menu" aria-expanded="true" title="图片默认模型">
+                <svg class="gl" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-4 4 3 3-2 4 3"/></svg>
+                <span class="rt">Seedream 5.5</span>
+                <svg class="caret" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+              </button>
+              <div class="menu" role="menu" aria-label="图片默认模型">
+                <div class="hd"><b>图片模型</b><span>切换后立即生效</span></div>
+                <button class="opt on" role="menuitemradio" aria-checked="true">
+                  <span class="nm">Seedream 5.5</span>
+                  <svg class="tick" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5l3.5 3.5 7-8"/></svg>
+                </button>
+                <button class="opt" role="menuitemradio" aria-checked="false">
+                  <span class="nm">Seedream 5.0</span>
+                  <svg class="tick" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5l3.5 3.5 7-8"/></svg>
+                </button>
+                <button class="opt" role="menuitemradio" aria-checked="false">
+                  <span class="nm">SeedEdit 5.0</span>
+                  <svg class="tick" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5l3.5 3.5 7-8"/></svg>
+                </button>
+              </div>
+            </span>
+
+            <!-- 视频胶囊 -->
+            <span class="pill-wrap" data-menu="vid">
+              <button class="pill" aria-haspopup="menu" aria-expanded="false" title="视频默认模型">
+                <svg class="gl" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
+                <span class="rt">Seedance 2.5</span>
+                <svg class="caret" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+              </button>
+              <div class="menu right" role="menu" aria-label="视频默认模型">
+                <div class="hd"><b>视频模型</b><span>切换后立即生效</span></div>
+                <button class="opt on" role="menuitemradio" aria-checked="true">
+                  <span class="nm">Seedance 2.5</span>
+                  <svg class="tick" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5l3.5 3.5 7-8"/></svg>
+                </button>
+                <button class="opt" role="menuitemradio" aria-checked="false">
+                  <span class="nm">Seedance 2.0</span>
+                  <svg class="tick" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5l3.5 3.5 7-8"/></svg>
+                </button>
+              </div>
+            </span>
+
+            <!-- 宿主自己的东西（示意，不属本次改动） -->
+            <button class="hostbtn" title="打开图像工作台（dsh-image-gen）">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-4 4 3 3-2 4 3"/></svg>
+            </button>
+            <button class="hostbtn">glm-5.3-flash
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+            </button>
+            <button class="hostbtn mic" title="语音输入">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            </button>
+            <button class="send" title="发送">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <ul class="notes">
+      <li><b>胶囊尺寸</b>：高 28、圆角 14、字号 13、图标 14、内边距 8/9，与宿主模型选择器同高，排在同一行。</li>
+      <li><b>顺序</b>：图片 → 视频 → 宿主模型选择器。视频模型在 OpenAI 协议下没有，<b>整颗不渲染</b>。</li>
+      <li><b>文案</b>：模型短名取能力表里的 <code>label</code>（如 Seedream 5.5），没有就用 id；超 132px 省略号，全名在 <code>title</code>。</li>
+      <li><b>菜单</b>：272px 宽、圆角 12、阴影、头一行小字「图片模型 · 切换后立即生效」，选中项品牌色底 + 右侧对勾。</li>
+      <li><b>点一下就开始切</b>：没有「保存」按钮 —— 选中即 <code>POST /api/config</code>，成功后菜单自动关，胶囊文字立刻变。</li>
+    </ul>
+  </section>
+
+  <!-- ============================================================ 窄屏 -->
+  <section class="block">
+    <h2><span class="no">A2</span>窄窗口：胶囊压成图标</h2>
+    <p class="cap">输入框容器窄于 <b>760px</b> 时只留图标（仍是 28px 圆钮，悬停出全名 tooltip）；再窄也不会挤掉模型选择器。</p>
+
+    <div class="frame narrow">
+      <div class="composer">
+        <div class="box">
+          <div class="ph">发消息或创建任务，/ 调用指令，@ 文件或对话</div>
+          <div class="bar">
+            <button class="ctl icon-only" aria-label="更多">+</button>
+            <button class="ctl">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 8-7 10-4-2-7-5.6-7-10V6z"/></svg>
+              工作区内修改
+            </button>
+            <span class="grow"></span>
+            <span class="pill-wrap">
+              <button class="pill icon-mode" title="图片默认模型：Seedream 5.5" aria-label="图片默认模型 Seedream 5.5">
+                <svg class="gl" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-4 4 3 3-2 4 3"/></svg>
+              </button>
+            </span>
+            <span class="pill-wrap">
+              <button class="pill icon-mode" title="视频默认模型：Seedance 2.5" aria-label="视频默认模型 Seedance 2.5">
+                <svg class="gl" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
+              </button>
+            </span>
+            <button class="hostbtn">glm-5.3-flash
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+            </button>
+            <button class="hostbtn mic" title="语音输入">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            </button>
+            <button class="send" title="发送">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 方案 B -->
+  <section class="block">
+    <h2><span class="no">B</span>备选：单胶囊 + 双栏菜单</h2>
+    <p class="cap">只占一颗胶囊的位置，标签显示图片默认模型；菜单左边图片、右边视频，一屏看全两个默认值。缺点：视频默认值不打开菜单看不见。</p>
+
+    <div class="frame tall">
+      <div class="anno">↑ 菜单贴着输入框上沿向上弹（真实实现用 fixed 定位，底部对齐）</div>
+      <div class="composer">
+        <div class="box">
+          <div class="ph">发消息或创建任务，/ 调用指令，@ 文件或对话</div>
+          <div class="bar">
+            <button class="ctl icon-only" aria-label="更多">+</button>
+            <button class="ctl">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 8-7 10-4-2-7-5.6-7-10V6z"/></svg>
+              工作区内修改
+            </button>
+            <span class="grow"></span>
+
+            <span class="pill-wrap open" data-menu="both">
+              <button class="pill" aria-haspopup="menu" aria-expanded="true" title="默认模型">
+                <svg class="gl" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-4 4 3 3-2 4 3"/></svg>
+                <span class="rt">Seedream 5.5</span>
+                <svg class="caret" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+              </button>
+              <div class="menu wide right" role="menu" aria-label="默认模型">
+                <div class="cols">
+                  <div class="col">
+                    <div class="hd"><b>图片</b></div>
+                    <button class="opt on" role="menuitemradio" aria-checked="true"><span class="nm">Seedream 5.5</span>
+                      <svg class="tick" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5l3.5 3.5 7-8"/></svg>
+                    </button>
+                    <button class="opt" role="menuitemradio" aria-checked="false"><span class="nm">Seedream 5.0</span>
+                      <svg class="tick" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5l3.5 3.5 7-8"/></svg>
+                    </button>
+                    <button class="opt" role="menuitemradio" aria-checked="false"><span class="nm">SeedEdit 5.0</span>
+                      <svg class="tick" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5l3.5 3.5 7-8"/></svg>
+                    </button>
+                  </div>
+                  <div class="col">
+                    <div class="hd"><b>视频</b></div>
+                    <button class="opt on" role="menuitemradio" aria-checked="true"><span class="nm">Seedance 2.5</span>
+                      <svg class="tick" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5l3.5 3.5 7-8"/></svg>
+                    </button>
+                    <button class="opt" role="menuitemradio" aria-checked="false"><span class="nm">Seedance 2.0</span>
+                      <svg class="tick" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5l3.5 3.5 7-8"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </span>
+
+            <button class="hostbtn">glm-5.3-flash
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+            </button>
+            <button class="hostbtn mic" title="语音输入">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            </button>
+            <button class="send" title="发送">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 设置页 -->
+  <section class="block">
+    <h2><span class="no">C</span>设置页：对话显示之后紧接水印</h2>
+    <p class="cap">沿用现有的行式参数表（一行一项、右侧动作列）。图片、视频各有一颗「对话显示」开关，挂在各自模型下拉的同一行右侧，分别控制输入框里那一颗胶囊；图片行里水印紧接在「对话显示」后面，三件事一行读完。</p>
+
+    <div class="panelcard">
+      <p class="kset-title">设置</p>
+
+      <div class="kset-sec">
+        <div class="kset-sec-hd"><span class="tt">默认模型</span><span class="ds">设置默认使用模型</span></div>
+        <div class="kset-row wide">
+          <span class="kset-lb">图片模型</span>
+          <span class="kset-cv">
+            <select class="sel"><option>Seedream 5.5</option></select>
+            <span class="kset-pillsw" title="在对话输入框右侧显示图片模型胶囊，切换后立即生效">
+              <span class="kset-note">对话显示</span>
+              <span class="pills" role="group" aria-label="对话显示（图片胶囊）"><button aria-pressed="false">关</button><button aria-pressed="true">开</button></span>
+            </span>
+            <span class="kset-pillsw" title="生成的图片带可见水印">
+              <span class="kset-note">水印</span>
+              <span class="pills" role="group" aria-label="水印"><button aria-pressed="true">关</button><button aria-pressed="false">开</button></span>
+            </span>
+          </span>
+        </div>
+        <div class="kset-row">
+          <span class="kset-lb">视频模型</span>
+          <span class="kset-cv">
+            <select class="sel"><option>Seedance 2.5</option></select>
+            <span class="kset-pillsw" title="在对话输入框右侧显示视频模型胶囊，切换后立即生效">
+              <span class="kset-note">对话显示</span>
+              <span class="pills" role="group" aria-label="对话显示（视频胶囊）"><button aria-pressed="false">关</button><button aria-pressed="true">开</button></span>
+            </span>
+          </span>
+          <span class="kset-act"></span>
+        </div>
+      </div>
+
+      <div class="kset-sec">
+        <div class="kset-sec-hd"><span class="tt">输出</span><span class="ds">设置素材保存目录</span></div>
+        <div class="kset-row">
+          <span class="kset-lb">输出目录</span>
+          <span class="kset-cv"><input class="sel" value="C:\Users\Y\…\kamente-output" readonly style="font-family:ui-monospace,Consolas,monospace" /></span>
+          <span class="kset-act"><button class="ctl">打开</button></span>
+        </div>
+      </div>
+    </div>
+
+    <ul class="notes">
+      <li><b>开关文案</b>：两颗都是「对话显示 [关 / 开]」，挂在各自模型下拉的同一行右侧；悬停标题「在对话输入框右侧显示图片 / 视频模型胶囊」。</li>
+      <li><b>水印紧接对话显示</b>：图片行读作「下拉 → 对话显示 → 水印」，三件事一行读完；水印不再单独占右侧动作列。</li>
+      <li><b>各管各的</b>：图片开关只管图片胶囊、视频开关只管视频胶囊 —— 可以只留一颗，也可以都不要。</li>
+      <li><b>关掉之后</b>：对应的胶囊从输入框消失（不是变灰），另一颗不受影响；再打开就回来，顺序位置保持不变。</li>
+    </ul>
+  </section>
+
+  <!-- ============================================================ 状态 -->
+  <section class="block">
+    <h2><span class="no">D</span>状态与边界</h2>
+    <p class="cap">所有状态都只发生在胶囊和它自己的菜单里，不影响输入框和宿主的模型选择器。</p>
+
+    <div class="stategrid">
+      <div class="statecard">
+        <div class="t">本地服务没起来 / 读配置失败</div>
+        <div class="row">
+          <button class="pill dead">
+            <span class="dotbad"></span>
+            <span class="rt">未连接</span>
+          </button>
+        </div>
+        <p class="cap" style="margin:10px 0 0">点击 → 菜单里一行「Kmedia 本地服务未就绪」+「重试」。不发写请求。</p>
+      </div>
+
+      <div class="statecard">
+        <div class="t">切换中（一次只允许一个写）</div>
+        <div class="row">
+          <span class="pill-wrap open" style="position:relative">
+            <button class="pill" style="border-color:var(--brand)">Seedream 5.5
+              <svg class="caret" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+            </button>
+          </span>
+        </div>
+        <div style="margin-top:10px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:var(--shadow-menu);padding:6px;width:240px">
+          <button class="opt on busy" disabled><span class="nm">Seedream 5.0</span><span class="sp"></span></button>
+          <button class="opt" disabled><span class="nm">Seedream 5.5</span>
+            <svg class="tick" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="visibility:visible"><path d="M2.5 8.5l3.5 3.5 7-8"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="statecard">
+        <div class="t">保存被拒（服务在但写失败）</div>
+        <div class="row">
+          <button class="pill">Seedream 5.5</button>
+        </div>
+        <div style="margin-top:10px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:var(--shadow-menu);padding:6px;width:250px">
+          <div class="hd" style="padding:6px 8px 5px"><b>图片模型</b></div>
+          <button class="opt on"><span class="nm">Seedream 5.5</span>
+            <svg class="tick" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5l3.5 3.5 7-8"/></svg>
+          </button>
+          <div class="err">保存失败：HTTP 503，本地服务正在重启</div>
+        </div>
+        <p class="cap" style="margin:10px 0 0">菜单不关，选项回滚到原值，红字贴底，可再点一次重试。</p>
+      </div>
+    </div>
+
+    <ul class="notes">
+      <li><b>只拉一次配置</b>：首次挂载 <code>GET /api/config</code>，之后菜单打开、页面重新可见、自己写完都各刷一次；多个胶囊共用一个模块级缓存。</li>
+      <li><b>协议切换</b>：OpenAI 协议没有视频模型 → 视频胶囊整颗消失，已存的 videoModel 由服务端 <code>normalizeConfig</code> 清空。</li>
+      <li><b>只配了一个模型</b>：菜单照常显示一行选中项（不隐藏胶囊 —— 「当前默认是哪个」本身就是信息）。</li>
+      <li><b>键盘</b>：Enter/Space 展开；↑↓ 在菜单里移动；Enter 选中；Esc 关闭并把焦点还给胶囊。</li>
+    </ul>
+  </section>
+
+  <!-- ============================================================ 方案 C -->
+  <section class="block">
+    <h2><span class="no">E</span>最省事的备选：只读胶囊</h2>
+    <p class="cap">胶囊只报当前两个默认值，点开菜单不提供切换，只提示去设置里改。适合「怕在对话里误切」的场景，但少了这个功能的主要价值。</p>
+
+    <div class="frame">
+      <div class="composer">
+        <div class="box">
+          <div class="ph">发消息或创建任务，/ 调用指令，@ 文件或对话</div>
+          <div class="bar">
+            <span class="grow"></span>
+            <button class="pill readonly" style="height:28px">
+              <svg class="gl" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-4 4 3 3-2 4 3"/></svg>
+              <span class="rt">Seedream 5.5</span>
+              <span class="sep2">·</span>
+              <svg class="gl" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
+              <span class="rt">Seedance 2.5</span>
+            </button>
+            <button class="hostbtn">glm-5.3-flash
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+            </button>
+            <button class="send" title="发送">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    设计稿 <code>docs/ui/composer-pill-v1.html</code> · 打开方式：浏览器直接打开 · 真实发版样式以 <code>panel/extra.css</code> 为准。
+  </footer>
+</div>
+
+<script>
+  // 点胶囊开/关自己的菜单；点空白、Esc 关闭。只做演示，真实现走 fixed 定位。
+  document.querySelectorAll('.pill-wrap[data-menu]').forEach((wrap) => {
+    const btn = wrap.querySelector('.pill');
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const open = wrap.classList.toggle('open');
+      btn.setAttribute('aria-expanded', String(open));
+      document.querySelectorAll('.pill-wrap[data-menu]').forEach((other) => {
+        if (other !== wrap) {
+          other.classList.remove('open');
+          other.querySelector('.pill').setAttribute('aria-expanded', 'false');
+        }
+      });
+    });
+  });
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.pill-wrap[data-menu]').forEach((wrap) => {
+      wrap.classList.remove('open');
+      wrap.querySelector('.pill').setAttribute('aria-expanded', 'false');
+    });
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      document.querySelectorAll('.pill-wrap[data-menu]').forEach((wrap) => {
+        wrap.classList.remove('open');
+        wrap.querySelector('.pill').setAttribute('aria-expanded', 'false');
+      });
+    }
+  });
+</script>
+</body>
+</html>

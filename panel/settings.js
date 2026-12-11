@@ -10,7 +10,7 @@
  * 整页 929px；这一版同一份内容 496px。两条硬规矩：
  *
  *   1. 说明只跟标题**同一行**，任何说明都不许自己占一行（用户反复要求的那一条）；
- *   2. 右侧动作贴在同一个右边缘上，形成一列 —— 状态点、测试连接、安装、打开都在那儿。
+ *   2. 右侧动作贴在同一个右边缘上，形成一列 —— 状态点、测试、安装、打开都在那儿。
  *
  * 三处交互在这一版里是新加的：
  *
@@ -28,10 +28,21 @@
  *     装完新版点一下就能看到新版号，不用重开窗口。
  *   - **输出目录显示完全路径**：`/api/config` 给的 `outputPath` 是 resolve 过的绝对
  *     路径，字段用它起步（配置里存的相对值不动，除非用户真的改了它）。
+ *
+ * 0.2.48 把「结果」搬回产生它的那一行：页脚左下角那条常驻的结果提示删掉了 ——
+ * 测试结果落在「测试」按钮左边，保存结果落在「保存设置」左边，更新模型的结果跟在
+ * 链接后面，ffmpeg 的失败落在「输出」节头。同一版把 API地址 / API Key 两个输入框
+ * 收到控件列的 70%（556 → 389），输出目录的输入框与 ffmpeg 等宽（556）—— 省出来的
+ * 地方正好让「测试」按钮前面那句话放得下，也让两列输入框的右沿各自对齐。
+ *
+ * 0.2.49 收干净了右沿：图片行的两颗开关换成「水印 → 对话显示」，视频行也排成满宽行，
+ * 两颗开关整组贴到表单右沿 —— 于是两颗「对话显示」上下对齐成列，右沿和通道 / 输出
+ * 两节的「测试」「清除」「安装」同一条竖线；输出目录的「打开」也不再跟在输入框尾巴上，
+ * 而是贴右沿，和上下两行的按钮对齐。
  */
 import { h, useState, useEffect, useRef } from './runtime.js'
 import { servedIds } from './data.js'
-import { Button, Icon, Pills, Select, Spinner, StatusLine, TextInput } from './ui.js'
+import { Button, Icon, Pills, Select, Spinner, TextInput } from './ui.js'
 
 /** 一节：标题 + 同一行的说明 + 右侧轨道，下面的行不再套卡片。 */
 function Section({ title, desc, rail, children }) {
@@ -50,15 +61,19 @@ function Section({ title, desc, rail, children }) {
   )
 }
 
-/** 一行 = 一个设置项。`action` 落在固定 156px 的右轨道里；`wide` 行没有轨道。 */
-function Row({ label, control, action = null, wide = false, auto = false }) {
+/**
+ * 一行 = 一个设置项。`action` 落在固定 156px 的右轨道里；`wide` 行没有轨道。
+ * `narrow` 把控件列收到 389（API地址 / API Key）；`keyRow` 让右轨道按内容长，
+ * 结果文字才有地方停在「测试」按钮左边。
+ */
+function Row({ label, control, action = null, wide = false, auto = false, narrow = false, keyRow = false }) {
   const controlCells = Array.isArray(control) ? control : [control]
   const actionCells = Array.isArray(action) ? action : action ? [action] : []
   return h(
     'div',
-    { class: `kset-row${wide ? ' wide' : ''}` },
+    { class: `kset-row${wide ? ' wide' : ''}${keyRow ? ' keyrow' : ''}` },
     h('span', { class: 'kset-lb' }, label),
-    h('span', { class: `kset-cv${auto ? ' auto' : ''}` }, ...controlCells),
+    h('span', { class: `kset-cv${auto ? ' auto' : ''}${narrow ? ' narrow' : ''}` }, ...controlCells),
     wide ? null : h('span', { class: 'kset-act' }, ...actionCells),
   )
 }
@@ -91,6 +106,7 @@ export function SettingsForm({
   const [apiKey, setApiKey] = useState('')
   const [revealed, setRevealed] = useState(null)
   const [keyFocus, setKeyFocus] = useState(false)
+  // `status` 带着 `where`：一句话只出现在产生它的那一行，不再有页脚那条常驻提示。
   const [status, setStatus] = useState(null)
   const [outputDraft, setOutputDraft] = useState(null)
   const [ffmpegView, setFfmpegView] = useState(ffmpeg)
@@ -198,7 +214,7 @@ export function SettingsForm({
       // 服务端把找到的路径写进了配置；本地草稿也跟上，否则下一次「保存设置」
       // 会用空值把刚装好的路径抹掉。
       if (next.found && next.path && next.path !== valueRef.current.ffmpegPath) update({ ffmpegPath: next.path })
-      if (next.install?.phase === 'error') setStatus({ ok: false, message: next.install.message || '安装失败' })
+      if (next.install?.phase === 'error') setStatus({ ok: false, message: next.install.message || '安装失败', where: 'ffmpeg' })
     }
     const id = setInterval(tick, 700)
     return () => {
@@ -238,12 +254,20 @@ export function SettingsForm({
 
   const update = (patch) => onChange(patch)
 
+  // 结果只留在产生它的那一行：`where` 说它属于哪个动作（test / key / save /
+  // models / ffmpeg），`resultText` 把它画成一句能省略的短话（全文在 title 里）。
+  const resultAt = (where) => (status && status.where === where ? status : null)
+  const resultText = (entry, key = 'r') =>
+    entry
+      ? h('span', { key, class: `kset-res ${entry.ok ? 'ok' : 'err'}`, title: entry.message }, entry.message)
+      : null
+
   const save = async () => {
     if (busy !== null) return
     // 保存按钮不再「没改动就灰着」：灰按钮既不说为什么，也把「我到底改了没有」
     // 藏了起来。点一下给一句「没有改动」更清楚。
     if (!dirty && !apiKey) {
-      setStatus({ ok: true, message: '没有改动' })
+      setStatus({ ok: true, message: '没有改动', where: 'save' })
       return
     }
     setStatus(null)
@@ -257,11 +281,11 @@ export function SettingsForm({
       // out would hide a setting that only survives until the next window start.
       setStatus(
         body?.patch?.ok === false
-          ? { ok: true, message: '已保存；插件配置要重开窗口后同步' }
-          : { ok: true, message: '已保存' },
+          ? { ok: true, message: '已保存；插件配置要重开窗口后同步', where: 'save' }
+          : { ok: true, message: '已保存', where: 'save' },
       )
     } catch (error) {
-      setStatus({ ok: false, message: String(error?.message ?? error) })
+      setStatus({ ok: false, message: String(error?.message ?? error), where: 'save' })
     }
   }
 
@@ -271,9 +295,13 @@ export function SettingsForm({
       // 输入框空着时测的是已保存的 Key：服务端要求显式说 `useSaved`，免得一个
       // 不带 key 的请求被当成「随便拿哪把钥匙都行」。
       const result = await onTest({ baseURL: value.baseURL, ...(apiKey ? { apiKey } : { useSaved: true }) })
-      setStatus({ ok: !!result?.ok, message: result?.message ?? '' })
+      setStatus({
+        ok: !!result?.ok,
+        message: result?.message || (result?.ok ? '连接成功' : '测试失败'),
+        where: 'test',
+      })
     } catch (error) {
-      setStatus({ ok: false, message: String(error?.message ?? error) })
+      setStatus({ ok: false, message: String(error?.message ?? error), where: 'test' })
     }
   }
 
@@ -283,9 +311,9 @@ export function SettingsForm({
       await onClearKey()
       setRevealed(null)
       setApiKey('')
-      setStatus({ ok: true, message: '已保存' })
+      setStatus({ ok: true, message: '已清除', where: 'key' })
     } catch (error) {
-      setStatus({ ok: false, message: String(error?.message ?? error) })
+      setStatus({ ok: false, message: String(error?.message ?? error), where: 'key' })
     }
   }
 
@@ -300,13 +328,14 @@ export function SettingsForm({
       const body = await onRevealKey()
       const key = String(body?.key ?? '')
       setRevealed(key)
-      if (!key) setStatus({ ok: false, message: '没有读到已保存的 Key' })
+      if (!key) setStatus({ ok: false, message: '没有读到已保存的 Key', where: 'key' })
     } catch (error) {
-      setStatus({ ok: false, message: String(error?.message ?? error) })
+      setStatus({ ok: false, message: String(error?.message ?? error), where: 'key' })
     }
   }
 
   const refreshModels = async () => {
+    setStatus(null)
     try {
       const result = await onRefreshCaps()
       // Only models this plugin knows how to drive: the endpoint may list ids
@@ -322,9 +351,9 @@ export function SettingsForm({
       if (image.length && !image.includes(value.imageModel)) patch.imageModel = image[0]
       if (video.length && !video.includes(value.videoModel)) patch.videoModel = video[0]
       if (Object.keys(patch).length) update(patch)
-      setStatus({ ok: true, message: `共 ${image.length + video.length} 个` })
+      setStatus({ ok: true, message: `共 ${image.length + video.length} 个`, where: 'models' })
     } catch (error) {
-      setStatus({ ok: false, message: String(error?.message ?? error) })
+      setStatus({ ok: false, message: String(error?.message ?? error), where: 'models' })
     }
   }
 
@@ -337,19 +366,19 @@ export function SettingsForm({
       // 返回的 install 里已经有 phase，`installingNow` 会跟着变成 true，轮询随即接上。
       if (body?.install) setFfmpegView((current) => ({ ...(current ?? {}), install: body.install }))
     } catch (error) {
-      setStatus({ ok: false, message: String(error?.message ?? error) })
+      setStatus({ ok: false, message: String(error?.message ?? error), where: 'ffmpeg' })
     }
   }
 
-  // 结果落在 ffmpeg 那一行的占位符里（检测到的路径 / 未检测到ffmpeg），不再往页脚抄；
-  // 只有请求本身失败才需要一句话。
+  // 结果落在 ffmpeg 那一行的占位符里（检测到的路径 / 未检测到ffmpeg）；
+  // 只有请求本身失败才需要一句话，落在「输出」节头。
   const recheck = async () => {
     setStatus(null)
     try {
       const next = await onFfmpegStatus()
       if (next) setFfmpegView(next)
     } catch (error) {
-      setStatus({ ok: false, message: String(error?.message ?? error) })
+      setStatus({ ok: false, message: String(error?.message ?? error), where: 'ffmpeg' })
     }
   }
 
@@ -360,6 +389,51 @@ export function SettingsForm({
 
   // ---- 输出目录：绝对路径起步，用户一改就以他改的为准 -------------
   const shownOutput = outputDraft ?? (outputPath || value.outputDir || '')
+
+  /**
+   * 行内开关：一颗「小标题 + 关/开」贴在控件右侧。
+   * 「对话显示」和「水印」共用这一套结构 —— 挨着排在同一行时，
+   * 高度、标签宽度、间距才是同一套，不会一个高一脚一个低一脚。
+   */
+  const inlineSwitch = ({ key, text, aria, title, field, on = true }) =>
+    h(
+      'span',
+      { key, class: 'kset-pillsw', title },
+      h('span', { class: 'kset-note' }, text),
+      h(Pills, {
+        label: aria,
+        value: value[field] === on,
+        options: [
+          { value: false, label: '关' },
+          { value: true, label: '开' },
+        ],
+        onChange: (next) => update({ [field]: next }),
+      }),
+    )
+
+  /**
+   * 「对话显示」开关：图片、视频各一颗，挂在各自模型下拉的同一行右侧，
+   * 分别控制输入框里那一颗胶囊；关掉只是不渲染，不是变灰。
+   */
+  const showPillSwitch = (field, kindLabel) =>
+    inlineSwitch({
+      key: `show-${field}`,
+      text: '对话显示',
+      aria: `对话显示（${kindLabel}胶囊）`,
+      title: `在对话输入框右侧显示${kindLabel}模型胶囊，切换后立即生效`,
+      field,
+    })
+
+  /** 水印紧接「对话显示」，同一行连着读；不支持水印的图片通道不出这一颗。 */
+  const watermarkSwitch = watermarkSupported
+    ? inlineSwitch({
+        key: 'watermark',
+        text: '水印',
+        aria: '水印',
+        title: '生成的图片带可见水印',
+        field: 'watermark',
+      })
+    : null
 
   return h(
     'div',
@@ -373,7 +447,7 @@ export function SettingsForm({
         )
       : null,
 
-    // -------- 通道：地址、协议、钥匙都在一起，「测试连接」和「更新模型」也属于这里
+    // -------- 通道：地址、协议、钥匙都在一起，「测试」和「更新模型」也属于这里
     h(
       Section,
       {
@@ -388,6 +462,8 @@ export function SettingsForm({
             { key: 'a', type: 'button', class: 'kset-link', disabled: busy !== null, onClick: refreshModels },
             '更新模型',
           ),
+          // 更新模型的结果跟在它自己后面，不再掉到页脚去。
+          resultText(resultAt('models'), 'models'),
         ],
       },
       h(Row, {
@@ -409,6 +485,9 @@ export function SettingsForm({
       }),
       h(Row, {
         label: 'API地址',
+        // 地址与 Key 两个输入框收到控件列的 70%（556 → 389）：整条 URL 依然一眼看得见，
+        // 另一半让给 Key 行「测试」按钮前面那句结果。
+        narrow: true,
         control: h(TextInput, {
           value: value.baseURL ?? '',
           label: 'API地址',
@@ -419,6 +498,9 @@ export function SettingsForm({
       }),
       h(Row, {
         label: 'API Key',
+        narrow: true,
+        // 这一行的轨道按内容长，结果文字才停得下、且停在「测试」按钮左边。
+        keyRow: true,
         control: h(
           'span',
           { class: 'kset-key' },
@@ -449,11 +531,13 @@ export function SettingsForm({
           ),
         ),
         action: [
+          // 结果就在按钮左边：眼睛/清除给的话也落在这一格。
+          resultText(resultAt('test') ?? resultAt('key'), 'res'),
           h(Button, {
             key: 'test',
             disabled: busy !== null,
             onClick: test,
-            children: busy === 'test' ? [h(Spinner, { key: 's' }), '测试中'] : '测试连接',
+            children: busy === 'test' ? [h(Spinner, { key: 's' }), '测试中'] : '测试',
           }),
           keyState.configured
             ? h('button', { key: 'clear', type: 'button', class: 'kset-link', disabled: busy !== null, onClick: clearKey }, '清除')
@@ -468,44 +552,49 @@ export function SettingsForm({
       { title: '默认模型', desc: '设置默认使用模型' },
       h(Row, {
         label: '图片模型',
-        control: h(Select, {
-          value: value.imageModel ?? '',
-          options: imageOptions,
-          label: '图片模型',
-          onChange: (next) => update({ imageModel: next }),
-        }),
-        action: watermarkSupported
-          ? [
-              h('span', { key: 'n', class: 'kset-note' }, '水印'),
-              h(Pills, {
-                key: 'p',
-                label: '水印',
-                value: value.watermark === true,
-                options: [
-                  { value: false, label: '关' },
-                  { value: true, label: '开' },
-                ],
-                onChange: (next) => update({ watermark: next }),
-              }),
-            ]
-          : null,
+        // 下拉守左沿，两颗开关整体贴右沿（下拉 → 水印 → 对话显示）：右沿和「通道」
+        // 「输出」两节里的动作按钮落在同一条竖线上，两颗「对话显示」上下对齐成
+        // 一列。`wide` 让控件列吃掉右侧轨道那 156px，开关才够走到表单右沿。
+        wide: true,
+        control: [
+          h(Select, {
+            key: 's',
+            value: value.imageModel ?? '',
+            options: imageOptions,
+            label: '图片模型',
+            onChange: (next) => update({ imageModel: next }),
+          }),
+          watermarkSwitch,
+          showPillSwitch('showImagePill', '图片'),
+        ],
       }),
       h(Row, {
         label: '视频模型',
-        control: h(Select, {
-          value: value.videoModel ?? '',
-          options: videoOptions.length ? videoOptions : [{ value: '', label: '（无）' }],
-          label: '视频模型',
-          disabled: !hasVideo,
-          onChange: (next) => update({ videoModel: next }),
-        }),
+        // 和图片行同一条右沿：`wide` 才有那 728 的控件列，开关走到表单右边。
+        wide: true,
+        control: [
+          h(Select, {
+            key: 's',
+            value: value.videoModel ?? '',
+            options: videoOptions.length ? videoOptions : [{ value: '', label: '（无）' }],
+            label: '视频模型',
+            disabled: !hasVideo,
+            onChange: (next) => update({ videoModel: next }),
+          }),
+          showPillSwitch('showVideoPill', '视频'),
+        ],
       }),
     ),
 
     // -------- 输出
     h(
       Section,
-      { title: '输出', desc: '设置素材保存目录' },
+      {
+        title: '输出',
+        desc: '设置素材保存目录',
+        // 安装/重新检测自己的失败落在这里：ffmpeg 行的轨道要留给两个按钮。
+        rail: resultText(resultAt('ffmpeg'), 'ffmpeg'),
+      },
       h(Row, {
         label: '输出目录',
         wide: true,
@@ -516,7 +605,10 @@ export function SettingsForm({
             label: '输出目录',
             mono: true,
             placeholder: '留空则用默认目录',
-            style: { flex: '1 1 0', minWidth: 0 },
+            // 与下面 ffmpeg 那一行的输入框等宽（556）：两行的右沿在同一条线上；
+            // 「打开」不再跟在输入框尾巴上，而是贴到表单右沿，和上下两行的
+            // 「测试 / 安装」对齐（输入框因此不必拉成 728 的一片）。
+            style: { flex: '0 1 556px', width: 556, minWidth: 0 },
             title: shownOutput,
             onChange: (next) => {
               setOutputDraft(next)
@@ -562,19 +654,24 @@ export function SettingsForm({
       }),
     ),
 
-    // 页脚只有保存按钮：左下角那句「有改动未保存」去掉了。改了没改由按钮自己
-    // 说（点一下给「没有改动」或「已保存」），不需要一条常驻的提示占位置。
+    // 页脚只有「保存设置」和它自己的结果：左下角那条常驻提示去掉了 —— 一句话贴在
+    // 产生它的按钮旁边就够了，不占一条常驻的位置。结果和按钮成一组贴右沿，
+    // 否则 `margin-left: auto` 会把按钮推到最右、把那句话留在页脚最左边。
     h(
       'div',
       { class: 'kset-foot' },
-      h(Button, {
-        variant: 'primary',
-        disabled: busy !== null,
-        onClick: save,
-        className: 'save',
-        children: busy === 'save' ? [h(Spinner, { key: 's' }), '保存中'] : '保存设置',
-      }),
+      h(
+        'span',
+        { class: 'kset-foot-end' },
+        resultText(resultAt('save'), 'save'),
+        h(Button, {
+          variant: 'primary',
+          disabled: busy !== null,
+          onClick: save,
+          className: 'save',
+          children: busy === 'save' ? [h(Spinner, { key: 's' }), '保存中'] : '保存设置',
+        }),
+      ),
     ),
-    h(StatusLine, { status }),
   )
 }

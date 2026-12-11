@@ -190,8 +190,13 @@
 .kc-root .kset-cv.auto {
   width: auto;
 }
-/* 满宽行：只有输出目录用 —— 完整路径比 556 长，这一行吃掉右侧轨道那一列，
-   控件 728，右沿和节头、页脚的右沿落在同一条线上。 */
+/* API地址 / API Key：控件列收到 556 的 70%（389） —— 输入框短三成，右半截让给
+   Key 行「测试」按钮前面那句结果。控件列上限变了，右沿仍然在自己这一列的起点。 */
+.kc-root .kset-cv.narrow {
+  max-width: 389px;
+}
+/* 满宽行：没有右侧轨道内容的行 —— 输出目录、图片模型、视频模型。这一行吃掉右侧
+   轨道那一列，控件列 728，右沿和节头、页脚的右沿落在同一条线上。 */
 .kc-root .kset-row.wide {
   grid-template-columns: 104px minmax(0, 1fr);
 }
@@ -201,11 +206,27 @@
 .kc-root .kset-row.wide .kset-cv .btn {
   flex: none;
 }
+/* 满宽行里靠右的两类控件：模型行的行内开关（下拉之后那颗起，整组一起过去，两颗之间
+   的 8px 间距照旧）、输出目录的「打开」。左沿留给控件，右沿留给动作 —— 于是
+   「对话显示」「打开」和通道 / 输出两节里的「测试」「清除」「安装」落在同一条竖线上，
+   图片行与视频行的两颗「对话显示」也上下对齐。 */
+.kc-root .kset-row.wide .kset-cv > .sel + .kset-pillsw,
+.kc-root .kset-row.wide .kset-cv > .btn {
+  margin-left: auto;
+}
 /* 主题里的 .sel 按内容宽，不定宽就不跟列长大；模型下拉 364（用户要的宽度，
    再宽就是一大片空白，再窄 Seedance 2.5 这类名字就截了）。 */
 .kc-root .kset-cv > .sel {
   width: 364px;
   max-width: 100%;
+}
+/* 行内开关：图片行的「对话显示 → 水印」、视频行的「对话显示」都是这一种，
+   小标题 + 关/开 成组不换行，和左边的下拉同一个高。 */
+.kc-root .kset-pillsw {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 
 /* ffmpeg 行：输入框占满控件列，**没装时占位符就说「未检测到ffmpeg」，装了就把检测到
@@ -331,6 +352,28 @@
 }
 
 /* ---- Key：默认显示真实头尾各 4 位的掩码，眼睛切明文 ---- */
+/* 带结果的那一行（API Key）：轨道不再固定 156，而是按内容长 —— 结果文字才有地方
+   停在「测试」按钮左边；输入框的右沿照旧停在 389。 */
+.kc-root .kset-row.keyrow {
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+}
+/* 一句结果：贴着产生它的动作，长了给省略号，全文在 title 里 */
+.kc-root .kset-res {
+  min-width: 0;
+  max-width: 220px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-3);
+}
+.kc-root .kset-res.ok {
+  color: var(--ok);
+}
+.kc-root .kset-res.err {
+  color: var(--err-text);
+}
 .kc-root .kset-key {
   position: relative;
   display: flex;
@@ -383,6 +426,17 @@
 .kc-root .kset-foot .save {
   margin-left: auto;
 }
+/* 保存结果与按钮同一组贴右沿：一句话停在「保存设置」左边，而不是页脚最左边 */
+.kc-root .kset-foot .kset-foot-end {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.kc-root .kset-foot .kset-foot-end .save {
+  margin-left: 0;
+}
 /* 焦点环：键盘用户的唯一位置线索 */
 .kc-root .kset-row .inp:focus-visible,
 .kc-root .kset-row .sel:focus-visible,
@@ -401,7 +455,9 @@
 @media (max-width: 620px) {
   .kc-root .kset-row,
   /* 满宽行也得跟着塌成两行，否则 104px 的标签列会赢过上面那条 .kset-row 规则 */
-  .kc-root .kset-row.wide {
+  .kc-root .kset-row.wide,
+  /* Key 行那条「按内容长」的轨道也要跟着塌，否则它比这一条更具体、会把两行布局顶掉 */
+  .kc-root .kset-row.keyrow {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "lb lb" "cv act";
     row-gap: 5px;
@@ -418,8 +474,38 @@
   .kc-root .kset-act {
     grid-area: act;
   }
+  /* 满宽行在窄屏没有轨道内容，第二列空着也要吃一段 16px 的列间距 —— 控件的右沿
+     因此比「安装」「保存设置」缩进来 16px。塌成单列，右沿才回到同一条竖线上。 */
+  .kc-root .kset-row.wide {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "lb" "cv";
+  }
+  /* 窄屏这一行要给输入框让位：结果最多占 120，全文仍在 title 里 */
+  .kc-root .kset-res {
+    max-width: 120px;
+  }
   .kc-root .kset-sec-hd .ds {
     display: none;
+  }
+}
+/* 手机宽度再塌一层：Key 行让输入框独占一行，结果和按钮落到下面一行右对齐 ——
+   一句错误提示不该把输入框挤成 100px。 */
+@media (max-width: 480px) {
+  .kc-root .kset-row.keyrow {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "lb" "cv" "act";
+    row-gap: 6px;
+  }
+  /* 有了自己那一行，结果可以说得更完整 */
+  .kc-root .kset-res {
+    max-width: 220px;
+  }
+  /* 手机宽度：模型行放不下「下拉 + 水印 + 对话显示」，让控件列换行 —— 下拉独占
+     第一行（还是 364 的整名，不被挤成「Seedream 5…」），两颗开关落到第二行靠右，
+     不再顶出控件列的右沿。 */
+  .kc-root .kset-cv {
+    flex-wrap: wrap;
+    row-gap: 6px;
   }
 }
 .k-muted {

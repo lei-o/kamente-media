@@ -239,6 +239,45 @@ await check('saving a protocol reaches cordis.patch.yml, not just config.json', 
   assert.equal(editedConfig.protocol, 'kamente')
 })
 
+await check('the two composer pill switches are independent and reach the host mirror', async () => {
+  // 输入框右侧的图片、视频胶囊各有一颗「对话显示」开关；这些字段必须和 protocol
+  // 一样走白名单，否则面板说已保存、config.json 记住了、cordis.patch.yml 里却没有。
+  const route = routes.find((entry) => entry.path === '/kamente-media/api')
+  const before = JSON.parse((await call(route, '/kamente-media/api/config')).body)
+  assert.equal(before.config.showImagePill, false, 'a fresh profile must not get pills it never asked for')
+  assert.equal(before.config.showVideoPill, false)
+
+  const on = await call(route, '/kamente-media/api/config', {
+    method: 'POST',
+    body: JSON.stringify({ showImagePill: true, showVideoPill: true }),
+  })
+  assert.equal(on.status, 200)
+  assert.equal(JSON.parse(on.body).config.showImagePill, true)
+  assert.equal(JSON.parse(on.body).config.showVideoPill, true)
+  assert.equal(editedConfig.showImagePill, true, 'the patch must carry both switches')
+  assert.equal(editedConfig.showVideoPill, true)
+
+  // One off, one on: the pair is not a single boolean in disguise.
+  const split = await call(route, '/kamente-media/api/config', {
+    method: 'POST',
+    body: JSON.stringify({ showVideoPill: false }),
+  })
+  assert.equal(JSON.parse(split.body).config.showImagePill, true)
+  assert.equal(JSON.parse(split.body).config.showVideoPill, false)
+  assert.equal(editedConfig.showImagePill, true)
+  assert.equal(editedConfig.showVideoPill, false)
+
+  const listed = JSON.parse((await call(route, '/kamente-media/api/config')).body)
+  assert.equal(listed.config.showImagePill, true, 'the read path shows the same values the pills render from')
+  assert.equal(listed.config.showVideoPill, false)
+
+  await call(route, '/kamente-media/api/config', {
+    method: 'POST',
+    body: JSON.stringify({ showImagePill: false, showVideoPill: false }),
+  })
+  assert.equal(editedConfig.showImagePill, false)
+})
+
 await check('tools execute against the running service', async () => {
   const config = tools.find((tool) => tool.name === 'kamente_config')
   const value = await config.execute({ action: 'get' })
@@ -394,6 +433,10 @@ await check('client.js is self-contained (no runtime dynamic import)', async () 
   assert.match(source, /__ModuleLoader__/)
   assert.match(source, /id:\s*"@kamente\/dsh-media-dev"/)
   for (const marker of ['function App(', 'function SettingsForm(', '.kc-root', 'conversation.view']) {
+    assert.ok(source.includes(marker), `client.js is missing ${marker}`)
+  }
+  // 0.2.45: 输入框右侧的模型胶囊注册在官方槽位上，样式随 artifact 一起发。
+  for (const marker of ['conversation.input.right', 'kamente-model-pill', '.kcp-btn', 'showImagePill', 'showVideoPill']) {
     assert.ok(source.includes(marker), `client.js is missing ${marker}`)
   }
   // 0.2.9: clicking a work opens the enlarged view (image, or a video with controls).
@@ -667,6 +710,28 @@ await check('the settings form is a capped table with one setting per row', asyn
   const form = await readFile(path.join(root, 'panel/settings.js'), 'utf8')
   assert.match(form, /function Row\(\{/, 'rows are one component, not per-field markup')
   assert.match(form, /class: 'kset-sec'/, 'sections are hairline-separated blocks')
+
+  // 0.2.49: 图片行换成「水印 → 对话显示」，两颗开关整组贴表单右沿；视频行也排成满宽行，
+  // 于是两颗「对话显示」上下对齐成一列，右沿和通道 / 输出两节的动作按钮落在同一条竖线上。
+  const imageRow = form.slice(form.indexOf("label: '图片模型'"), form.indexOf("label: '视频模型'"))
+  const videoRow = form.slice(form.indexOf("label: '视频模型'"), form.indexOf("label: '输出目录'"))
+  assert.match(imageRow, /wide: true/, 'the image row gives up its right rail so the switch group can reach the form edge')
+  assert.match(videoRow, /wide: true/, 'the video row does too — its switch ends on the same edge')
+  assert.ok(
+    imageRow.indexOf('watermarkSwitch') < imageRow.indexOf('showPillSwitch('),
+    '水印 sits left of 对话显示, so both 对话显示 switches stack in one column',
+  )
+  assert.ok(!/\baction:/.test(imageRow), 'no switch is parked in the right rail any more')
+  assert.match(
+    css,
+    /\.kc-root \.kset-row\.wide \.kset-cv > \.sel \+ \.kset-pillsw,[^{]*\{[^}]*margin-left:\s*auto/,
+    'the switch group hugs the form right edge',
+  )
+  assert.match(
+    css,
+    /\.kc-root \.kset-row\.wide \.kset-cv > \.btn \{\s*margin-left:\s*auto/,
+    'and so does 打开 on the output row',
+  )
 })
 
 // 0.2.30: 输入框挪进左侧主栏、贴在结果下方——结果只占上面一段，剩下的是提示词的位置。
