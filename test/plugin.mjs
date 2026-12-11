@@ -477,7 +477,7 @@ await check('the pill menu wears the host model-menu material', async () => {
 
 // 0.2.51: 胶囊收成一颗图标 —— 没有模型名、没有箭头、没有描边，弹层 200 宽。
 // 文字回潮或宽度长回 248，这条会红。
-await check('the composer pill is a bare 28px icon with a 200px menu', async () => {
+await check('the composer pill is a bare 28px icon with a 170px menu', async () => {
   const source = await readFile(path.join(root, 'client.src.js'), 'utf8')
   const rule = (selector) => {
     const at = source.indexOf(`${selector}{`)
@@ -493,7 +493,7 @@ await check('the composer pill is a bare 28px icon with a 200px menu', async () 
   assert.ok(!source.includes("className: 'kcp-label'"), 'the model name is no longer printed in the pill')
   assert.ok(!source.includes("className: 'kcp-caret'"), 'the chevron is gone')
   assert.ok(!/\.kcp-label\{/.test(source) && !/\.kcp-caret\{/.test(source), 'and their rules went with them')
-  assert.match(rule('.kcp-menu'), /width:200px/, 'the menu is 200px wide (landscape 60% of the old 248 is too narrow for the caption)')
+  assert.match(rule('.kcp-menu'), /width:170px/, 'the menu is 170px wide — the caption still fits in one line, 152 was too narrow')
   assert.match(rule('.kcp-menu'), /box-sizing:border-box/, 'padding must not add to the 200px')
   assert.ok(
     source.includes('useLayoutEffect(() => {\n    if (!open || menuStyle === null) return') ||

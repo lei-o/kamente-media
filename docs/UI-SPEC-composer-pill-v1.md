@@ -40,7 +40,7 @@
 | 胶囊 | 28×28、圆角 8（`--dsw-radius-sm`）、图标 15、无描边无文字；悬停 / 打开才浮出 `--dsw-alias-interactive-bg-hover` |
 | 当前模型 | 不再印在胶囊上：进 `title` / `aria-label`（「图片默认模型：Seedream 5.5」），菜单打开后由对勾回答 |
 | 窄屏 | 不需要再压：本来就是一颗 28px 图标（0.2.51 删掉了「容器 <700px 收成图标」那条规则） |
-| 菜单 | 宽 **200**（`box-sizing:border-box`，含内边距）；其余照宿主的模型菜单（`ModelSelect.module.css`）：圆角 `--dsw-radius-lg`(16)、内边距 4、`--dsw-elevation-prominent` 阴影（描边色取 `--dsw-alias-border-l1`）、最小宽 240 / 最宽 320 |
+| 菜单 | 宽 **170**（`box-sizing:border-box`，含内边距）；其余照宿主的模型菜单（`ModelSelect.module.css`）：圆角 `--dsw-radius-lg`(16)、内边距 4、`--dsw-elevation-prominent` 阴影（描边色取 `--dsw-alias-border-l1`）、最小宽 240 / 最宽 320 |
 | 菜单项 | 高 34、圆角 `--dsw-radius-md`(12)、内边距 5/7、13/18 字；悬停 `--dsw-alias-interactive-bg-hover`；**选中不铺底色**，只有行尾一枚 14px 对勾（宿主那套就是这么表达的） |
 | 菜单头 | 12/18：标题 `label-tertiary` +「切换后立即生效」`label-caption` |
 | 位置 | 以胶囊为锚点向上弹（底部对齐胶囊上沿 -8），宿主 composer 有 transform，所以用 `fixed` + 探针取原点 |
@@ -153,8 +153,8 @@
 | 弹层宽 | 248（min-width 240） | 200（`box-sizing:border-box`） |
 | 窄屏收缩 | 容器 <700px 收成图标 | 删掉——本来就是图标 |
 
-**为什么是 200 不是 152**：152 放不下「切换后立即生效」这半句副标题（12px 下要 ≥200 才一行读完），
-要么删掉要么换行。用户选了 200，副标题保住，宽度仍然比 0.2.50 窄 19%。
+**宽度定过三档**：0.2.51 先用 200（-19%），用户看过真实渲染后嫌宽，0.2.53 再收 15% 到 170（-31%）。152 放不下「切换后立即生效」这半句副标题，
+170 是副标题还能一行读完的下限（header 内容量到 162，容器内宽 162，刚好放得下）。
 
 **新增的防溢出**：锚点还是图标左沿，但图标本来就在输入框最右边，200 宽的弹层在窄窗口里会顶出
 窗口 —— 打开后用 `useLayoutEffect` 量一次真实右沿，超了就把 `left` 整体左移（`innerWidth - 12`

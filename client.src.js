@@ -552,7 +552,7 @@ const PILL_CSS = `
      卡片 = radius 16 + 内边距 4 + elevation-prominent（描边走 border-l1）；
      行 = min-height 34、radius 12、13/18、gap 6；悬停 = interactive-bg-hover；
      选中不铺底色 —— 宿主那套「选中」只是行尾一枚 14px 的对勾。 */
-  .kcp-menu{position:fixed;z-index:1000;box-sizing:border-box;width:200px;max-width:calc(100vw - 24px);padding:4px;border:0;border-radius:var(--dsw-radius-lg,16px);background:var(--dsw-alias-bg-layer-3,#fff);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1,rgba(15,23,42,.06));box-shadow:var(--dsw-elevation-prominent,0 0 0 1px rgba(15,23,42,.06),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));color:var(--dsw-alias-label-primary,#111827);max-height:min(360px,calc(100vh - 48px));overflow-y:auto}
+  .kcp-menu{position:fixed;z-index:1000;box-sizing:border-box;width:170px;max-width:calc(100vw - 24px);padding:4px;border:0;border-radius:var(--dsw-radius-lg,16px);background:var(--dsw-alias-bg-layer-3,#fff);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1,rgba(15,23,42,.06));box-shadow:var(--dsw-elevation-prominent,0 0 0 1px rgba(15,23,42,.06),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));color:var(--dsw-alias-label-primary,#111827);max-height:min(360px,calc(100vh - 48px));overflow-y:auto}
   .kcp-hd{display:flex;align-items:baseline;gap:6px;padding:8px 8px 3px}
   .kcp-hd b{font-size:12px;line-height:18px;font-weight:400;color:var(--dsw-alias-label-tertiary,#6b7280)}
   .kcp-hd span{font-size:12px;line-height:18px;color:var(--dsw-alias-label-caption,#9ca3af)}
