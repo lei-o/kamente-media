@@ -43,6 +43,8 @@ window.__ModuleLoader__.load({
       const { App } = __req__('panel/app.js')
       const { SettingsForm } = __req__('panel/settings.js')
       const { PreviewLayer } = __req__('panel/overlay.js')
+      const { Lightbox, isPlayable } = __req__('panel/cards.js')
+      const { IconSprite } = __req__('panel/ui.js')
 
       const BACKEND = '/kamente-media/api'
 
@@ -71,6 +73,9 @@ window.__ModuleLoader__.load({
           toolOpen: '打开 Kmedia',
           toolDownload: '下载',
           toolWorks: '作品',
+          toolPreview: '点击预览大图',
+          previewDialog: '图片预览',
+          previewClose: '关闭预览',
         },
         en: {
           summary: 'Configure the gateway, models and API key.',
@@ -86,6 +91,9 @@ window.__ModuleLoader__.load({
           toolOpen: 'Open Kmedia',
           toolDownload: 'Download',
           toolWorks: 'Works',
+          toolPreview: 'Click to preview',
+          previewDialog: 'Image preview',
+          previewClose: 'Close preview',
         },
       }
 
@@ -387,14 +395,9 @@ window.__ModuleLoader__.load({
         React.useEffect(() => {
           if (!workId || workCache.has(workId)) return undefined
           let alive = true
-          fetch(`${BACKEND}/works/${encodeURIComponent(workId)}`)
-            .then((res) => (res.ok ? res.json() : null))
-            .then((body) => {
-              if (!alive || !body?.work) return
-              workCache.set(workId, body.work)
-              setWork(body.work)
-            })
-            .catch(() => {})
+          loadWork(workId).then((next) => {
+            if (alive && next) setWork(next)
+          })
           return () => {
             alive = false
           }
@@ -402,11 +405,53 @@ window.__ModuleLoader__.load({
         return workId ? workCache.get(workId) ?? work : null
       }
 
+      /**
+       * One fetch per work id, shared by the card that draws it and by a click that
+       * arrives before the card's own fetch has settled.
+       *
+       * The thumbnail is drawn from the tool result's `workId` while the full work
+       * (files, download URLs) comes from `/works/:id`. Clicking "the image" a moment
+       * after the card appears used to be a click on nothing: the preview needs the
+       * files, and the files were not there yet. The click now waits for the same
+       * request instead of doing nothing.
+       */
+      const workInflight = new Map()
+
+      function loadWork(workId) {
+        if (!workId) return Promise.resolve(null)
+        const cached = workCache.get(workId)
+        if (cached) return Promise.resolve(cached)
+        const pending = workInflight.get(workId)
+        if (pending) return pending
+        const request = fetch(`${BACKEND}/works/${encodeURIComponent(workId)}`)
+          .then((res) => (res.ok ? res.json() : null))
+          .then((body) => {
+            if (body?.work) workCache.set(workId, body.work)
+            return body?.work ?? null
+          })
+          .catch(() => null)
+          .finally(() => {
+            workInflight.delete(workId)
+          })
+        workInflight.set(workId, request)
+        return request
+      }
+
       const TOOL_STYLE_ID = 'kamente-toolcard-style'
       const TOOL_CSS = `
         .kc-tool{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--dsw-alias-border-l2,#d0d7de);border-radius:10px;background:var(--dsw-alias-bg-layer-1,#fff);min-width:0}
-        .kc-tool-thumb{width:96px;height:54px;flex:none;border-radius:6px;overflow:hidden;background:var(--dsw-alias-bg-layer-3,#eceff3);display:grid;place-items:center}
+        .kc-tool-open{cursor:pointer}
+        .kc-tool-open:hover{border-color:var(--dsw-alias-border-l3,#b6c2cf)}
+        /* 缩略图是一枚真正的按钮：点它就是「看大图」。按钮的默认样式要全部清掉，
+           否则 96×54 的框里会多出内边距和描边，缩略图被压扁。 */
+        .kc-tool-thumb{position:relative;width:96px;height:54px;flex:none;padding:0;border:0;border-radius:6px;overflow:hidden;background:var(--dsw-alias-bg-layer-3,#eceff3);display:grid;place-items:center;font:inherit;color:inherit}
+        .kc-tool-thumb:not(:disabled){cursor:zoom-in}
+        .kc-tool-thumb:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4c78ff);outline-offset:2px}
         .kc-tool-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+        /* 悬停时才浮出来的放大镜：平时不遮住画面，鼠标一上去就说明「这里能点」。 */
+        .kc-tool-zoom{position:absolute;inset:0;display:grid;place-items:center;background:rgba(8,10,13,.44);color:#fff;opacity:0;transition:opacity .12s;pointer-events:none}
+        .kc-tool-thumb:hover .kc-tool-zoom,.kc-tool-thumb:focus-visible .kc-tool-zoom{opacity:1}
+        .kc-tool-wait{font-size:11px;opacity:.6}
         .kc-tool-body{min-width:0;display:flex;flex-direction:column;gap:2px}
         .kc-tool-title{font-size:12.5px;color:var(--dsw-alias-label-primary,#1f2328);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
         .kc-tool-meta{font-size:11.5px;color:var(--dsw-alias-label-secondary,#6b7280)}
@@ -418,6 +463,26 @@ window.__ModuleLoader__.load({
 
       function ToolStyles() {
         return h('style', { id: TOOL_STYLE_ID, dangerouslySetInnerHTML: { __html: TOOL_CSS } })
+      }
+
+      function ZoomIcon() {
+        return h(
+          'svg',
+          {
+            width: 16,
+            height: 16,
+            viewBox: '0 0 24 24',
+            fill: 'none',
+            stroke: 'currentColor',
+            strokeWidth: 1.8,
+            strokeLinecap: 'round',
+            strokeLinejoin: 'round',
+            'aria-hidden': 'true',
+          },
+          h('circle', { cx: '10.5', cy: '10.5', r: '6.5' }),
+          h('path', { d: 'M15.4 15.4 21 21' }),
+          h('path', { d: 'M10.5 7.5v6M7.5 10.5h6' }),
+        )
       }
 
       function ToolWorkCard({ t, args, result, phase, block }) {
@@ -434,15 +499,43 @@ window.__ModuleLoader__.load({
         // host marking the call as errored. "Result exists but is not ok:true" is not a
         // failure signal — a settled block always exists, so that test fired on success.
         const failed = result?.ok === false || block?.isError === true
+        // A card is previewable as soon as it knows its work id: the work itself (and
+        // the file URLs the enlarged view needs) may still be in flight, and `preview`
+        // waits for that same request instead of swallowing the click.
+        const previewable = !failed && Boolean(workId)
+
+        const preview = () => {
+          if (!previewable) return
+          const ready = work ?? workCache.get(workId)
+          if (ready) {
+            openShot(ready)
+            return
+          }
+          loadWork(workId).then((next) => {
+            if (next) openShot(next)
+          })
+        }
 
         return h(
           'div',
-          { className: 'kc-tool' },
+          {
+            className: `kc-tool${previewable ? ' kc-tool-open' : ''}`,
+            onClick: previewable ? preview : undefined,
+          },
           h(ToolStyles),
           h(
-            'div',
-            { className: 'kc-tool-thumb' },
-            poster ? h('img', { src: poster, alt: '' }) : h('span', { style: { fontSize: '11px', opacity: 0.6 } }, t('toolPending')),
+            'button',
+            {
+              type: 'button',
+              className: 'kc-tool-thumb',
+              // 没有可预览的文件时按钮只是画面，不承诺能点。
+              title: previewable ? t('toolPreview') : undefined,
+              'aria-label': previewable ? t('toolPreview') : undefined,
+              disabled: !previewable,
+              onClick: previewable ? preview : undefined,
+            },
+            poster ? h('img', { src: poster, alt: '' }) : h('span', { className: 'kc-tool-wait' }, t('toolPending')),
+            poster && previewable ? h('span', { className: 'kc-tool-zoom', 'aria-hidden': 'true' }, h(ZoomIcon)) : null,
           ),
           h(
             'div',
@@ -455,7 +548,18 @@ window.__ModuleLoader__.load({
             { className: 'kc-tool-acts' },
             // 不再渲染 `openUrl`：本地服务那个端口只提供 API，链接落到一张说明页，
             // 点开等于没打开。作品在 Kmedia 面板里看，工具卡只留缩略图和下载。
-            work?.files?.[0]?.downloadUrl ? h('a', { href: work.files[0].downloadUrl, download: true }, t('toolDownload')) : null,
+            // 下载不该顺手弹出预览：卡片整行都能点，这里必须拦住冒泡。
+            work?.files?.[0]?.downloadUrl
+              ? h(
+                  'a',
+                  {
+                    href: work.files[0].downloadUrl,
+                    download: true,
+                    onClick: (event) => event.stopPropagation(),
+                  },
+                  t('toolDownload'),
+                )
+              : null,
           ),
         )
       }
@@ -484,6 +588,198 @@ window.__ModuleLoader__.load({
           if (kind === 'works') return h(ToolWorksCard, { t, result })
           return h(ToolWorkCard, { t, args, result, phase: props.phase, block: props.block })
         }
+      }
+
+      // ------------------------------------------------- chat card enlarged view
+      //
+      // 聊天卡片的放大预览用宿主自己的 `ImageLightbox`（`@deepseek-ai/dsh-client-ui-
+      // primitives`，消息图片、草稿附件点开的就是它），而不是 Kmedia 面板那盏作品
+      // 查看器。原因很简单：聊天里点一张图，用户要的是「看这张图」，不是「进作品
+      // 查看器」——宿主那盏只有图、蒙版和一枚圆形关闭键，材质（蒙版色、模糊、圆角、
+      // 浮起阴影）全部来自主题 token，宿主换主题、改版都跟着走。
+      //
+      // 它能被 require，是因为 ui-primitives 在页面的静态模块表里
+      // （web 端 `staticModules`：react / react-dom / ui-slots / dsh-client-store /
+      // ui-primitives …），插件的 `require` 运行时按「静态模块 → 已注册 factory →
+      // 已物化模块」解析，没有白名单。宿主没装这个模块的老版本会落到下面自己的
+      // Lightbox，所以这里必须留一条退路，而不是硬依赖。
+      //
+      // 视频借不了：宿主那盏只画 `<img>`，`.mp4` 塞进 img 是一片空白。所以视频仍是
+      // Kmedia 自己的播放灯箱。
+      //
+      // The store is module-local: the panel's `viewing` state stays untouched, so a
+      // preview opened from a chat card can never clear one opened in the canvas.
+
+      let shotWork = null
+      const shotListeners = new Set()
+
+      function emitShot() {
+        for (const listener of shotListeners) {
+          try {
+            listener(shotWork)
+          } catch {
+            /* one listener must not keep the others from repainting */
+          }
+        }
+      }
+
+      function useShotWork() {
+        const React = require('react')
+        const [value, setValue] = React.useState(shotWork)
+        React.useEffect(() => {
+          shotListeners.add(setValue)
+          setValue(shotWork)
+          return () => {
+            shotListeners.delete(setValue)
+          }
+        }, [])
+        return value
+      }
+
+      function openShot(work) {
+        if (!work) return
+        shotWork = work
+        emitShot()
+      }
+
+      function closeShot() {
+        if (!shotWork) return
+        shotWork = null
+        emitShot()
+      }
+
+      /** `undefined` = not resolved yet, `null` = this host has no shared primitives. */
+      let hostLightboxCache
+
+      function hostLightbox() {
+        if (hostLightboxCache !== undefined) return hostLightboxCache
+        try {
+          const primitives = require('@deepseek-ai/dsh-client-ui-primitives')
+          hostLightboxCache = typeof primitives?.ImageLightbox === 'function' ? primitives.ImageLightbox : null
+        } catch {
+          // A host without the shared primitives is not an error: the fallback below
+          // draws the same picture in Kmedia's own lightbox.
+          hostLightboxCache = null
+        }
+        return hostLightboxCache
+      }
+
+      /** The images a result can be walked through — never a poster, never a clip. */
+      function previewFiles(work) {
+        const mains = (work?.files ?? []).filter((entry) => entry.role === 'main')
+        const images = mains.filter((entry) => String(entry.mime ?? '').startsWith('image/'))
+        return images.length > 0 ? images : mains
+      }
+
+      /** `2048×2048`, or nothing when the work never recorded a size. */
+      function workSize(work) {
+        const width = work?.params?.width
+        const height = work?.params?.height
+        return width && height ? `${width}×${height}` : ''
+      }
+
+      // 宿主那盏灯箱只有蒙版、图、关闭键——它的消息图片也没有「提示词 / 分辨率」可显示，
+      // 因为那是消息正文的事。作品卡片的这两行信息是 Kmedia 自己的，所以由我们在同一层
+      // 里另画一条：底部居中、最多两行、半透明，`pointer-events:none` 让点它等于点蒙版（关）。
+      // 它自己 portal 到 body：宿主的灯箱就在 body 上（z-index 1000），叠在 `.kc-root` 的
+      // 层里会被那张蒙版盖住。
+      //
+      // 图要给它让位：宿主那盏的舞台是 `padding: 40px` + 图 `max-height:100%`，所以把舞台
+      // 的下内边距撑到 96px，图就自动缩小、底部留出两行说明的带子。选择器不带哈希类名，
+      // 只认 `role="dialog"` 那个外壳的结构；`:has()` 保证这条规则只在说明条存在时生效，
+      // 宿主自己的消息图片预览（没有说明条）一点不受影响。宿主将来改结构时最坏结果是
+      // 图不缩、说明条压在图片下沿——仍然可读，不会坏。
+      const SHOT_CAPTION_CSS = `
+        .kc-shot-caption{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:1001;display:flex;align-items:flex-start;gap:8px;max-width:min(760px,calc(100vw - 96px));box-sizing:border-box;padding:3px 12px 4px;border-radius:12px;background:rgba(8,10,13,.7);backdrop-filter:blur(6px);color:#eef1f5;font-family:inherit;font-weight:400;font-size:12px;line-height:18px;pointer-events:none}
+        .kc-shot-caption .kc-shot-prompt{min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere}
+        .kc-shot-caption .kc-shot-meta{flex:none;color:#a9b3c0;white-space:nowrap}
+        body:has(.kc-shot-caption) [role="dialog"][aria-modal="true"]:not(.k-lb-box) div:has(> img){padding-bottom:96px}
+      `
+
+      function ShotCaption({ prompt, meta }) {
+        const React = require('react')
+        const ReactDOM = require('react-dom')
+        if (prompt === '' && meta === '') return null
+        if (typeof document === 'undefined' || !document.body || typeof ReactDOM?.createPortal !== 'function') return null
+        return ReactDOM.createPortal(
+          h(
+            React.Fragment,
+            null,
+            // 样式跟着这条说明一起挂上、一起撤掉，不往宿主 head 里留东西。
+            h('style', { dangerouslySetInnerHTML: { __html: SHOT_CAPTION_CSS } }),
+            h(
+              'div',
+              { className: 'kc-shot-caption', 'aria-hidden': 'true' },
+              prompt === '' ? null : h('span', { className: 'kc-shot-prompt' }, prompt),
+              meta === '' ? null : h('span', { className: 'kc-shot-meta' }, meta),
+            ),
+          ),
+          document.body,
+        )
+      }
+
+      /** Nothing at all while closed — the layer must not eat clicks. */
+      function ShotPreviewLayer() {
+        const React = require('react')
+        const work = useShotWork()
+        const files = React.useMemo(() => (work === null ? [] : previewFiles(work)), [work])
+        const [at, setAt] = React.useState(0)
+        const playable = work !== null && isPlayable(work)
+        const native = hostLightbox()
+
+        React.useEffect(() => {
+          setAt(0)
+        }, [work])
+
+        // ←/→ 在一组四张里走。宿主的灯箱自己没有导航，按键是我们的；Esc 仍归它。
+        React.useEffect(() => {
+          if (work === null || playable || files.length < 2) return undefined
+          const onKey = (event) => {
+            if (event.defaultPrevented) return
+            if (document.activeElement?.closest?.('[data-menu-popup], [role="menu"]')) return
+            if (event.key === 'ArrowLeft') setAt((index) => (index - 1 + files.length) % files.length)
+            if (event.key === 'ArrowRight') setAt((index) => (index + 1) % files.length)
+          }
+          window.addEventListener('keydown', onKey, true)
+          return () => window.removeEventListener('keydown', onKey, true)
+        }, [work, playable, files.length])
+
+        if (work === null) return null
+        const file = files[Math.min(at, files.length - 1)] ?? null
+        if (file === null) return null
+        const prompt = work.prompt ?? ''
+
+        if (native !== null && !playable) {
+          const t = translateWith()
+          // 宿主那盏没有计数条，于是把「1 / 4，← → 切换」放进无障碍名字里：读屏的人
+          // 知道自己能翻；看得见的那条计数器在下面的 caption 里。
+          const counter = files.length > 1 ? `${at + 1} / ${files.length}，← → 切换` : ''
+          const meta = [workSize(work), files.length > 1 ? `${at + 1} / ${files.length}` : ''].filter(Boolean).join(' · ')
+          return h(
+            React.Fragment,
+            null,
+            h(native, {
+              src: file.url,
+              alt: prompt,
+              labels: {
+                dialog: counter === '' ? t('previewDialog') : `${t('previewDialog')}（${counter}）`,
+                close: t('previewClose'),
+              },
+              onClose: closeShot,
+            }),
+            // 提示词与分辨率：宿主灯箱不画，由我们补一条安静的说明。
+            h(ShotCaption, { prompt, meta }),
+          )
+        }
+
+        return h(
+          'div',
+          { className: 'kc-root k-layer', 'data-theme': hostTheme() },
+          // 图标是 `<use href="#kc-i-…">`，指向面板外壳画的那份 sprite。聊天页可以只有
+          // 这张卡片、没有面板，所以浮层自带一份：同样的 id、同样的形状，关掉就一起走。
+          h(IconSprite),
+          h(Lightbox, { work, files, index: at, onClose: closeShot }),
+        )
       }
 
       // ------------------------------------------------- composer model pills
@@ -925,12 +1221,16 @@ window.__ModuleLoader__.load({
             // only reaches the panel's stacking context, so the host toolbar and its
             // menus kept painting (and clicking) above the dimmed layer; `shell.overlay`
             // is the host's own layer for exactly this, above every column.
+            //
+            // Two views share the layer: the panel's preview and the chat card's. Both
+            // are `Lightbox`; they only differ in where the work came from.
             try {
               ctx.slots.inject('shell.overlay', () =>
                 ctx.slots.register({ name: 'shell.overlay', id: 'kamente-media-preview', order: 40 }, () => {
                   panel()
                   usePanelStyles(true)
-                  return h(PreviewLayer, {})
+                  const React = require('react')
+                  return h(React.Fragment, null, h(PreviewLayer, {}), h(ShotPreviewLayer, {}))
                 }),
               )
             } catch (error) {

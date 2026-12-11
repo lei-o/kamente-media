@@ -63,7 +63,7 @@ const imageTask = service.queue.submit({
   kind: 'image',
   workId: 'w_c_image',
   model: 'doubao-seedream-5.5',
-  prompt: '雨夜霓虹街头，招牌倒影，电影感',
+  prompt: '电商主图，1:1 正方形构图。整幅是一张平铺的大纸，纸色 #F4EEE2 暖白，从画框左边铺到右边、上边铺到下边，四边都不留缝；中央是一枚极简的暖金色线条图标，线条粗细一致、端点圆润，图标下方一行小字。',
   params: { width: 1200, height: 900, count: 4, format: 'png', watermark: false },
   source: 'bench',
   refs: [],
@@ -121,6 +121,7 @@ const page = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><ti
 <style>html,body{margin:0;height:100%;background:#0c0e11;color:#e9ebee;font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
 #root{height:100%;display:flex;flex-direction:column}
 #card{padding:16px;display:grid;gap:12px;max-width:640px}
+.host-stage{position:relative;height:100%;display:flex;align-items:center;justify-content:center;padding:40px;box-sizing:border-box}
 h4{margin:0;font-size:12px;color:#8a929d;font-weight:600}
 </style></head><body>
 <div id="root"></div>
@@ -129,9 +130,45 @@ h4{margin:0;font-size:12px;color:#8a929d;font-weight:600}
 <script>
   const captured = []
   let applied = null
+  // 宿主的共享模块里有 @deepseek-ai/dsh-client-ui-primitives（消息图片的灯箱
+  // 就是它）。这里给一个同形替身：backdrop > stage > (mask, img, close)，portal 到
+  // body、z-index 1000、Esc / 点遮罩关闭、只画一张 img。?native=0 时不提供它，
+  // 用来验证「宿主没这个模块」的退路。
+  const params0 = new URLSearchParams(location.search)
+  if (params0.get('native') !== '0') {
+    const R = window.React
+    const D = window.ReactDOM
+    function ImageLightbox({ src, alt, labels, onClose }) {
+      R.useEffect(() => {
+        const onKey = (event) => {
+          if (event.key !== 'Escape') return
+          event.preventDefault()
+          onClose()
+        }
+        window.addEventListener('keydown', onKey, true)
+        return () => window.removeEventListener('keydown', onKey, true)
+      }, [onClose])
+      return D.createPortal(
+        R.createElement('div',
+          { 'data-host-lightbox': '1', role: 'dialog', 'aria-modal': 'true', 'aria-label': labels && labels.dialog, style: { position: 'fixed', inset: 0, zIndex: 1000 } },
+          // 内边距写在类里而不是 inline style：宿主也是这样，inline 会盖过我们给说明条让位的规则。
+          R.createElement('div', { 'data-host-stage': '1', className: 'host-stage' },
+            R.createElement('div', { 'data-host-mask': '1', onMouseDown: onClose, style: { position: 'absolute', inset: 0, background: 'rgba(4,6,9,.72)', backdropFilter: 'blur(6px)' } }),
+            R.createElement('img', { className: 'host-lightbox-image', src, alt, style: { maxWidth: 'min(100%,1600px)', maxHeight: '100%', objectFit: 'contain', borderRadius: 16, boxShadow: '0 24px 60px rgba(0,0,0,.5)', position: 'relative' } }),
+            R.createElement('button', { type: 'button', 'data-host-close': '1', 'aria-label': labels && labels.close, onClick: onClose, style: { position: 'absolute', top: 20, right: 20, width: 36, height: 36, borderRadius: 999, border: '.5px solid rgba(255,255,255,.24)', background: '#1b1f24', color: '#eef2f7', cursor: 'pointer' } }, '×'))),
+        document.body,
+      )
+    }
+    window.__primitives__ = { ImageLightbox }
+  }
   window.__ModuleLoader__ = {
     load({ factory }) {
-      applied = factory((name) => (name === 'react' ? window.React : window.ReactDOM))
+      applied = factory((name) => {
+        if (name === 'react') return window.React
+        if (name === 'react-dom') return window.ReactDOM
+        if (name === '@deepseek-ai/dsh-client-ui-primitives') return window.__primitives__
+        return undefined
+      })
     },
   }
   window.__captured = captured
@@ -162,7 +199,17 @@ h4{margin:0;font-size:12px;color:#8a929d;font-weight:600}
     if (view === 'card') {
       const card = regs.find((r) => r.spec.name === 'tool.call.toolview' && r.spec.key === 'kamente_video')
       const worksCard = regs.find((r) => r.spec.name === 'tool.call.toolview' && r.spec.key === 'kamente_works')
-      ReactDOM.createRoot(rootEl).render(window.React.createElement('div', { id: 'card' },
+      // 卡片和整窗浮层一起挂：DSH 里 shell.overlay 一直是在的，聊天卡片点开的
+      // 大图就住在那层里（client.src.js 的 ShotPreviewLayer）。
+      const overlay = regs.find((r) => r.spec.name === 'shell.overlay')
+      ReactDOM.createRoot(rootEl).render(window.React.createElement(window.React.Fragment, null,
+      window.React.createElement('div', { id: 'card' },
+        window.React.createElement('h4', null, 'kamente_image · 完成（点缩略图应弹出大图）'),
+        window.React.createElement(card.component, {
+          phase: 'result', toolName: 'kamente_image', callId: 'c0',
+          block: { args: { prompt: '电商主图，1:1 正方形构图' }, result: { ok: true, workId: 'w_c_image', width: 1200, height: 900 } },
+          useDisclosure: () => ({ open: true, setOpen() {}, toggle() {} }),
+        }),
         window.React.createElement('h4', null, 'kamente_video · 完成'),
         window.React.createElement(card.component, {
           phase: 'result', toolName: 'kamente_video', callId: 'c1',
@@ -181,6 +228,8 @@ h4{margin:0;font-size:12px;color:#8a929d;font-weight:600}
           block: { result: { ok: true, items: [{ id: 'w_c_image', prompt: '雨夜霓虹街头', openUrl: 'http://x' }], total: 2 } },
           useDisclosure: () => ({ open: false, setOpen() {}, toggle() {} }),
         }),
+      ),
+      overlay ? window.React.createElement(overlay.component, {}) : null,
       ))
     } else if (view === 'pill') {
       // 输入框右侧的模型胶囊：用真的 client.js（含真实样式与 /config 读写）在

@@ -597,6 +597,46 @@ await check('the enlarged view is hosted by the frame-wide overlay', async () =>
   assert.match(cards, /event\.key !== 'Tab'/, 'the preview must keep Tab inside the dialog')
 })
 
+// 聊天里的工具卡也要能放大：缩略图是一枚真按钮，点开的是同一盏 Lightbox，住在
+// 同一层整框浮层里。它是一个常见的「看着像图、点下去什么都不发生」的地方——
+// 卡片上画的只是 workId，文件的 URL 要等 `/works/:id` 回来，所以点击必须等那
+// 一次请求，不能自己在原地空转。
+await check('a chat card opens the enlarged view in the same frame-wide layer', async () => {
+  const client = await readFile(path.join(root, 'client.src.js'), 'utf8')
+  assert.match(client, /import \{ Lightbox, isPlayable \} from '\.\/panel\/cards\.js'/, 'the fallback and the video path reuse the panel lightbox')
+  assert.match(client, /function ShotPreviewLayer/, 'the chat preview needs its own occupant in the layer')
+  assert.match(client, /h\(ShotPreviewLayer, \{\}\)/, 'and that occupant has to be rendered inside shell.overlay')
+  assert.match(client, /import \{ IconSprite \} from '\.\/panel\/ui\.js'/, 'a chat-only page draws its own icon sprite')
+  assert.match(client, /h\(IconSprite\)/, 'without the sprite the fallback lightbox icons render empty')
+  assert.match(client, /className: 'kc-tool-thumb'/, 'the thumbnail itself has to be the click target')
+  assert.match(client, /onClick: previewable \? preview : undefined/, 'the thumbnail is disabled only when there is nothing to show')
+  assert.match(client, /onClick: \(event\) => event\.stopPropagation\(\)/, 'the download link must not open the preview')
+  assert.match(client, /function loadWork\(workId\)/, 'a click that beats the card has to join the same /works request')
+})
+
+// 0.2.55: 聊天里点开的图片预览换成宿主自己的 `ImageLightbox`
+// （@deepseek-ai/dsh-client-ui-primitives，消息图片用的那一盏），而不是在对话里
+// 另画一盏「作品查看器」。宿主没有这个共享模块时必须退回自己的灯箱，视频也仍然
+// 走自己的（宿主那盏只画 <img>，mp4 塞进去是一片空白）。
+await check('the chat preview borrows the host image lightbox, with a fallback', async () => {
+  const client = await readFile(path.join(root, 'client.src.js'), 'utf8')
+  assert.match(client, /require\('@deepseek-ai\/dsh-client-ui-primitives'\)/, 'the host shared module is the first choice')
+  assert.match(client, /typeof primitives\?\.ImageLightbox === 'function'/, 'probe the export instead of trusting the module')
+  assert.match(client, /function hostLightbox\(\)/, 'resolve it once, lazily')
+  assert.match(client, /if \(native !== null && !playable\)/, 'videos keep the lightbox that can play them')
+  assert.match(client, /h\(native, \{/, 'and the host component renders image previews')
+  assert.match(client, /event\.key === 'ArrowRight'/, 'the host lightbox has no navigation, so the arrows are ours')
+  assert.match(client, /previewDialog|previewClose/, 'the dialog and close labels stay localized')
+  // 提示词与分辨率：宿主那盏不画这两行，所以由我们补一条底部说明。
+  assert.match(client, /function ShotCaption/, 'the prompt and size line is ours to draw')
+  assert.match(client, /function workSize\(work\)/, 'size comes from the work params, not from the file name')
+  assert.match(client, /className: 'kc-shot-caption'/, 'and it has to be a class the stylesheet can target')
+  assert.match(client, /pointer-events:none/, 'clicking the caption must still fall through to the mask')
+  assert.match(client, /-webkit-line-clamp:2/, 'the prompt may take two lines, and no more')
+  assert.match(client, /padding-bottom:96px/, 'the host stage reserves the room, so the image shrinks above the caption')
+  assert.match(client, /h\(ShotCaption, \{ prompt, meta \}\)/, 'the native path renders the caption beside the image')
+})
+
 // 0.2.23: 删除从卡片上搬到了"选择 + 确认"。一张卡不再有自己的删除入口（⋯ 菜单
 // 里那两个近似的选项），多选之后一次批量请求把文件和记录一起删掉，删之前有一
 // 个确认框——而且它就住在同一个整框浮层里，所以盖得住宿主。
