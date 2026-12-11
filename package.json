@@ -1,6 +1,6 @@
 {
   "name": "@kamente/dsh-media-dev",
-  "version": "0.2.53",
+  "version": "0.2.54",
   "description": "Kmedia: a local Kamente workspace (Seedream images, Seedance videos, ffmpeg films) for DeepSeek Harness.",
   "type": "module",
   "license": "MIT",

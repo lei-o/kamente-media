@@ -153,6 +153,8 @@ OpenAI 方言的细节：`size` 传 `宽x高`（官方枚举是 `1024x1024`、`1
 
 `subtitle.texts[i]` 与 `clips[i]` 一一对应，空串表示该段不写字幕。
 
+`clips` 收 1–10 段。只给一段时不走拼接，等于「剪这条视频」：裁头尾、换尺寸、配乐、字幕都照做。
+
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/tasks?since=<ms>` | `{ items: [task] }`，按 `updatedAt` 倒序；`since` 只返回更新过的 |

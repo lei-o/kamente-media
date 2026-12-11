@@ -284,11 +284,20 @@ export function CutPanel({ state, setState, onSubmit, busy, onPickClip }) {
       {
         class: 'btn primary gen',
         type: 'button',
-        disabled: busy || clips.length < 2 || anyProblem,
+        // 一段也能按：单段走的是「剪一条视频」（裁掉头尾、配乐、字幕、换尺寸），
+        // 不是拼接，所以没有「至少两段」这条门槛。
+        disabled: busy || clips.length < 1 || anyProblem,
         onClick: onSubmit,
       },
       h(Icon, { name: 'stack' }),
-      busy ? '合成中…' : '合成成片',
+      // 一段是「剪」，多段才是「合成」：同一个按钮，两种说法，免得用户以为非要两段。
+      busy
+        ? clips.length > 1
+          ? '合成中…'
+          : '处理中…'
+        : clips.length > 1
+          ? '合成成片'
+          : '剪这条视频',
     ),
   )
 }

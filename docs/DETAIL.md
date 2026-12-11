@@ -29,7 +29,7 @@ ffmpeg films — usable as tools in the chat and as a panel beside it.
 |---|---|
 | `kamente_image` | Seedream image (1–6 per call) with `width`/`height`, `format`, `seed`, `watermark` and up to 4 reference images |
 | `kamente_video` | Seedance text-to-video or first/last-frame video; polls until the mp4 is on disk |
-| `kamente_render` | Compose 2–10 video works into one film with fade, per-clip subtitles and music |
+| `kamente_render` | Compose 1–10 video works into one film with fade, per-clip subtitles and music (a single clip means editing that clip) |
 | `kamente_works` | List/search/fetch works; `latest` returns the one you just edited |
 | `kamente_task` | `get` / `list` / `cancel` a task with its progress and phase |
 | `kamente_save` | Download a work's file or any result URL to a path |

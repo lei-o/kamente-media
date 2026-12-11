@@ -884,8 +884,10 @@ await check('the composer seats the ref slot beside the prompt and draws the @ k
   assert.ok(!composer.includes("class: 'k-compose-top'"), 'the stacked slot row above the prompt is gone')
   assert.ok(!composer.includes('placeholder:'), 'the browser placeholder gives way to the drawn hint')
   // 说明文字搬到了占位里：两种模式各说各的那件事
-  assert.match(bench, /选择参考图、输入文字或 @ 主体/, 'the hint names both ways in')
-  assert.match(bench, /选择首帧、输入文字或 @ 主体/, 'video names the first frame instead')
+  // 0.2.54：`@主体` 从占位里删掉了 —— 那个写法从来没实现过，占位不该给两种入口。
+  assert.match(bench, /选择参考图、输入文字，/, 'image hint keeps refs + text, minus the fake @ 主体')
+  assert.match(bench, /选择首帧、输入文字，/, 'video names the first frame instead')
+  assert.ok(!/或 @ 主体/.test(bench), 'the placeholder does not advertise an unimplemented @ 主体')
 
   const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }))

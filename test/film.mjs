@@ -168,8 +168,29 @@ await check('cut transition without original audio keeps working', async () => {
   assert.ok(duration >= 9.6 && duration <= 10.4, `duration ${duration}`)
 })
 
-await check('a single clip is refused before ffmpeg runs', async () => {
-  const res = await api('/api/films', { method: 'POST', body: JSON.stringify({ clips: [{ workId: 'w_seed_wide' }] }) })
+// 一段也能合成：这时它就是「剪这条视频」——裁 1.0–2.5 s，成片应该只有 1.5 s 左右。
+await check('a single clip is composed as an edit of that clip', async () => {
+  const res = await api('/api/films', {
+    method: 'POST',
+    body: JSON.stringify({
+      clips: [{ workId: 'w_seed_wide', in: 1, out: 2.5 }],
+      transition: 'cut',
+      subtitle: { enabled: false },
+      audio: { keepOriginal: false },
+      size: 'source',
+    }),
+  })
+  assert.equal(res.status, 200, JSON.stringify(res.body))
+  const task = await waitTask(res.body.task.id)
+  assert.equal(task.phase, 'done', task.error ?? '')
+  const work = await service.store.get(task.result.workId)
+  const duration = await probeDuration(service.store.abs(work.files[0].rel))
+  assert.ok(duration >= 1.3 && duration <= 2.2, `single-clip duration ${duration}`)
+  console.log(`       single clip: ${duration?.toFixed(2)} s (expected ~1.5 s)`)
+})
+
+await check('an empty clip list is still refused', async () => {
+  const res = await api('/api/films', { method: 'POST', body: JSON.stringify({ clips: [] }) })
   assert.equal(res.status, 400)
   assert.match(res.body.message, /至少/)
 })

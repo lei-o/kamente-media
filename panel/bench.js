@@ -323,9 +323,7 @@ export function BenchTab({ ws }) {
     value: img.prompt,
     onChange: imgGate.type,
     hint:
-      refMax > 0
-        ? '选择参考图、输入文字或 @ 主体，描述你想生成的图片。'
-        : '输入文字或 @ 主体，描述你想生成的图片。',
+      refMax > 0 ? '选择参考图、输入文字，描述你想生成的图片。' : '输入文字，描述你想生成的图片。',
     chips: CHIPS.img,
     inputRef: imgGate.promptRef,
     need: imgGate.need,
@@ -361,7 +359,7 @@ export function BenchTab({ ws }) {
         add: null,
         value: vid.prompt,
         onChange: vidGate.type,
-        hint: '选择首帧、输入文字或 @ 主体，描述你想生成的视频。',
+        hint: '选择首帧、输入文字，描述你想生成的视频。',
         chips: CHIPS.vid,
         inputRef: vidGate.promptRef,
         need: vidGate.need,
@@ -538,7 +536,7 @@ function ModelRow({ caps, model, kind, onChange, served }) {
  * 参考图槽位：空着是一个方形 ＋，有图就是缩略图。
  *
  * 0.2.32：从「虚线小胶囊 + 一行说明文字」收成方形槽位。说明文字不再挤在槽位里——
- * 它搬到输入框的占位文案（「选择参考图、输入文字或 @ 主体…」），槽位只留一个 ＋，
+ * 它搬到输入框的占位文案（「选择参考图、输入文字…」），槽位只留一个 ＋，
  * 高度和一行字对齐，不再把输入框往下压一行。
  *
  * 0.2.40：取消 0.2.33 的「相片摞」（旋转、错位、负边距互相压住）。一摞歪着的照片
@@ -604,9 +602,12 @@ function RefChip({ label, caption, url, onClick, onClear, ariaLabel }) {
  * 按钮在框内右下角：它读起来是「这段话的执行键」，而不是表尾的一条通栏。空提示词
  * 时点它仍然走 gate —— 焦点进输入框、框内补一句「先写一句描述」。
  *
- * 占位文案里那个「@」画成一枚键帽：`@主体` 是个写法（正文里就这么打），但纯文字的
- * 占位读过去像标点。textarea 的 placeholder 不能只给一个字符上样式，所以占位不交给
- * 浏览器，自己画一层（value 一有内容就撤掉）。
+ * 占位文案里的「@」画成一枚键帽：纯文字的 @ 在占位里读过去像标点。textarea 的
+ * placeholder 不能只给一个字符上样式，所以占位不交给浏览器，自己画一层（value 一有
+ * 内容就撤掉）。
+ *
+ * 0.2.54：三条占位都不再写 `@主体`（那个写法当时并没有真的实现），这条分支留着兜底——
+ * 以后哪个 hint 里带 @，仍然画成键帽而不是一个光秃秃的符号。
  */
 function Composer({ refs, add, value, onChange, hint, chips, inputRef, need, note, busy, onGenerate }) {
   const hintNodes = []
