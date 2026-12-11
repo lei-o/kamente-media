@@ -39,10 +39,10 @@
 |---|---|
 | 胶囊 | 高 28、圆角 14、内边距 8/9、字号 13、图标 14、间距 5 |
 | 胶囊宽度 | 图标 14 + 文字 ≤132（超出省略号）+ 箭头 10，约 96–150 |
-| 窄屏 | 容器 < 760px：只留图标（28×28 圆钮），全名进 `title` / `aria-label` |
-| 菜单 | 宽 272、圆角 12、内边距 6、阴影 `0 12px 32px rgba(16,24,40,.14)` |
-| 菜单项 | 高 34、圆角 8、内边距 7/8、字号 12.5；选中项品牌色底 + 右侧对勾 |
-| 菜单头 | 11px 灰字「图片模型 / 视频模型」+「切换后立即生效」 |
+| 窄屏 | 容器 < 700px：只留图标（28×28 圆钮），全名进 `title` / `aria-label` |
+| 菜单 | 不自己发明材料，照宿主的模型菜单（`ModelSelect.module.css`）：圆角 `--dsw-radius-lg`(16)、内边距 4、`--dsw-elevation-prominent` 阴影（描边色取 `--dsw-alias-border-l1`）、最小宽 240 / 最宽 320 |
+| 菜单项 | 高 34、圆角 `--dsw-radius-md`(12)、内边距 5/7、13/18 字；悬停 `--dsw-alias-interactive-bg-hover`；**选中不铺底色**，只有行尾一枚 14px 对勾（宿主那套就是这么表达的） |
+| 菜单头 | 12/18：标题 `label-tertiary` +「切换后立即生效」`label-caption` |
 | 位置 | 以胶囊为锚点向上弹（底部对齐胶囊上沿 -8），宿主 composer 有 transform，所以用 `fixed` + 探针取原点 |
 | 颜色 | 全部走宿主 `--dsw-alias-*` 令牌并带 fallback，明暗两套都跟宿主 |
 | 设置开关 | 挂在各自模型下拉右侧，同一行连着读：图片行 364 下拉 + 8 + 「对话显示 [关\|开]」128 + 8 + 「水印 [关\|开]」105 = 613；视频行 364 + 8 + 「对话显示」128 = 500。两行下拉同一 x、同一宽，开关同一高（32） |
@@ -117,3 +117,25 @@
 
 - 方案 A（双胶囊，本稿）/ B（单胶囊 + 双栏菜单）/ C（只读胶囊，只能去设置里改）。
 - 开关默认值：`false`（装完不打扰）还是 `true`（装上就能看见）。
+## 9. 0.2.50：弹层换成宿主的菜单材料
+
+用户的原话是「弹层样式对齐宿主菜单」。宿主的模型下拉由 `@deepseek-ai/dsh-client-ui-model-selection`
+里的 `MenuSurface` / `MenuGroup` 画，数字全在 `ModelSelect.module.css` 和 ui-theme 的令牌表里，
+所以这里不再自算一套，而是照抄：
+
+| 弹层 | 宿主的值 | 这里 |
+|---|---|---|
+| 圆角 | `--dsw-radius-lg` = 16 | `var(--dsw-radius-lg,16px)` |
+| 内边距 | 4 | 4 |
+| 面 | `bg-layer-3` + `--dsw-elevation-prominent`，描边色 `border-l1` | 同一组（带 fallback） |
+| 最小宽 | 240 | `min(240px, 100vw - 24px)` |
+| 行高 / 圆角 | 34 / `--dsw-radius-md` = 12 | 34 / `var(--dsw-radius-md,12px)` |
+| 行内边距 / 间距 | 5/7、gap 6 | 同 |
+| 字 | 13/18/400，`label-primary` | 同 |
+| 悬停 | `interactive-bg-hover`（明 `#2631480f` / 暗 `#ffffff14`） | 同 |
+| 选中 | **不铺底色**，行尾 14px 对勾 `label-primary` | 同（原来的品牌色底去掉了） |
+| 组标签 | 12/18 `label-tertiary` / `label-caption` | 菜单头那行 |
+
+踩过的坑：`--dsw-elevation-prominent` 里有一段 `--dsw-elevation-stroke`，它读的是
+`--dsw-elevation-stroke-color`；宿主自己也在菜单上重声明这个变量，所以这里同样声明成
+`--dsw-alias-border-l1`，明暗两套的描边才对得上。

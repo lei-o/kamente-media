@@ -449,6 +449,32 @@ await check('client.js is self-contained (no runtime dynamic import)', async () 
   }
 })
 
+// 0.2.50: 弹层不再自己发明一套材料，照宿主的模型菜单（ModelSelect.module.css）来。
+// 圆角、内边距、行高、选中态任何一处回潮，这条就红 —— 否则「和宿主菜单一样」只是一句愿望。
+await check('the pill menu wears the host model-menu material', async () => {
+  const source = await readFile(path.join(root, 'client.src.js'), 'utf8')
+  const rule = (selector) => {
+    const at = source.indexOf(`${selector}{`)
+    if (at < 0) throw new Error(`missing rule ${selector}`)
+    return source.slice(at, source.indexOf('}', at))
+  }
+  const menu = rule('.kcp-menu')
+  assert.match(menu, /border-radius:var\(--dsw-radius-lg,16px\)/, 'card radius = --dsw-radius-lg (16), like the host menu')
+  assert.match(menu, /padding:4px/, 'the host menu card uses 4px of padding')
+  assert.match(menu, /box-shadow:var\(--dsw-elevation-prominent/, 'elevation comes from the host token, not a bespoke shadow')
+  assert.match(
+    menu,
+    /--dsw-elevation-stroke-color:var\(--dsw-alias-border-l1/,
+    'the stroke colour is the host l1 border — without it the light theme draws no hairline',
+  )
+  const opt = rule('.kcp-opt')
+  assert.match(opt, /min-height:34px/, 'rows are 34px tall, like the host menu')
+  assert.match(opt, /font-size:13px;line-height:18px/, 'rows use the host 13/18 type')
+  assert.match(opt, /border-radius:var\(--dsw-radius-md,12px\)/, 'row radius is --dsw-radius-md (12)')
+  assert.match(source, /\.kcp-opt\.is-on\{background:transparent\}/, 'the selected row is marked by the trailing check, not a brand fill')
+  assert.match(source, /\.kcp-tick\{[^}]*width:14px;height:14px/, 'the check is 14px, like the host')
+})
+
 /** WCAG relative luminance helpers: the close button has to survive any photo. */
 const sRGB = (value) => {
   const level = value / 255

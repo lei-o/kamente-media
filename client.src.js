@@ -554,20 +554,24 @@ const PILL_CSS = `
     .kcp-label,.kcp-caret{display:none}
     .kcp-btn{width:28px;padding:0;justify-content:center}
   }
-  .kcp-menu{position:fixed;z-index:1000;min-width:264px;max-width:min(320px,calc(100vw - 24px));padding:6px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:12px;background:var(--dsw-alias-bg-layer-3,#fff);box-shadow:0 12px 32px rgba(16,24,40,.16),0 2px 8px rgba(16,24,40,.08);max-height:min(320px,calc(100vh - 48px));overflow-y:auto}
-  .kcp-hd{display:flex;align-items:baseline;gap:6px;padding:6px 8px 5px}
-  .kcp-hd b{font-size:11px;font-weight:650;color:var(--dsw-alias-label-tertiary,#6b7280)}
-  .kcp-hd span{font-size:11px;color:var(--dsw-alias-label-dimmed,#9ca3af)}
-  .kcp-opt{display:flex;width:100%;align-items:center;gap:8px;padding:7px 8px;border:0;border-radius:8px;background:none;font:inherit;font-size:12.5px;color:var(--dsw-alias-label-secondary,#4b5563);text-align:left;cursor:pointer}
-  .kcp-opt:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,#f3f4f6)}
-  .kcp-opt:disabled{opacity:.55;cursor:default}
-  .kcp-opt:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#4c78ff);outline-offset:-2px}
-  .kcp-opt.is-on{background:var(--dsw-alias-brand-primary-soft,rgba(76,120,255,.10));color:var(--dsw-alias-label-primary,#111827)}
+  /* 弹层照宿主的模型菜单（ModelSelect.module.css）那套材料，不自己发明一套：
+     卡片 = radius 16 + 内边距 4 + elevation-prominent（描边走 border-l1）；
+     行 = min-height 34、radius 12、13/18、gap 6；悬停 = interactive-bg-hover；
+     选中不铺底色 —— 宿主那套「选中」只是行尾一枚 14px 的对勾。 */
+  .kcp-menu{position:fixed;z-index:1000;min-width:min(240px,calc(100vw - 24px));max-width:min(320px,calc(100vw - 24px));padding:4px;border:0;border-radius:var(--dsw-radius-lg,16px);background:var(--dsw-alias-bg-layer-3,#fff);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1,rgba(15,23,42,.06));box-shadow:var(--dsw-elevation-prominent,0 0 0 1px rgba(15,23,42,.06),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));color:var(--dsw-alias-label-primary,#111827);max-height:min(360px,calc(100vh - 48px));overflow-y:auto}
+  .kcp-hd{display:flex;align-items:baseline;gap:6px;padding:8px 8px 3px}
+  .kcp-hd b{font-size:12px;line-height:18px;font-weight:400;color:var(--dsw-alias-label-tertiary,#6b7280)}
+  .kcp-hd span{font-size:12px;line-height:18px;color:var(--dsw-alias-label-caption,#9ca3af)}
+  .kcp-opt{display:flex;width:100%;align-items:center;gap:6px;min-height:34px;padding:5px 7px;border:0;border-radius:var(--dsw-radius-md,12px);background:none;font:inherit;font-size:13px;line-height:18px;color:var(--dsw-alias-label-primary,#111827);text-align:left;cursor:pointer}
+  .kcp-opt:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
+  .kcp-opt:focus-visible{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));outline:none}
+  .kcp-opt:disabled{color:var(--dsw-alias-label-dimmed,#9ca3af);cursor:default}
+  .kcp-opt.is-on{background:transparent}
   .kcp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .kcp-tick{flex:none;color:var(--dsw-alias-brand-primary,#4c78ff)}
-  .kcp-spin{flex:none;width:12px;height:12px;border-radius:50%;border:1.5px solid var(--dsw-alias-border-l2,#e5e7eb);border-top-color:var(--dsw-alias-brand-primary,#4c78ff);animation:kcp-spin .7s linear infinite}
+  .kcp-tick{flex:none;display:grid;place-items:center;width:14px;height:14px;color:var(--dsw-alias-label-primary,#111827)}
+  .kcp-spin{flex:none;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--dsw-alias-border-l2,#e5e7eb);border-top-color:var(--dsw-alias-state-business-primary,#4c78ff);animation:kcp-spin .7s linear infinite}
   @keyframes kcp-spin{to{transform:rotate(360deg)}}
-  .kcp-err{margin:4px 8px 2px;padding:6px 8px;border-radius:8px;background:rgba(239,68,68,.08);color:#ef4444;font-size:11.5px;line-height:1.4;word-break:break-all}
+  .kcp-err{margin:3px;padding:6px 7px;border-radius:var(--dsw-radius-md,12px);background:var(--dsw-alias-interactive-bg-hover-danger,rgba(239,68,68,.08));color:var(--dsw-alias-state-error-primary,#ef4444);font-size:11px;line-height:16px;word-break:break-all}
 `
 
 function ensurePillStyle() {
@@ -829,12 +833,12 @@ function KmediaPill({ kind, snapshot, options }) {
                     'svg',
                     {
                       className: 'kcp-tick',
-                      width: 13,
-                      height: 13,
+                      width: 14,
+                      height: 14,
                       viewBox: '0 0 16 16',
                       fill: 'none',
                       stroke: 'currentColor',
-                      strokeWidth: 2.2,
+                      strokeWidth: 1.8,
                       strokeLinecap: 'round',
                       strokeLinejoin: 'round',
                       'aria-hidden': 'true',
