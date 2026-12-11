@@ -78,43 +78,37 @@ export function useUpdate(client) {
   /**
    * 一键升级。
    *
-   * 安装走的是 Host 的 `pluginManager`，它会把当前插件卸下再装新版——所以这个
-   * 请求大概率被热重载掐断。**请求断掉不是失败**：判断结果只看 `/update/check`
-   * 报回来的 `current` 有没有变。这样即使这一半中途被换掉，面板也能给出对的结论。
+   * 安装走的是 Host 的 `pluginManager`；Host 半侧要重开 DSH 才会加载新代码，
+   * 所以 `/update/check` 的 `current` 在重启前**不会变**。以前这里等它变，等到
+   * 超时就把一次成功的安装报成失败，更新卡还停在「一键升级」——这正是
+   * 「装好了却提示服务版本不对、按钮还在」的来源。现在按接口返回值收尾：
+   * 包交给 pluginManager 就算装好，剩下的只是重启。
    */
   const install = useCallback(async () => {
-    const before = state.data?.current ?? null
+    const target = state.data?.latest ?? null
     setState((current) => ({ ...current, phase: 'installing', error: null, install: null }))
+    let started = null
     try {
-      const started = await client.installUpdate()
-      if (started?.ok === false) {
-        setState((current) => ({
-          ...current,
-          phase: 'done',
-          install: started,
-          error: started.message ?? '安装没有开始',
-        }))
-        return
-      }
+      started = await client.installUpdate()
     } catch {
-      /* 热重载掐断了响应：继续看版本号 */
+      /* 安装要换掉 Host 半侧，响应可能在换的时候断掉；断掉不代表没装上 */
     }
-    for (let attempt = 0; attempt < 40; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 2000))
-      try {
-        const data = await client.checkUpdate(true)
-        if (data?.current && data.current !== before) {
-          setState((current) => ({ ...current, phase: 'done', data, install: { ok: true, version: data.current } }))
-          return
-        }
-      } catch {
-        /* 重载中，下一轮再问 */
-      }
+    if (started?.ok === false) {
+      setState((current) => ({
+        ...current,
+        phase: 'done',
+        install: started,
+        error: started.message ?? '安装没有开始',
+      }))
+      return
     }
+    const version = started?.version ?? target
     setState((current) => ({
       ...current,
       phase: 'done',
-      install: { ok: false, message: '安装已经发起，但版本号还没变；请重开 DSH 窗口后点「立即检查」确认' },
+      error: null,
+      install: { ok: true, version },
+      data: current.data ? { ...current.data, installed: version, available: false } : current.data,
     }))
   }, [client, state.data])
 
@@ -127,7 +121,14 @@ export function useUpdate(client) {
   const staged = state.data?.staged ?? (state.result ? { file: state.result.file, version: state.result.version } : null)
   const installCommand = staged ? `plugin_manager install_bundle target=file:${staged.file}` : ''
   const installing = state.phase === 'installing'
-  const serviceStale = Boolean(state.service && state.data?.current && state.service !== state.data.current)
+  const currentVersion = state.data?.current ?? null
+  const installedVersion = state.data?.installed ?? null
+  // 文件已装好、但正在跑的 Host 还是旧的一半：这时「有新版本」是假象，显示待重启。
+  const pendingRestart = Boolean(
+    installedVersion && currentVersion && newerVersion(installedVersion, currentVersion),
+  )
+  const serviceStale =
+    Boolean(state.service && currentVersion && state.service !== currentVersion) && !pendingRestart
 
   return {
     ...state,
@@ -135,6 +136,8 @@ export function useUpdate(client) {
     staged,
     installCommand,
     installing,
+    installed: installedVersion,
+    pendingRestart,
     serviceStale,
     open,
     setOpen,
@@ -142,6 +145,18 @@ export function useUpdate(client) {
     download,
     install,
   }
+}
+
+/** 只比发布版本用的三段号：面板这边没有完整的 semver 依赖。 */
+function newerVersion(left, right) {
+  const a = String(left ?? '').split('.').map((part) => Number.parseInt(part, 10) || 0)
+  const b = String(right ?? '').split('.').map((part) => Number.parseInt(part, 10) || 0)
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const x = a[index] ?? 0
+    const y = b[index] ?? 0
+    if (x !== y) return x > y
+  }
+  return false
 }
 
 function CopyButton({ text, label = '复制指令' }) {
@@ -160,29 +175,33 @@ function CopyButton({ text, label = '复制指令' }) {
 /**
  * 版本胶囊：面板标题栏左侧那一小块，常驻。
  *
- * 没有更新时显示当前版本；有更新时换成「有新版本」，点它开更新卡。
- * 更新装完、面板重新挂载后，`current` 变成新版本，这里自动回到版本号。
- * 检查失败或还没查完时退回服务端上报的版本，所以这一小块不会时有时无。
+ * 没有更新时显示当前版本；有更新时换成「有新版本」；已经装好、只差重开 DSH
+ * 时显示「vX 待重启」——这一档以前没有，于是装完还会一直挂着「有新版本」。
  */
 export function VersionChip({ update, onOpen }) {
   const current = update.data?.current ?? update.service ?? null
+  const installed = update.installed ?? null
+  const pending = Boolean(update.pendingRestart)
   const hasNew = Boolean(update.available || update.staged)
-  if (!hasNew && !current) return null
-  const label = hasNew ? '有新版本' : `v${current}`
-  const title = hasNew
-    ? update.staged
-      ? `v${update.staged.version} 已下载并校验，点开升级`
-      : `新版本 v${update.data?.latest ?? ''}，点开查看`
-    : `当前版本 v${current}，点开检查更新`
+  if (!pending && !hasNew && !current) return null
+  const label = pending ? `v${installed} 待重启` : hasNew ? '有新版本' : `v${current}`
+  const tone = pending || update.staged ? 'is-ready' : hasNew ? 'is-new' : 'is-current'
+  const title = pending
+    ? `已安装 v${installed}，重开 DSH 窗口生效`
+    : hasNew
+      ? update.staged
+        ? `v${update.staged.version} 已下载并校验，点开升级`
+        : `新版本 v${update.data?.latest ?? ''}，点开查看`
+      : `当前版本 v${current}，点开检查更新`
   return h(
     'button',
     {
-      class: `k-ver ${update.staged ? 'is-ready' : hasNew ? 'is-new' : 'is-current'}`,
+      class: `k-ver ${tone}`,
       type: 'button',
       onClick: onOpen,
       title,
     },
-    hasNew ? h('span', { class: 'dot' }) : null,
+    pending || hasNew ? h('span', { class: 'dot' }) : null,
     label,
   )
 }
@@ -191,6 +210,8 @@ export function VersionChip({ update, onOpen }) {
 export function UpdateBody({ update }) {
   const data = update.data ?? {}
   const busy = update.phase === 'checking' || update.phase === 'downloading' || update.installing
+  const pending = Boolean(update.pendingRestart)
+  const doneVersion = update.installed ?? (update.install?.ok === true ? update.install.version : null)
 
   return h(
     'div',
@@ -217,10 +238,10 @@ export function UpdateBody({ update }) {
         ? h('div', null, h('span', { class: 'k' }, '包体积'), h('span', null, sizeText(data.tarball.size)))
         : null,
     ),
-    update.available && data.notes?.length
+    update.available && !pending && data.notes?.length
       ? h('ul', { class: 'k-upd-notes' }, data.notes.map((line, index) => h('li', { key: index }, line)))
       : null,
-    update.available
+    update.available && !pending
       ? h(
           'div',
           { class: 'k-upd-act' },
@@ -241,16 +262,22 @@ export function UpdateBody({ update }) {
               ),
         )
       : null,
-    update.staged ? h('div', { class: 'k-upd-cmd' }, h('code', null, update.installCommand)) : null,
-    update.install?.ok === true
-      ? h('div', { class: 'k-ok' }, `已装到 v${update.install.version}，重开 DSH 窗口生效`)
+    update.staged && !pending ? h('div', { class: 'k-upd-cmd' }, h('code', null, update.installCommand)) : null,
+    pending && doneVersion
+      ? h('div', { class: 'k-ok' }, `已安装 v${doneVersion}，重开 DSH 窗口生效`)
       : null,
     update.install && update.install.ok === false
       ? h(StatusLine, { status: { ok: false, message: update.install.message ?? '安装失败' } })
       : null,
-    update.staged ? h('div', { class: 'k-hint' }, '装完请重开 DSH 窗口：Host 半侧代码已经在进程里，刷新面板换不掉。') : null,
+    update.staged && !pending
+      ? h('div', { class: 'k-hint' }, '装完请重开 DSH 窗口：Host 半侧代码已经在进程里，刷新面板换不掉。')
+      : null,
     update.serviceStale
-      ? h('div', { class: 'k-hint warn' }, `本地服务仍是 v${update.service}，重开 DSH 后才会切到 v${data.current}。`)
+      ? h(
+          'div',
+          { class: 'k-hint warn' },
+          `本地服务是 v${update.service}，插件是 v${data.current}；重开 DSH 后统一。`,
+        )
       : null,
     update.error ? h(StatusLine, { status: { ok: false, message: update.error } }) : null,
     update.data?.ok === false && Array.isArray(update.data?.tried) && update.data.tried.length > 1

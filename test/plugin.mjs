@@ -718,6 +718,16 @@ await check('the version chip sits on the left and always shows a state', async 
   assert.match(updateJs, /'有新版本'/, 'an available update is announced as 有新版本')
   assert.match(updateJs, /`v\$\{current\}`/, 'without an update the chip shows the running version')
   assert.match(updateJs, /is-current/, 'the idle state has its own class')
+  assert.match(updateJs, /待重启/, 'a staged-but-not-restarted install says 待重启 instead of 有新版本')
+  assert.ok(
+    !updateJs.includes('版本号还没变'),
+    'install no longer waits for a version change that only a restart can produce',
+  )
+  assert.match(
+    updateJs,
+    /update\.available && !pending/,
+    'once the package is installed the upgrade buttons are hidden',
+  )
   assert.match(
     updateJs,
     /update\.data\?\.current \?\? update\.service/,

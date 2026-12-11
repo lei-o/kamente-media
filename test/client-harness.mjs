@@ -99,14 +99,17 @@ if (ffmpeg.found) {
 /** The canned update answer the real Host half would produce. */
 function updatePayload() {
   const current = shipped.version
-  const latest = '0.2.6'
-  const available = updateMode !== 'none'
+  const latest = current.replace(/(\d+)$/, (part) => String(Number(part) + 1))
+  const pending = updateMode === 'pending'
+  const available = updateMode === 'available' || updateMode === 'staged'
+  const installed = pending ? latest : current
   const stagedFile = path.join(stateDir, 'updates', `kamente-dsh-media-dev-${latest}.tgz`)
   return {
     ok: true,
     name: '@kamente/dsh-media-dev',
     current,
-    latest: available ? latest : current,
+    installed,
+    latest: available || pending ? latest : current,
     available,
     publishedAt: '2026-12-03T09:40:00.000Z',
     notes: available ? ['设置页输入框与按钮并成一行', '输出目录与「打开输出目录」同一行', '输入框让位给按钮'] : [],
@@ -359,6 +362,14 @@ function server() {
         size: state.tarball.size,
         installCommand: `plugin_manager install_bundle target=file:${path.join(stateDir, 'updates', `kamente-dsh-media-dev-${state.latest}.tgz`)}`,
       })
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-length': String(Buffer.byteLength(payload)) })
+      res.end(payload)
+      return
+    }
+    if (pathname === '/kamente-media/api/update/install') {
+      // The Host answers immediately and applies the bundle in the background;
+      // the panel must not wait for `current` to change (that needs a restart).
+      const payload = JSON.stringify({ ok: true, started: true, version: updatePayload().latest })
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-length': String(Buffer.byteLength(payload)) })
       res.end(payload)
       return
