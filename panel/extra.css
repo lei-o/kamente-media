@@ -2010,3 +2010,14 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* ---------- 版本胶囊：标题栏左侧常驻（0.2.56） ---------- */
+/* 标题栏整体右对齐，这颗用 margin-right:auto 吃满左边的空位，tabs 留在右边。 */
+.kc-root .panel-head > .k-ver { margin-right: auto; }
+.kc-root .k-ver.is-current { color: var(--text-2); }
+.kc-root .k-ver.is-current:hover { color: var(--text); }
+/* 手机宽度放不下「胶囊 + 五个 tab」：换行，胶囊独占第一行左侧，tabs 落到第二行右对齐。 */
+@media (max-width: 560px) {
+  .kc-root .panel-head { flex-wrap: wrap; row-gap: 6px; }
+  .kc-root .tabs { width: 100%; min-width: 0; justify-content: flex-end; overflow-x: auto; }
+}

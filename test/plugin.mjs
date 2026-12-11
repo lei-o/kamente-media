@@ -705,6 +705,36 @@ await check('settings page shows the version in its header, not a build line', a
   assert.ok(!/\.k-build/.test(css), 'the build-line styles are gone with the line')
 })
 
+// 0.2.56: 更新入口从标题栏右侧挪到左侧，并且常驻——没有更新时显示当前版本，
+// 有更新时显示「有新版本」，点开更新卡；更新装完后自动回到新版本号。
+await check('the version chip sits on the left and always shows a state', async () => {
+  const app = await readFile(path.join(root, 'panel/app.js'), 'utf8')
+  assert.match(app, /import \{[^}]*VersionChip[^}]*\} from '\.\/update\.js'/, 'the header imports the chip')
+  const chipAt = app.indexOf('h(VersionChip')
+  const tabsAt = app.indexOf("class: 'tabs'")
+  assert.ok(chipAt > -1 && tabsAt > -1 && chipAt < tabsAt, 'the chip renders before the tabs, on the left')
+
+  const updateJs = await readFile(path.join(root, 'panel/update.js'), 'utf8')
+  assert.match(updateJs, /'有新版本'/, 'an available update is announced as 有新版本')
+  assert.match(updateJs, /`v\$\{current\}`/, 'without an update the chip shows the running version')
+  assert.match(updateJs, /is-current/, 'the idle state has its own class')
+  assert.match(
+    updateJs,
+    /update\.data\?\.current \?\? update\.service/,
+    'the chip falls back to the service version when the check has not answered',
+  )
+
+  const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const rule = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find((match) => match[1].includes('.panel-head > .k-ver'))
+  assert.ok(rule, 'the header rule exists')
+  assert.match(rule[2], /margin-right:\s*auto/, 'the chip is pushed to the left edge')
+  assert.match(
+    css,
+    /@media \(max-width: 560px\)[\s\S]*?\.panel-head\s*\{[^}]*flex-wrap:\s*wrap/,
+    'narrow headers wrap instead of clipping the chip',
+  )
+})
+
 // 0.2.26 定的是「选完协议模型自动匹配到新协议列表的第一个」。0.2.37 把那一行从
 // 两张带说明的单选卡压成一对胶囊（参数表一行只有 36px，放不下卡片），**行为不变**：
 // 自动匹配、地址跟着默认值走、OpenAI 下没有视频模型。两种协议的解释没有丢，挪到了

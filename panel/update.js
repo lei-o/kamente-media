@@ -158,23 +158,31 @@ function CopyButton({ text, label = '复制指令' }) {
 }
 
 /**
- * 版本胶囊：面板标题栏右侧那一小块。
+ * 版本胶囊：面板标题栏左侧那一小块，常驻。
  *
- * 只有「确实有东西可装」时才出现——没有更新、检查中、检查失败都不占位，标题栏
- * 保持安静；这也是更新入口的唯一位置（设置页不再放关于卡）。点它开弹窗。
+ * 没有更新时显示当前版本；有更新时换成「有新版本」，点它开更新卡。
+ * 更新装完、面板重新挂载后，`current` 变成新版本，这里自动回到版本号。
+ * 检查失败或还没查完时退回服务端上报的版本，所以这一小块不会时有时无。
  */
-export function VersionPill({ update, onOpen }) {
-  if (!update.available && !update.staged) return null
-  const label = update.staged ? `${update.staged.version} 已就绪` : `新版本 ${update.data?.latest ?? ''}`.trim()
+export function VersionChip({ update, onOpen }) {
+  const current = update.data?.current ?? update.service ?? null
+  const hasNew = Boolean(update.available || update.staged)
+  if (!hasNew && !current) return null
+  const label = hasNew ? '有新版本' : `v${current}`
+  const title = hasNew
+    ? update.staged
+      ? `v${update.staged.version} 已下载并校验，点开升级`
+      : `新版本 v${update.data?.latest ?? ''}，点开查看`
+    : `当前版本 v${current}，点开检查更新`
   return h(
     'button',
     {
-      class: `k-ver ${update.staged ? 'is-ready' : 'is-new'}`,
+      class: `k-ver ${update.staged ? 'is-ready' : hasNew ? 'is-new' : 'is-current'}`,
       type: 'button',
       onClick: onOpen,
-      title: update.staged ? '已下载并校验，点开看安装指令' : '点开看更新内容',
+      title,
     },
-    h('span', { class: 'dot' }),
+    hasNew ? h('span', { class: 'dot' }) : null,
     label,
   )
 }

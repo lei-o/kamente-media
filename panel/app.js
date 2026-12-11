@@ -13,7 +13,7 @@ import { BenchTab } from './bench.js'
 import { IdeasTab } from './ideas.js'
 import { FavoritesTab } from './favorites.js'
 import { SettingsTab } from './settings-tab.js'
-import { useUpdate, VersionPill, UpdateSheet } from './update.js'
+import { useUpdate, VersionChip, UpdateSheet } from './update.js'
 
 const TABS = [
   { id: 'work', label: '作品', icon: 'film' },
@@ -67,6 +67,7 @@ export function App({ initialTab = 'work', initialMode = 'img', initialWorkId = 
       h(
         'div',
         { class: 'panel-head' },
+        h(VersionChip, { update, onOpen: () => update.setOpen(true) }),
         h(
           'div',
           { class: 'tabs', role: 'tablist', 'aria-label': 'Kmedia' },
@@ -86,7 +87,6 @@ export function App({ initialTab = 'work', initialMode = 'img', initialWorkId = 
             ),
           ),
         ),
-        h(VersionPill, { update, onOpen: () => update.setOpen(true) }),
       ),
       missingKey
         ? h(
