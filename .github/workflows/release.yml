@@ -75,13 +75,37 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          {
+            echo "### release 步骤诊断"
+            echo "- ref: $GITHUB_REF_NAME"
+            echo "- sha: $GITHUB_SHA"
+            echo "- gh: $(gh --version | head -n1)"
+          } >> "$GITHUB_STEP_SUMMARY"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "已存在同名 Release，改走上传" >> "$GITHUB_STEP_SUMMARY"
             gh release upload "$GITHUB_REF_NAME" dist/releases/*.tgz --clobber
           else
+            echo "没有同名 Release，走创建" >> "$GITHUB_STEP_SUMMARY"
             gh release create "$GITHUB_REF_NAME" dist/releases/*.tgz \
               --title "Kmedia ${GITHUB_REF_NAME#v}" \
-              --notes-file .release-notes.txt
+              --notes-file .release-notes.txt \
+              --verify-tag
           fi
+          # gh 的 view/upload 在个别状态下会「成功但不干活」（删标签后重建尤其明显），
+          # 所以这一步自己回读一次，确认 Release 真的在、tgz 真的挂上了。
+          gh release view "$GITHUB_REF_NAME" --json name,isDraft,url,assets > release.json
+          {
+            echo '```json'
+            cat release.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          node -e '
+            const r = require("./release.json");
+            const tgz = r.assets.filter((a) => a.name.endsWith(".tgz"));
+            if (r.isDraft) { console.error("Release 还是草稿：" + r.url); process.exit(1); }
+            if (!tgz.length) { console.error("Release 上没有 tgz 资产：" + r.url); process.exit(1); }
+            console.log("ok " + r.name + " -> " + tgz[0].name);
+          '
 
       - name: 更新清单与安装包推到 gh-pages
         run: |
