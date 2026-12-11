@@ -74,37 +74,59 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
-          {
-            echo "### release 步骤诊断"
-            echo "- ref: $GITHUB_REF_NAME"
-            echo "- sha: $GITHUB_SHA"
-            echo "- gh: $(gh --version | head -n1)"
-          } >> "$GITHUB_STEP_SUMMARY"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "已存在同名 Release，改走上传" >> "$GITHUB_STEP_SUMMARY"
-            gh release upload "$GITHUB_REF_NAME" dist/releases/*.tgz --clobber
-          else
-            echo "没有同名 Release，走创建" >> "$GITHUB_STEP_SUMMARY"
-            gh release create "$GITHUB_REF_NAME" dist/releases/*.tgz \
-              --title "Kmedia ${GITHUB_REF_NAME#v}" \
+          set -uo pipefail
+          tag="$GITHUB_REF_NAME"
+          # 失败原因要能被仓库外的人看到：日志要 admin 权限，注解不用。所以这里把每一步的
+          # 命令和返回码都摊成 ::error::，出问题时 check-run annotation 里就是全部现场。
+          echo "gh: $(gh --version | head -n1)"
+
+          view_out="$(gh release view "$tag" --json name,isDraft,url 2>&1)"
+          view_rc=$?
+          echo "view rc=$view_rc -> ${view_out:0:400}"
+
+          if [ "$view_rc" -ne 0 ]; then
+            create_out="$(gh release create "$tag" dist/releases/*.tgz \
+              --title "Kmedia ${tag#v}" \
               --notes-file .release-notes.txt \
-              --verify-tag
+              --verify-tag 2>&1)"
+            create_rc=$?
+            echo "create rc=$create_rc -> ${create_out:0:400}"
+            if [ "$create_rc" -ne 0 ]; then
+              echo "::error::gh release create 失败（rc=$create_rc）：${create_out:0:600}"
+              exit 1
+            fi
+          else
+            up_out="$(gh release upload "$tag" dist/releases/*.tgz --clobber 2>&1)"
+            up_rc=$?
+            echo "upload rc=$up_rc -> ${up_out:0:400}"
+            if [ "$up_rc" -ne 0 ]; then
+              echo "::error::gh release upload 失败（rc=$up_rc）：${up_out:0:600}"
+              exit 1
+            fi
           fi
-          # gh 的 view/upload 在个别状态下会「成功但不干活」（删标签后重建尤其明显），
-          # 所以这一步自己回读一次，确认 Release 真的在、tgz 真的挂上了。
-          gh release view "$GITHUB_REF_NAME" --json name,isDraft,url,assets > release.json
-          {
-            echo '```json'
-            cat release.json
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+
+          api_out="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" 2>&1)"
+          api_rc=$?
+          echo "api rc=$api_rc -> ${api_out:0:400}"
+          if [ "$api_rc" -ne 0 ]; then
+            echo "::error::Release 回读失败（rc=$api_rc，tag=$tag）：${api_out:0:600}"
+            exit 1
+          fi
+
+          printf '%s' "$api_out" > release.json
           node -e '
             const r = require("./release.json");
             const tgz = r.assets.filter((a) => a.name.endsWith(".tgz"));
-            if (r.isDraft) { console.error("Release 还是草稿：" + r.url); process.exit(1); }
-            if (!tgz.length) { console.error("Release 上没有 tgz 资产：" + r.url); process.exit(1); }
-            console.log("ok " + r.name + " -> " + tgz[0].name);
+            const names = r.assets.map((a) => a.name).join(", ") || "(无)";
+            if (r.draft) {
+              console.log("::error::Release 仍是草稿：" + r.html_url);
+              process.exit(1);
+            }
+            if (!tgz.length) {
+              console.log("::error::Release 上没有 tgz 资产（现有：" + names + "）：" + r.html_url);
+              process.exit(1);
+            }
+            console.log("ok " + r.name + " -> " + tgz[0].name + " (" + tgz[0].size + " bytes)");
           '
 
       - name: 更新清单与安装包推到 gh-pages
