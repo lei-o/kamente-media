@@ -139,7 +139,13 @@ jobs:
           ' 2>&1)"
           verify_rc=$?
           log "verify rc=$verify_rc -> $verify_out"
-          [ "$verify_rc" -ne 0 ] && fail "Release 校验未通过：$verify_out"
+          if [ "$verify_rc" -ne 0 ]; then
+            fail "Release 校验未通过：$verify_out"
+          fi
+
+          # 上面全是 `if` 与 `[ ] &&`：最后一条 `[ 假 ] && …` 会返回 1，变成整个 step 的
+          # 退出码（Release 明明发成功了，step 却红）。这里显式收尾。
+          exit 0
 
 
       - name: 更新清单与安装包推到 gh-pages
