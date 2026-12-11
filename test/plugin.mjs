@@ -738,6 +738,22 @@ await check('the works grid shows whole pictures and no prompt line', async () =
   assert.match(declaration('.kc-root .grid .thumb', 'aspect-ratio'), /^4 \/ 3$/, 'a 4:3 frame leaves both 1:1 and 16:9 material intact')
 })
 
+// 0.2.52: 所有结果统一落在「保存」左边；重新检测当场回话；保存按钮和重新检测同宽。
+await check('every result lands left of 保存, which is as wide as 重新检测', async () => {
+  const form = await readFile(path.join(root, 'panel/settings.js'), 'utf8')
+  assert.match(form, /resultText\(status, 'status'\)/, 'the footer renders whatever status is current')
+  for (const where of ["resultAt('models')", "resultAt('test')", "resultAt('ffmpeg')", "resultAt('save')"]) {
+    assert.ok(!form.includes(where), `${where} must not be painted inside a row any more`)
+  }
+  assert.match(form, /: '保存',/, 'the button reads 保存, not 保存设置')
+  const css = (await readFile(path.join(root, 'panel/extra.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.match(css, /\.kc-root \.kset-foot \.save \{[^}]*min-width: 76px/, 'same width as 重新检测, which measures 76px')
+  // 「点重新检测没有反馈」：先给一句进行中的，再给这次真探测的结果。
+  assert.match(form, /正在重新检测…/, '重新检测 answers before the probe returns')
+  assert.match(form, /已检测到 ffmpeg/, 'and then says what it found')
+  assert.match(form, /仍未检测到 ffmpeg/, 'or says it is still missing')
+})
+
 // 0.2.27 定的规矩是「表单不许拉满整窗」；0.2.37 换成一行一项的参数表，规矩不变、
 // 形态变了：整张表还是收在一个定宽列里居中，行是三列（标签 / 控件 / 右轨道），
 // 说明只跟标题同一行 —— 用户反复要求的就是这条。

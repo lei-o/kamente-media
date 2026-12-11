@@ -423,10 +423,18 @@
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(8px);
 }
+/* 「保存」与输出行那两颗动作按钮同一个宽度（重新检测量出来是 76）：页脚这颗不是主角，
+   宽度跟着动作按钮走，不因为多两个字就胖一截。 */
 .kc-root .kset-foot .save {
   margin-left: auto;
+  min-width: 76px;
+  justify-content: center;
 }
-/* 保存结果与按钮同一组贴右沿：一句话停在「保存设置」左边，而不是页脚最左边 */
+/* 页脚这一句可以比行内长一点：整行右半都是它的位置，超了仍给省略号 */
+.kc-root .kset-foot .kset-res {
+  max-width: min(420px, 52vw);
+}
+/* 保存结果与按钮同一组贴右沿：一句话停在「保存」左边，而不是页脚最左边 */
 .kc-root .kset-foot .kset-foot-end {
   margin-left: auto;
   display: inline-flex;

@@ -39,6 +39,11 @@
  * 两颗开关整组贴到表单右沿 —— 于是两颗「对话显示」上下对齐成列，右沿和通道 / 输出
  * 两节的「测试」「清除」「安装」同一条竖线；输出目录的「打开」也不再跟在输入框尾巴上，
  * 而是贴右沿，和上下两行的按钮对齐。
+ *
+ * 0.2.52 把「结果」又收回页脚一处：测试、更新模型、安装 / 重新检测、保存说的话都落在
+ * 「保存」左边那一格，行内不再各自占位。同时修掉「点重新检测没有任何反馈」——先给一句
+ * 「正在重新检测…」，再报这次真探测的结果（已检测到 ffmpeg 9.0.2 / 仍未检测到 ffmpeg）。
+ * 保存按钮从「保存设置」缩成「保存」，宽度和它上面那颗「重新检测」一样（76）。
  */
 import { h, useState, useEffect, useRef } from './runtime.js'
 import { servedIds } from './data.js'
@@ -215,6 +220,8 @@ export function SettingsForm({
       // 会用空值把刚装好的路径抹掉。
       if (next.found && next.path && next.path !== valueRef.current.ffmpegPath) update({ ffmpegPath: next.path })
       if (next.install?.phase === 'error') setStatus({ ok: false, message: next.install.message || '安装失败', where: 'ffmpeg' })
+      if (next.install?.phase === 'done')
+        setStatus({ ok: true, message: `已安装 ffmpeg${next.version ? ` ${next.version}` : ''}`, where: 'ffmpeg' })
     }
     const id = setInterval(tick, 700)
     return () => {
@@ -254,12 +261,17 @@ export function SettingsForm({
 
   const update = (patch) => onChange(patch)
 
-  // 结果只留在产生它的那一行：`where` 说它属于哪个动作（test / key / save /
-  // models / ffmpeg），`resultText` 把它画成一句能省略的短话（全文在 title 里）。
+  // 一句话只出现在一个地方：页脚「保存」按钮的左边（0.2.52 把各行的结果都收到这儿）。
+  // `where` 还留着 —— 用来判断某个动作是不是还在跑（比如保存中），不再决定画在哪。
+  // 三态：ok → 绿、false → 红、null → 中性灰（「正在…」这种进行中的话）。
   const resultAt = (where) => (status && status.where === where ? status : null)
   const resultText = (entry, key = 'r') =>
     entry
-      ? h('span', { key, class: `kset-res ${entry.ok ? 'ok' : 'err'}`, title: entry.message }, entry.message)
+      ? h(
+          'span',
+          { key, class: `kset-res ${entry.ok === true ? 'ok' : entry.ok === false ? 'err' : ''}`, title: entry.message },
+          entry.message,
+        )
       : null
 
   const save = async () => {
@@ -370,13 +382,17 @@ export function SettingsForm({
     }
   }
 
-  // 结果落在 ffmpeg 那一行的占位符里（检测到的路径 / 未检测到ffmpeg）；
-  // 只有请求本身失败才需要一句话，落在「输出」节头。
+  // 重新检测：先给一句「正在…」，再把这次真探测的结果说出来 —— 以前成功时什么都没变，
+  // 看起来就像按钮坏了。
   const recheck = async () => {
-    setStatus(null)
+    setStatus({ ok: null, message: '正在重新检测…', where: 'ffmpeg' })
     try {
       const next = await onFfmpegStatus()
       if (next) setFfmpegView(next)
+      if (!next) setStatus({ ok: false, message: '检测没有返回结果', where: 'ffmpeg' })
+      else if (next.found)
+        setStatus({ ok: true, message: `已检测到 ffmpeg${next.version ? ` ${next.version}` : ''}`, where: 'ffmpeg' })
+      else setStatus({ ok: false, message: '仍未检测到 ffmpeg', where: 'ffmpeg' })
     } catch (error) {
       setStatus({ ok: false, message: String(error?.message ?? error), where: 'ffmpeg' })
     }
@@ -462,8 +478,6 @@ export function SettingsForm({
             { key: 'a', type: 'button', class: 'kset-link', disabled: busy !== null, onClick: refreshModels },
             '更新模型',
           ),
-          // 更新模型的结果跟在它自己后面，不再掉到页脚去。
-          resultText(resultAt('models'), 'models'),
         ],
       },
       h(Row, {
@@ -531,8 +545,7 @@ export function SettingsForm({
           ),
         ),
         action: [
-          // 结果就在按钮左边：眼睛/清除给的话也落在这一格。
-          resultText(resultAt('test') ?? resultAt('key'), 'res'),
+          // 结果统一在页脚：这一格只剩「测试」和「清除」，轨道不用再给一句话让位。
           h(Button, {
             key: 'test',
             disabled: busy !== null,
@@ -592,8 +605,7 @@ export function SettingsForm({
       {
         title: '输出',
         desc: '设置素材保存目录',
-        // 安装/重新检测自己的失败落在这里：ffmpeg 行的轨道要留给两个按钮。
-        rail: resultText(resultAt('ffmpeg'), 'ffmpeg'),
+        // 节头不再挂一句结果：安装/重新检测的话也去页脚（统一在一处说）。
       },
       h(Row, {
         label: '输出目录',
@@ -654,22 +666,21 @@ export function SettingsForm({
       }),
     ),
 
-    // 页脚只有「保存设置」和它自己的结果：左下角那条常驻提示去掉了 —— 一句话贴在
-    // 产生它的按钮旁边就够了，不占一条常驻的位置。结果和按钮成一组贴右沿，
-    // 否则 `margin-left: auto` 会把按钮推到最右、把那句话留在页脚最左边。
+    // 页脚：一句话 + 一颗「保存」。所有动作的结果都落在按钮左边这一处 ——
+    // 测试、更新模型、安装/重新检测、保存自己说的话，都在同一个位置读。
     h(
       'div',
       { class: 'kset-foot' },
       h(
         'span',
         { class: 'kset-foot-end' },
-        resultText(resultAt('save'), 'save'),
+        resultText(status, 'status'),
         h(Button, {
           variant: 'primary',
           disabled: busy !== null,
           onClick: save,
           className: 'save',
-          children: busy === 'save' ? [h(Spinner, { key: 's' }), '保存中'] : '保存设置',
+          children: busy === 'save' ? [h(Spinner, { key: 's' }), '保存中'] : '保存',
         }),
       ),
     ),
