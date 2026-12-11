@@ -75,28 +75,34 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
-          exec > >(tee release-step.log) 2>&1
           tag="$GITHUB_REF_NAME"
-          # 失败原因要能被仓库外的人看到：日志要 admin 权限，注解不用。所以这里把每一步的
-          # 命令和返回码都摊成 ::error::，出问题时 check-run annotation 里就是全部现场。
-          echo "gh: $(gh --version | head -n1)"
+          logfile=release-step.log
+          : > "$logfile"
+          # 每条输出既进日志文件也进 step 输出：日志文件是给 ci-status 分支用的（Actions
+          # 日志本身要 admin 权限才读得到），别用进程替换 tee —— 它在脚本收尾时会丢尾巴。
+          log() { printf '%s\n' "$*" >> "$logfile"; printf '%s\n' "$*"; }
+          fail() { log "FAILED: $*"; echo "::error::$*" >&2; exit 1; }
 
-          # 删标签会把已有的 Release 变成「无标签草稿」。gh release view 之后按名字认到它并
+          log "gh: $(gh --version | head -n1)"
+
+          # 删标签会把已有的 Release 变成「无标签草稿」。gh release view 之后按名字认到它、
           # 返回 0，「创建」分支就永远不走了 —— Release 一直停在草稿、也没关到标签上。
-          # 所以先把同名 / 同标题的残留草稿清掉，再按正常流程发。
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq '.[] | select(.draft) | "\(.id)\t\(.tag_name)\t\(.name)"' 2>/dev/null |
-          while IFS=$'\t' read -r rid rtag rname; do
-            [ -z "$rid" ] && continue
+          # 所以先把同名 / 同标题的残留草稿清掉，再走正常流程。
+          drafts="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft) | "\(.id)\t\(.tag_name)\t\(.name)"' 2>&1)"
+          log "drafts: ${drafts:-(无)}"
+          printf '%s\n' "$drafts" | while IFS=$'\t' read -r rid rtag rname; do
+            case "${rid:-}" in ''|*[!0-9]*) continue;; esac
             if [ "$rtag" = "$tag" ] || [ "$rname" = "Kmedia ${tag#v}" ]; then
-              echo "清理残留草稿 id=$rid tag=${rtag:-(无)} name=$rname"
-              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$rid" >/dev/null || true
+              log "清理残留草稿 id=$rid tag=${rtag:-(无)} name=$rname"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$rid" >/dev/null 2>&1 \
+                || log "  删除失败，继续"
             fi
           done
 
           view_out="$(gh release view "$tag" --json name,isDraft,url 2>&1)"
           view_rc=$?
-          echo "view rc=$view_rc -> ${view_out:0:400}"
+          log "view rc=$view_rc -> ${view_out:0:400}"
 
           if [ "$view_rc" -ne 0 ]; then
             create_out="$(gh release create "$tag" dist/releases/*.tgz \
@@ -104,44 +110,33 @@ jobs:
               --notes-file .release-notes.txt \
               --verify-tag 2>&1)"
             create_rc=$?
-            echo "create rc=$create_rc -> ${create_out:0:400}"
-            if [ "$create_rc" -ne 0 ]; then
-              echo "::error::gh release create 失败（rc=$create_rc）：${create_out:0:600}"
-              exit 1
-            fi
+            log "create rc=$create_rc -> ${create_out:0:600}"
+            [ "$create_rc" -ne 0 ] && fail "gh release create 失败（rc=$create_rc）：${create_out:0:600}"
           else
             up_out="$(gh release upload "$tag" dist/releases/*.tgz --clobber 2>&1)"
             up_rc=$?
-            echo "upload rc=$up_rc -> ${up_out:0:400}"
-            if [ "$up_rc" -ne 0 ]; then
-              echo "::error::gh release upload 失败（rc=$up_rc）：${up_out:0:600}"
-              exit 1
-            fi
+            log "upload rc=$up_rc -> ${up_out:0:600}"
+            [ "$up_rc" -ne 0 ] && fail "gh release upload 失败（rc=$up_rc）：${up_out:0:600}"
           fi
 
           api_out="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" 2>&1)"
           api_rc=$?
-          echo "api rc=$api_rc -> ${api_out:0:400}"
-          if [ "$api_rc" -ne 0 ]; then
-            echo "::error::Release 回读失败（rc=$api_rc，tag=$tag）：${api_out:0:600}"
-            exit 1
-          fi
+          log "api rc=$api_rc -> ${api_out:0:600}"
+          [ "$api_rc" -ne 0 ] && fail "Release 回读失败（rc=$api_rc，tag=$tag）：${api_out:0:600}"
 
           printf '%s' "$api_out" > release.json
-          node -e '
+          verify_out="$(node -e '
             const r = require("./release.json");
             const tgz = r.assets.filter((a) => a.name.endsWith(".tgz"));
             const names = r.assets.map((a) => a.name).join(", ") || "(无)";
-            if (r.draft) {
-              console.log("::error::Release 仍是草稿：" + r.html_url);
-              process.exit(1);
-            }
-            if (!tgz.length) {
-              console.log("::error::Release 上没有 tgz 资产（现有：" + names + "）：" + r.html_url);
-              process.exit(1);
-            }
-            console.log("ok " + r.name + " -> " + tgz[0].name + " (" + tgz[0].size + " bytes)");
-          '
+            if (r.draft) { console.log("DRAFT " + r.html_url); process.exit(1); }
+            if (!tgz.length) { console.log("NOASSET " + names + " " + r.html_url); process.exit(1); }
+            console.log("ok " + r.tag_name + " -> " + tgz[0].name + " (" + tgz[0].size + " bytes)");
+          ' 2>&1)"
+          verify_rc=$?
+          log "verify rc=$verify_rc -> $verify_out"
+          [ "$verify_rc" -ne 0 ] && fail "Release 校验未通过：$verify_out"
+
 
       - name: 更新清单与安装包推到 gh-pages
         run: |
