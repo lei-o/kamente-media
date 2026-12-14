@@ -211,17 +211,17 @@ await check('illegal size is rejected locally, without touching the gateway', as
     method: 'POST',
     body: JSON.stringify({
       kind: 'image',
-      model: 'doubao-seedream-5.0',
+      model: 'doubao-seedream-5.5',
       prompt: '测试',
-      width: 1600,
-      height: 900,
+      width: 20000,
+      height: 20000,
       count: 1,
     }),
   })
   assert.equal(res.status, 400)
   assert.equal(res.body.code, 'invalid_params')
-  assert.match(res.body.message, /1600×900/)
-  assert.match(res.body.message, /1280×720/)
+  assert.match(res.body.message, /20000×20000/)
+  assert.match(res.body.message, /64–8192/)
   assert.equal(gateway.calls.length, before, 'gateway must not be called')
 })
 
@@ -367,6 +367,30 @@ await check('image resolution is mapped to an official pixel size', async () => 
   const work = await service.store.get(task.result.workId)
   assert.equal(work.params.resolution, '2K')
   assert.equal(work.params.width, 2048)
+})
+
+// 0.2.60: 用户点名像素尺寸时按原值发，不再被 1K/2K 预设顶掉（要 1200×1200 就给 1200×1200）。
+await check('an exact pixel size is used as submitted', async () => {
+  const res = await api('/api/generate', {
+    method: 'POST',
+    body: JSON.stringify({
+      kind: 'image',
+      model: 'doubao-seedream-5.5',
+      prompt: '方图，正中一只白瓷杯',
+      width: 1200,
+      height: 1200,
+      format: 'png',
+      count: 1,
+    }),
+  })
+  assert.equal(res.status, 200)
+  const task = await waitForTask(service, res.body.task.id)
+  assert.equal(task.phase, 'done', task.error ?? '')
+  const call = gateway.calls.filter((entry) => entry.path === '/images/generations' && entry.method === 'POST').at(-1)
+  assert.equal(call.body.size, '1200x1200', 'the provider gets the requested pixels, not the 2K preset')
+  const work = await service.store.get(task.result.workId)
+  assert.equal(`${work.params.width}x${work.params.height}`, '1200x1200')
+  assert.equal(work.params.ratio, '1:1', 'the aspect is read off the pixels')
 })
 
 await check('a gateway failure leaves a failed work and a readable message', async () => {

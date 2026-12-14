@@ -236,7 +236,7 @@ const MODEL_CAPS = {
 `kamente_image` / `kamente_video` 入口先用能力表校验，不合法直接返回结构化错误，**不请求网关**：
 
 ```
-尺寸 1600×900 不在 Seedream 5.0 支持列表：1280×720 / 1200×900 / 1024×1024 / 720×1280
+Seedream 5.5 的像素尺寸需在 64–8192 之间，收到 20000×20000
 Seedance 2.0 只支持 5 秒，收到 10
 Seedance 2.0 不支持尾帧
 数量超出范围：1–4
@@ -247,7 +247,9 @@ Seedance 2.0 不支持尾帧
 - `kamente_image({ prompt, model?, width, height, format, count, seed?, watermark?, refs?: string[] })`
 - `kamente_video({ prompt, model?, width, height, duration, count, seed?, watermark?, firstFrame?, lastFrame? })`
 
-`model` 缺省时用设置里的默认模型；`width`/`height` 必填且必须命中该模型的 `sizes`（或允许通道显式声明支持的自定义 `宽×高`）；`seed` 缺省时服务端生成并回填，便于复现。
+`model` 缺省时用设置里的默认模型；尺寸优先级 **`resolution` 档位 → `width`/`height` 像素 → 官方最低档**：
+点名的档位永远按用户的走，只给像素时按原值发（`sizes` 是面板预填的预设格，不是白名单，只做 `64–8192`
+的合理性检查；0.2.60 起要 1200×1200 就发 1200×1200，不再退成 2048×2048）；`seed` 缺省时服务端生成并回填，便于复现。
 
 ### 9.4 结果与存储
 

@@ -1742,7 +1742,7 @@ window.__ModuleLoader__.load({
 
     })
     __def__("panel/build.js", function (__req__, __exports__) {
-      const BUILD = "0.2.59"
+      const BUILD = "0.2.60"
       __exports__.BUILD = BUILD
 
     })
