@@ -165,8 +165,7 @@ function page() {
 <html lang="zh-CN"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Kmedia · React panel harness</title>
-<link rel="stylesheet" href="/panel/theme.css"/>
-<link rel="stylesheet" href="/panel/extra.css"/>
+<link rel="stylesheet" href="/panel/styles.css"/>
 <style>html,body{margin:0;height:100%;background:#0c0e11;} #root{height:100%;}
 /* ?chrome=1 fakes the host: a toolbar above the panel, and a pane that is a
    containing block (transform) — which is what stops a fixed overlay rendered

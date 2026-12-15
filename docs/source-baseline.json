@@ -1,0 +1,224 @@
+{
+    "capturedAt":  "2026-12-15",
+    "version":  "0.2.60",
+    "includes":  "hand-written runtime, panel, build and release scripts (*.js, *.mjs, *.css). Excludes generated client.js, tests, docs, JSON data, release artifacts.",
+    "totalLines":  15093,
+    "totalBytes":  618416,
+    "files":  [
+                  {
+                      "file":  "bin/kamente.js",
+                      "lines":  84,
+                      "bytes":  2744
+                  },
+                  {
+                      "file":  "client.src.js",
+                      "lines":  1145,
+                      "bytes":  50769
+                  },
+                  {
+                      "file":  "index.js",
+                      "lines":  554,
+                      "bytes":  23770
+                  },
+                  {
+                      "file":  "lib/api-client.js",
+                      "lines":  146,
+                      "bytes":  5251
+                  },
+                  {
+                      "file":  "lib/caps.js",
+                      "lines":  784,
+                      "bytes":  33099
+                  },
+                  {
+                      "file":  "lib/cleanup.js",
+                      "lines":  53,
+                      "bytes":  2864
+                  },
+                  {
+                      "file":  "lib/config.js",
+                      "lines":  283,
+                      "bytes":  11155
+                  },
+                  {
+                      "file":  "lib/ffmpeg-install.js",
+                      "lines":  394,
+                      "bytes":  18792
+                  },
+                  {
+                      "file":  "lib/ffmpeg-latest.js",
+                      "lines":  48,
+                      "bytes":  2510
+                  },
+                  {
+                      "file":  "lib/film.js",
+                      "lines":  460,
+                      "bytes":  18387
+                  },
+                  {
+                      "file":  "lib/gateway.js",
+                      "lines":  343,
+                      "bytes":  15817
+                  },
+                  {
+                      "file":  "lib/importer.js",
+                      "lines":  164,
+                      "bytes":  6058
+                  },
+                  {
+                      "file":  "lib/proxy.js",
+                      "lines":  43,
+                      "bytes":  1756
+                  },
+                  {
+                      "file":  "lib/queue.js",
+                      "lines":  490,
+                      "bytes":  16318
+                  },
+                  {
+                      "file":  "lib/server.js",
+                      "lines":  958,
+                      "bytes":  45094
+                  },
+                  {
+                      "file":  "lib/store.js",
+                      "lines":  283,
+                      "bytes":  10495
+                  },
+                  {
+                      "file":  "lib/tools.js",
+                      "lines":  399,
+                      "bytes":  18893
+                  },
+                  {
+                      "file":  "lib/update.js",
+                      "lines":  334,
+                      "bytes":  14604
+                  },
+                  {
+                      "file":  "lib/util.js",
+                      "lines":  129,
+                      "bytes":  4204
+                  },
+                  {
+                      "file":  "lib/version.js",
+                      "lines":  33,
+                      "bytes":  1539
+                  },
+                  {
+                      "file":  "panel/app.js",
+                      "lines":  132,
+                      "bytes":  4651
+                  },
+                  {
+                      "file":  "panel/bench.js",
+                      "lines":  1135,
+                      "bytes":  43282
+                  },
+                  {
+                      "file":  "panel/cards.js",
+                      "lines":  379,
+                      "bytes":  13764
+                  },
+                  {
+                      "file":  "panel/cut.js",
+                      "lines":  292,
+                      "bytes":  10536
+                  },
+                  {
+                      "file":  "panel/data.js",
+                      "lines":  405,
+                      "bytes":  19707
+                  },
+                  {
+                      "file":  "panel/extra.css",
+                      "lines":  2025,
+                      "bytes":  58872
+                  },
+                  {
+                      "file":  "panel/favorites.js",
+                      "lines":  162,
+                      "bytes":  5336
+                  },
+                  {
+                      "file":  "panel/ideas.js",
+                      "lines":  110,
+                      "bytes":  3724
+                  },
+                  {
+                      "file":  "panel/local-file.js",
+                      "lines":  51,
+                      "bytes":  2976
+                  },
+                  {
+                      "file":  "panel/overlay.js",
+                      "lines":  149,
+                      "bytes":  4767
+                  },
+                  {
+                      "file":  "panel/picker.js",
+                      "lines":  34,
+                      "bytes":  1376
+                  },
+                  {
+                      "file":  "panel/runtime.js",
+                      "lines":  83,
+                      "bytes":  3237
+                  },
+                  {
+                      "file":  "panel/settings.js",
+                      "lines":  623,
+                      "bytes":  32211
+                  },
+                  {
+                      "file":  "panel/settings-tab.js",
+                      "lines":  85,
+                      "bytes":  3113
+                  },
+                  {
+                      "file":  "panel/store.js",
+                      "lines":  339,
+                      "bytes":  12170
+                  },
+                  {
+                      "file":  "panel/theme.css",
+                      "lines":  364,
+                      "bytes":  28364
+                  },
+                  {
+                      "file":  "panel/ui.js",
+                      "lines":  347,
+                      "bytes":  13799
+                  },
+                  {
+                      "file":  "panel/update.js",
+                      "lines":  286,
+                      "bytes":  11741
+                  },
+                  {
+                      "file":  "panel/works.js",
+                      "lines":  370,
+                      "bytes":  13518
+                  },
+                  {
+                      "file":  "scripts/build-client.mjs",
+                      "lines":  188,
+                      "bytes":  7985
+                  },
+                  {
+                      "file":  "scripts/check-secrets.mjs",
+                      "lines":  210,
+                      "bytes":  10035
+                  },
+                  {
+                      "file":  "scripts/release.mjs",
+                      "lines":  158,
+                      "bytes":  7535
+                  },
+                  {
+                      "file":  "scripts/set-owner.mjs",
+                      "lines":  39,
+                      "bytes":  1598
+                  }
+              ]
+}

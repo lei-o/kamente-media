@@ -27,17 +27,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ENTRY = 'client.src.js'
 const OUT = 'client.js'
 const PLUGIN_ID = '@kamente/dsh-media-dev'
-const STYLE_FILES = { theme: 'panel/theme.css', extra: 'panel/extra.css' }
-
 const rel = (id) => id.split(path.sep).join('/')
 const toId = (abs) => rel(path.relative(ROOT, abs))
 
 async function readStyles() {
-  const out = {}
-  for (const [key, file] of Object.entries(STYLE_FILES)) {
-    out[key] = (await readFile(path.join(ROOT, file), 'utf8')).replace(/\r\n/g, '\n')
-  }
-  return out
+  return (await readFile(path.join(ROOT, 'panel/styles.css'), 'utf8')).replace(/\r\n/g, '\n')
 }
 
 /**
@@ -105,10 +99,10 @@ function resolveSpec(fromId, spec) {
   return path.posix.normalize(path.posix.join(dir, spec))
 }
 
-async function collect(entryId, styles) {
+async function collect(entryId, cssText) {
   const listed = []
   const seen = new Set()
-  const css = `export const PANEL_CSS = ${JSON.stringify(styles)}`
+  const css = `export const PANEL_CSS = ${JSON.stringify(cssText)}`
   const build = `export const BUILD = ${JSON.stringify(await readVersion())}`
   const virtual = { 'panel/css.js': css, 'panel/build.js': build }
 
@@ -177,8 +171,8 @@ function indent(text, prefix) {
 
 async function main() {
   const check = process.argv.includes('--check')
-  const styles = await readStyles()
-  const modules = await collect(ENTRY, styles)
+  const css = await readStyles()
+  const modules = await collect(ENTRY, css)
   const output = emit(modules)
   const target = path.join(ROOT, OUT)
 

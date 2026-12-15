@@ -1,140 +1,69 @@
-/**
- * Kmedia — the React workspace.
- *
- * Shell: the design's five-tab strip (作品 / 工作台 / 灵感 / 收藏 / 设置) and one
- * panel body. Each tab keeps its own state because every view stays mounted;
- * switching tabs never loses a prompt, a clip list or a running task.
- */
+// Kmedia workspace shell: five persistent views under a right-aligned top nav.
 import { h, useEffect } from './runtime.js'
 import { useWorkspace } from './store.js'
 import { Icon, IconSprite, Spinner, Button } from './ui.js'
-import { WorksTab } from './works.js'
-import { BenchTab } from './bench.js'
-import { IdeasTab } from './ideas.js'
-import { FavoritesTab } from './favorites.js'
-import { SettingsTab } from './settings-tab.js'
-import { useUpdate, VersionChip, UpdateSheet } from './update.js'
+import { Workbench } from './workbench.js'
+import { WorksTab, FavoritesTab, IdeasTab } from './works.js'
+import { SettingsTab } from './settings.js'
+import { useUpdate, UpdateSheet } from './update.js'
 
-const TABS = [
-  { id: 'work', label: '作品', icon: 'film' },
+const NAV = [
   { id: 'bench', label: '工作台', icon: 'bench' },
-  { id: 'insp', label: '灵感', icon: 'star' },
-  { id: 'fav', label: '收藏', icon: 'folder' },
-  { id: 'set', label: '设置', icon: 'gear' },
+  { id: 'work', label: '作品', icon: 'image' },
+  { id: 'insp', label: '灵感', icon: 'bulb' },
+  { id: 'fav', label: '收藏', icon: 'star' },
 ]
 
-export function App({ initialTab = 'work', initialMode = 'img', initialWorkId = null, theme = 'dark' } = {}) {
+export function App({ initialTab = 'bench', initialMode = 'img', initialWorkId = null, theme = 'dark' } = {}) {
   const ws = useWorkspace({ initialTab, initialMode, initialWorkId })
   const update = useUpdate(ws.api)
+  const missingKey = ws.phase === 'ready' && !ws.key?.configured
 
-  // Without a key the panel lands on 设置 with a banner (UI-SPEC §8).
-  const missingKey = ws.phase === 'ready' && !(ws.key && ws.key.configured)
   useEffect(() => {
     if (missingKey) ws.setTab('set')
-  }, [ws.phase])
+  }, [missingKey])
 
-  // The design's tokens live under `.kc-root`; everything the panel renders sits
-  // inside it, so none of these generic variable names leak into the host page.
-  const shell = (children) => h('div', { className: 'kc-root', 'data-theme': theme }, h(IconSprite), children)
+  const root = (children) => h('div', { className: 'kc-root', 'data-theme': theme }, h(IconSprite), children)
 
   if (ws.phase === 'loading') {
-    return shell(
-      h(
-        'div',
-        { class: 'k-boot' },
-        h(Spinner, { label: '读取配置' }),
-        h('span', null, '读取配置…'),
-      ),
-    )
+    return root(h('div', { className: 'boot' }, h(Spinner, { label: '读取配置' }), h('span', null, '正在打开工作台…')))
   }
-
   if (ws.phase === 'error') {
-    return shell(
-      h(
-        'div',
-        { class: 'k-boot' },
-        h('div', { class: 'k-boot-t' }, '本地服务没有响应'),
-        h('div', { class: 'k-muted' }, ws.error ?? ''),
-        h(Button, { onClick: () => ws.bootstrap() }, '重试'),
-      ),
+    return root(
+      h('div', { className: 'boot' },
+        h('div', { className: 'boot-title' }, '没有连接到本地服务'),
+        h('div', { className: 'boot-text' }, ws.error ?? '请确认 DeepSeek Harness 仍在运行。'),
+        h(Button, { variant: 'primary', onClick: ws.bootstrap }, '重试')),
     )
   }
 
-  return shell(
-    h(
-      'div',
-      { class: 'panel' },
-      h(
-        'div',
-        { class: 'panel-head' },
-        h(VersionChip, { update, onOpen: () => update.setOpen(true) }),
-        h(
-          'div',
-          { class: 'tabs', role: 'tablist', 'aria-label': 'Kmedia' },
-          TABS.map((entry) =>
-            h(
-              'button',
-              {
-                key: entry.id,
-                class: 'tab',
-                type: 'button',
-                role: 'tab',
-                'aria-selected': String(ws.tab === entry.id),
-                onClick: () => ws.setTab(entry.id),
-              },
-              h(Icon, { name: entry.icon }),
-              entry.label,
-            ),
-          ),
+  const views = [
+    ['work', h(WorksTab, { ws })],
+    ['bench', h(Workbench, { ws })],
+    ['insp', h(IdeasTab, { ws })],
+    ['fav', h(FavoritesTab, { ws })],
+    ['set', h(SettingsTab, { ws, update })],
+  ]
+
+  return root(
+    h('div', { className: 'shell' },
+      h('header', { className: 'topbar' },
+        h('nav', { className: 'nav', 'aria-label': 'Kmedia 导航' },
+          NAV.map((entry) => h('button', {
+            key: entry.id, type: 'button', className: 'nav-item', 'aria-current': ws.tab === entry.id ? 'page' : undefined,
+            onClick: () => ws.setTab(entry.id),
+          }, h(Icon, { name: entry.icon, size: 16 }), h('span', null, entry.label))),
+          h('button', { type: 'button', className: 'nav-item', 'aria-current': ws.tab === 'set' ? 'page' : undefined, onClick: () => ws.setTab('set') },
+            h(Icon, { name: 'gear', size: 16 }), h('span', null, '设置')),
         ),
       ),
-      missingKey
-        ? h(
-            'div',
-            { class: 'k-banner' },
-            h('span', null, '还没有配置 API Key'),
-            h(
-              'button',
-              {
-                class: 'btn',
-                type: 'button',
-                onClick: () => ws.setTab('set'),
-              },
-              '去设置',
-            ),
-          )
-        : null,
-      h(
-        'div',
-        { class: 'views' },
-        h(
-          'section',
-          { class: `view${ws.tab === 'work' ? ' is-on' : ''}`, role: 'tabpanel', 'aria-hidden': String(ws.tab !== 'work') },
-          h(WorksTab, { ws }),
-        ),
-        h(
-          'section',
-          // view-bench: 工作台要占满可视高度——结果在上、输入框贴底（见 extra.css）。
-          { class: `view view-bench${ws.tab === 'bench' ? ' is-on' : ''}`, role: 'tabpanel', 'aria-hidden': String(ws.tab !== 'bench') },
-          h(BenchTab, { ws }),
-        ),
-        h(
-          'section',
-          { class: `view${ws.tab === 'insp' ? ' is-on' : ''}`, role: 'tabpanel', 'aria-hidden': String(ws.tab !== 'insp') },
-          h(IdeasTab, { ws }),
-        ),
-        h(
-          'section',
-          { class: `view${ws.tab === 'fav' ? ' is-on' : ''}`, role: 'tabpanel', 'aria-hidden': String(ws.tab !== 'fav') },
-          h(FavoritesTab, { ws }),
-        ),
-        h(
-          'section',
-          { class: `view${ws.tab === 'set' ? ' is-on' : ''}`, role: 'tabpanel', 'aria-hidden': String(ws.tab !== 'set') },
-          h(SettingsTab, { ws }),
-        ),
+      h('main', { className: 'main' },
+        missingKey && ws.tab !== 'set'
+          ? h('div', { className: 'key-banner', role: 'status' }, h('span', null, '还没有配置 API Key，暂时不能生成。'), h(Button, { variant: 'primary', onClick: () => ws.setTab('set') }, '去设置'))
+          : null,
+        views.map(([id, view]) => h('section', { key: id, className: `view view-${id}`, hidden: ws.tab !== id, 'aria-label': id === 'set' ? '设置' : undefined }, view)),
       ),
-      update.open ? h(UpdateSheet, { update, onClose: () => update.setOpen(false) }) : null,
     ),
+    update.open ? h(UpdateSheet, { update, onClose: () => update.setOpen(false) }) : null,
   )
 }

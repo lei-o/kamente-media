@@ -7,12 +7,11 @@ ffmpeg films — usable as tools in the chat and as a panel beside it.
 
 ## What you get
 
-- **Kmedia panel** (`conversation.view`): 作品 / 工作台 / 灵感 / 收藏 / 设置,
-  rendered with the host's React inside the conversation view. The workbench has
-  three modes — 图片, 视频, 编排 — with the result on the left and the only
-  parameter form on the right. Every size is an exact pixel pair (`1280×720`),
-  durations are seconds, counts are continuous. 编排 trims each clip by start/end
-  seconds before composing.
+- **Kmedia panel** (`conversation.view`): a right-aligned top navigation row for 工作台 / 作品 / 灵感 / 收藏 / 设置
+  above a full-width, result-first canvas. The workbench has three modes — 图片, 视频, 编排. Results and the prompt
+  composer share the main column; the model and official size/duration/count controls sit in one
+  right-hand rail. 编排 shows its clip list under the result and trims each clip by start/end seconds
+  before composing. Dark and light themes follow the host.
 - **Chat cards** (`tool.call.toolview`): a finished `kamente_image`,
   `kamente_video` or `kamente_render` call shows a thumbnail, the real pixels and
   a way into the canvas instead of raw JSON.

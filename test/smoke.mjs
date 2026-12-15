@@ -225,7 +225,7 @@ await check('illegal size is rejected locally, without touching the gateway', as
   assert.equal(gateway.calls.length, before, 'gateway must not be called')
 })
 
-await check('Seedance 2.0 rejects a 10 second duration', async () => {
+await check('Seedance 2.0 accepts 4–15 seconds and rejects 16', async () => {
   const res = await api('/api/generate', {
     method: 'POST',
     body: JSON.stringify({
@@ -234,12 +234,12 @@ await check('Seedance 2.0 rejects a 10 second duration', async () => {
       prompt: '测试',
       width: 1280,
       height: 720,
-      duration: 10,
+      duration: 16,
       count: 1,
     }),
   })
   assert.equal(res.status, 400)
-  assert.match(res.body.message, /只支持 5 秒，收到 10/)
+  assert.match(res.body.message, /4–15 秒，收到 16/)
 })
 
 await check('image generation writes 4 files and one work', async () => {

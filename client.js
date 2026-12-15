@@ -22,111 +22,41 @@ window.__ModuleLoader__.load({
     }
 
     __def__("client.src.js", function (__req__, __exports__) {
-      /**
-       * Kamente Media — browser half SOURCE.
-       *
-       * `scripts/build-client.mjs` bundles this file, `panel/*.js` and the two panel
-       * stylesheets into the shipped `client.js`:
-       *
-       *   node scripts/build-client.mjs
-       *
-       * The bundle is one self-contained browser artifact, because that is the shape a
-       * DSH client plugin has: the page origin is `dsh-app://app` and nothing under a
-       * plugin HTTP route is served as an ES module, so a client half cannot pull its
-       * own files in at runtime.
-       */
-
+      // Kmedia browser entry. scripts/build-client.mjs bundles this and panel/* into one client.js.
       const { setRuntime } = __req__('panel/runtime.js')
-      const { createApi, shelfOptions } = __req__('panel/data.js')
+      const { createApi, shelfOptions, isPlayable, mainFiles, posterUrl, sizeText } = __req__('panel/data.js')
       const { PANEL_CSS } = __req__('panel/css.js')
-      const { BUILD } = __req__('panel/build.js')
       const { App } = __req__('panel/app.js')
       const { SettingsForm } = __req__('panel/settings.js')
       const { PreviewLayer } = __req__('panel/overlay.js')
-      const { Lightbox, isPlayable } = __req__('panel/cards.js')
-      const { IconSprite } = __req__('panel/ui.js')
+      const { Lightbox, IconSprite } = __req__('panel/ui.js')
 
       const BACKEND = '/kamente-media/api'
-
-      /**
-       * The client-half's own elements: `React.createElement` straight from the host
-       * module table, so registration wrappers and error screens never depend on the
-       * panel runtime being initialised yet.
-       */
-      function h(type, props, ...children) {
+      const h = (type, props, ...children) => {
         const React = require('react')
-        return children.length === 0 ? React.createElement(type, props) : React.createElement(type, props, ...children)
+        return children.length ? React.createElement(type, props, ...children) : React.createElement(type, props)
       }
 
       const TEXT = {
-        zh: {
-          summary: '配置网关地址、模型和 API Key。',
-          viewLabel: 'Kmedia',
-          pageTitle: 'Kmedia',
-          pageHint: '在这里配置中转网关、API Key 与默认模型；保存后工具立刻生效。',
-          boot: '启动中…',
-          loadFailed: 'Kmedia 没有加载出来',
-          loadFailedHint: '面板初始化失败；本地服务或代理不可用时也会出现在这里。',
-          retry: '重试',
-          toolPending: '生成中',
-          toolFailed: '生成失败',
-          toolOpen: '打开 Kmedia',
-          toolDownload: '下载',
-          toolWorks: '作品',
-          toolPreview: '点击预览大图',
-          previewDialog: '图片预览',
-          previewClose: '关闭预览',
-        },
-        en: {
-          summary: 'Configure the gateway, models and API key.',
-          viewLabel: 'Kmedia',
-          pageTitle: 'Kmedia',
-          pageHint: 'Configure the gateway, API key and default models here; saved changes apply immediately.',
-          boot: 'Starting…',
-          loadFailed: 'Kmedia did not load',
-          loadFailedHint: 'Panel initialisation failed; a missing local service or proxy shows up here too.',
-          retry: 'Retry',
-          toolPending: 'generating',
-          toolFailed: 'Generation failed',
-          toolOpen: 'Open Kmedia',
-          toolDownload: 'Download',
-          toolWorks: 'Works',
-          toolPreview: 'Click to preview',
-          previewDialog: 'Image preview',
-          previewClose: 'Close preview',
-        },
+        zh: { summary: '配置网关地址、模型和 API Key。', viewLabel: 'Kmedia', boot: '启动中…', loadFailed: 'Kmedia 没有加载出来', loadFailedHint: '面板初始化失败；本地服务或代理不可用时也会出现在这里。', toolPending: '生成中', toolFailed: '生成失败', toolDownload: '下载', toolWorks: '作品', toolPreview: '点击预览大图', previewDialog: '图片预览', previewClose: '关闭预览' },
+        en: { summary: 'Configure the gateway, models and API key.', viewLabel: 'Kmedia', boot: 'Starting…', loadFailed: 'Kmedia did not load', loadFailedHint: 'Panel initialisation failed; a missing local service or proxy shows up here too.', toolPending: 'Generating', toolFailed: 'Generation failed', toolDownload: 'Download', toolWorks: 'Works', toolPreview: 'Click to preview', previewDialog: 'Image preview', previewClose: 'Close preview' },
       }
-
-      function translateWith(translate) {
-        return (key) => {
-          if (typeof translate === 'function') {
-            try {
-              const value = translate(key)
-              if (typeof value === 'string' && value !== key && value !== '') return value
-            } catch {
-              /* fall through to the built-in dictionary */
-            }
-          }
-          return TEXT.zh[key] ?? key
+      const translateWith = (translate) => (key) => {
+        if (typeof translate === 'function') {
+          try {
+            const value = translate(key)
+            if (typeof value === 'string' && value && value !== key) return value
+          } catch { /* fall back to the built-in dictionary */ }
         }
+        return TEXT.zh[key] ?? key
       }
 
-      /**
-       * The workspace: one API client for the proxy and the host React instance, wired
-       * into the panel modules' runtime bridge. Built once, on first use.
-       */
       let panelRuntime = null
-
       function panel() {
         const React = require('react')
         if (!panelRuntime) {
-          // A floating layer (preview, sheets) is portalled to <body> so the host's
-          // pane cannot clip it: `position: fixed` is only window-fixed when no
-          // ancestor transforms or clips it. The host hands us its react-dom too.
           const ReactDOM = require('react-dom')
           const api = createApi({ baseUrl: BACKEND, token: '' })
-          // 设置页保存后把同一份 config 推回胶囊的缓存：开关关/开、模型改没改，
-          // 输入框那边立刻跟上，不用等下一次窗口可见。
           const rawSaveConfig = api.saveConfig
           api.saveConfig = async (payload) => {
             const body = await rawSaveConfig(payload)
@@ -134,703 +64,327 @@ window.__ModuleLoader__.load({
             return body
           }
           setRuntime({ React, ReactDOM, api, embed: true })
-          panelRuntime = { React, App, SettingsForm, api }
+          panelRuntime = { React, ReactDOM, api }
         }
         return panelRuntime
       }
 
-      /** The panel styles are bundled as text and mounted under the host document. */
       function usePanelStyles(enabled) {
         const React = require('react')
         React.useEffect(() => {
-          if (!enabled) return undefined
-          const nodes = []
-          for (const [key, text] of Object.entries(PANEL_CSS)) {
-            const tag = `style[data-kamente="panel-${key}"]`
-            if (document.querySelector(tag)) continue
-            const style = document.createElement('style')
-            style.dataset.kamente = `panel-${key}`
-            style.textContent = text
-            document.head.appendChild(style)
-            nodes.push(style)
+          if (!enabled || typeof document === 'undefined') return undefined
+          let node = document.querySelector('style[data-kamente="panel"]')
+          if (!node) {
+            node = document.createElement('style')
+            node.dataset.kamente = 'panel'
+            document.head.appendChild(node)
           }
-          return () => nodes.forEach((node) => node.remove())
+          // Hot module reload can keep the old tag: always replace it with this bundle's CSS.
+          node.textContent = PANEL_CSS
+          return undefined
         }, [enabled])
       }
 
       function Failure({ t, message }) {
-        return h(
-          'div',
-          {
-            style: {
-              height: '100%',
-              minHeight: '320px',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '10px',
-              padding: '24px',
-              color: 'var(--dsw-alias-label-secondary, #6b7280)',
-              fontSize: '13px',
-              textAlign: 'center',
-            },
-          },
-          h('div', { style: { fontWeight: 600, color: 'var(--dsw-alias-label-primary, #1f2328)' } }, t('loadFailed')),
-          h('div', null, t('loadFailedHint')),
-          message ? h('div', { style: { fontSize: '12px', opacity: 0.7, maxWidth: '520px' } }, message) : null,
-        )
+        return h('div', { className: 'kc-root', style: { height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24, textAlign: 'center' } },
+          h('strong', { style: { fontSize: 17 } }, t('loadFailed')),
+          h('span', { style: { color: 'var(--text-2)' } }, t('loadFailedHint')),
+          message ? h('code', { style: { maxWidth: 520, fontSize: 12, color: 'var(--text-3)', overflowWrap: 'anywhere' } }, message) : null)
       }
 
-      /** Host light/dark, so the canvas uses its own tokens in the right theme. */
       function hostTheme() {
         const attr = document.documentElement.getAttribute('data-theme')
         if (attr === 'dark' || attr === 'light') return attr
-        try {
-          const bg = getComputedStyle(document.body).backgroundColor
-          const match = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(bg)
-          if (match) {
-            const luminance = (Number(match[1]) + Number(match[2]) + Number(match[3])) / 3
-            return luminance < 128 ? 'dark' : 'light'
-          }
-        } catch {
-          /* fall through */
-        }
+        const match = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(document.body).backgroundColor)
+        if (match) return (Number(match[1]) + Number(match[2]) + Number(match[3])) / 3 < 128 ? 'dark' : 'light'
         return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
       }
 
-      function useHostTheme() {
+      function useHostTheme(props) {
         const React = require('react')
-        const [theme, setTheme] = React.useState(hostTheme)
+        const useHostThemeHook = typeof props?.useTheme === 'function' ? props.useTheme : null
+        const scheme = useHostThemeHook ? useHostThemeHook()?.active?.colorScheme : null
+        const fromHost = scheme === 'light' || scheme === 'dark' ? scheme : null
+        const [theme, setTheme] = React.useState(fromHost ?? hostTheme)
         React.useEffect(() => {
+          if (fromHost) return undefined
           const observer = new MutationObserver(() => setTheme(hostTheme()))
           observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] })
           return () => observer.disconnect()
-        }, [])
-        return theme
+        }, [fromHost])
+        return fromHost ?? theme
       }
 
-      /** The conversation view: the React workspace, sized by the panel slot. */
       function MediaView(props) {
         const t = translateWith(props.t)
-        const theme = useHostTheme()
-
-        let ready = null
+        const theme = useHostTheme(props)
+        let ready = true
         let failure = null
-        try {
-          ready = panel()
-        } catch (error) {
-          failure = String(error?.message ?? error)
-          console.error('[kamente] panel init failed:', error)
-        }
-
-        usePanelStyles(ready !== null)
-
-        if (failure) return h(Failure, { t, message: failure })
-        return h(
-          'div',
-          { style: { height: '100%', minHeight: '480px', display: 'flex', flexDirection: 'column', overflow: 'hidden' } },
-          h(ready.App, { initialTab: 'work', initialMode: 'img', theme }),
-        )
+        try { panel() } catch (error) { ready = false; failure = String(error?.message ?? error) }
+        usePanelStyles(ready)
+        if (!ready) return h(Failure, { t, message: failure })
+        return h('div', { 'data-conversation-composer-overlay': '', style: { height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } }, h(App, { initialTab: 'bench', initialMode: 'img', theme }))
       }
 
-      // ------------------------------------------------------------- settings row
-
-      /**
-       * The plugin page's configuration row: fetches config + caps, then renders the
-       * exact SettingsForm the panel's 设置 tab renders (DEV-SPEC M13).
-       */
       function SettingsMount(props) {
         const React = require('react')
         const t = translateWith(props.t)
-        const { api, SettingsForm: Form } = panel()
+        const theme = useHostTheme(props)
+        const { api } = panel()
         const [state, setState] = React.useState({ phase: 'loading' })
         const [draft, setDraft] = React.useState(null)
         const [busy, setBusy] = React.useState(null)
-
         React.useEffect(() => {
           let alive = true
           Promise.all([api.config(), api.caps(), api.ffmpeg().catch(() => null)])
             .then(([configBody, capsBody, ffmpegBody]) => {
               if (!alive) return
               setDraft(configBody.config)
-              setState({
-                phase: 'ready',
-                key: configBody.key,
-                saved: configBody.config,
-                caps: capsBody,
-                ffmpeg: ffmpegBody,
-                outputPath: configBody.outputDir ?? '',
-              })
+              setState({ phase: 'ready', key: configBody.key, saved: configBody.config, caps: capsBody, ffmpeg: ffmpegBody, outputPath: configBody.outputDir ?? '' })
             })
-            .catch((error) => {
-              if (alive) setState({ phase: 'error', error: String(error?.message ?? error) })
-            })
-          return () => {
-            alive = false
-          }
+            .catch((error) => alive && setState({ phase: 'error', error: String(error?.message ?? error) }))
+          return () => { alive = false }
         }, [])
-
         usePanelStyles(state.phase === 'ready')
-
-        if (props.view === 'summary') {
-          return h('div', { style: { color: 'var(--dsw-alias-label-secondary, #6b7280)', fontSize: '13px' } }, t('summary'))
-        }
-        if (state.phase === 'loading') {
-          return h('div', { style: { color: 'var(--dsw-alias-label-secondary, #6b7280)', fontSize: '13px' } }, t('boot'))
-        }
+        if (props.view === 'summary') return h('div', { style: { color: 'var(--dsw-alias-label-secondary,#6b7280)', fontSize: 13 } }, t('summary'))
+        if (state.phase === 'loading') return h('div', { style: { color: 'var(--dsw-alias-label-secondary,#6b7280)', fontSize: 13 } }, t('boot'))
         if (state.phase === 'error') return h(Failure, { t, message: state.error })
-
         const dirty = JSON.stringify(draft) !== JSON.stringify(state.saved)
-
-        return h(
-          'div',
-          { className: 'kc-root', 'data-theme': 'dark', style: { padding: '4px 0 8px' } },
-          h(Form, {
-            value: draft,
-            caps: state.caps,
-            keyState: state.key,
-            ffmpeg: state.ffmpeg,
-            outputPath: state.outputPath,
-            busy,
-            dirty,
-            compact: true,
+        const patchState = (patch) => setState((current) => ({ ...current, ...patch }))
+        return h('div', { className: 'kc-root', 'data-theme': theme, style: { height: 'auto', overflow: 'visible', padding: '4px 0 8px' } },
+          h(SettingsForm, {
+            value: draft, caps: state.caps, keyState: state.key, ffmpeg: state.ffmpeg, outputPath: state.outputPath, compact: true, busy, dirty,
             onChange: (patch) => setDraft((current) => ({ ...current, ...patch })),
             onSave: async (payload) => {
               setBusy('save')
               try {
                 const body = await api.saveConfig(payload)
                 setDraft(body.config)
-                setState((current) => ({
-                  ...current,
-                  key: body.key,
-                  saved: body.config,
-                  outputPath: body.outputDir ?? current.outputPath,
-                }))
-                // The caller reports `patch.ok === false` as "重开窗口后同步" rather
-                // than a bare 已保存 (see panel/settings.js).
+                patchState({ key: body.key, saved: body.config, outputPath: body.outputDir ?? state.outputPath })
                 return body
-              } finally {
-                setBusy(null)
-              }
+              } finally { setBusy(null) }
             },
             onTest: (payload) => api.test(payload),
             onRevealKey: () => api.revealKey(),
-            onInstallFfmpeg: async () => {
-              setBusy('install')
-              try {
-                const body = await api.installFfmpeg()
-                if (body?.install) setState((current) => ({ ...current, ffmpeg: { ...(current.ffmpeg ?? {}), install: body.install } }))
-                return body
-              } finally {
-                setBusy(null)
-              }
-            },
-            onFfmpegStatus: async () => {
-              const body = await api.ffmpeg()
-              setState((current) => ({ ...current, ffmpeg: body }))
+            onRevealOutput: () => api.revealOutput(),
+            onClearKey: async () => { setBusy('clear'); try { const body = await api.saveConfig({ clearApiKey: true }); patchState({ key: body.key }) } finally { setBusy(null) } },
+            onRefreshCaps: async () => { setBusy('caps'); try { const body = await api.refreshCaps(); patchState({ caps: body }); return body } finally { setBusy(null) } },
+            onDeleteWorks: async () => {
+              const body = await api.deleteOutputDir()
+              if (body?.ok !== false) window.dispatchEvent(new Event('kamente:output-cleared'))
               return body
             },
-            onClearKey: async () => {
-              setBusy('clear')
-              try {
-                const body = await api.saveConfig({ clearApiKey: true })
-                setState((current) => ({ ...current, key: body.key }))
-              } finally {
-                setBusy(null)
-              }
-            },
-            onRefreshCaps: async () => {
-              setBusy('caps')
-              try {
-                const body = await api.refreshCaps()
-                setState((current) => ({ ...current, caps: body }))
-                return body
-              } finally {
-                setBusy(null)
-              }
-            },
-            onRevealOutput: () => api.revealOutput(),
-          }),
-        )
+            onInstallFfmpeg: async () => { setBusy('install'); try { const body = await api.installFfmpeg(); if (body?.install) patchState({ ffmpeg: { ...(state.ffmpeg ?? {}), install: body.install } }); return body } finally { setBusy(null) } },
+            onFfmpegStatus: async () => { const body = await api.ffmpeg(); patchState({ ffmpeg: body }); return body },
+          }))
       }
 
-      // ------------------------------------------------------------- tool cards
-
+      // --- Chat tool cards ---------------------------------------------------------
       const workCache = new Map()
-
+      const workInflight = new Map()
       function readArgs(block) {
-        if (!block) return null
-        return block.args ?? block.arguments ?? block.input ?? block.parameters ?? null
+        return block ? block.args ?? block.arguments ?? block.input ?? block.parameters ?? null : null
       }
-
       function readResult(block) {
         if (!block) return null
-        const parse = (text) => {
-          try {
-            return JSON.parse(text)
-          } catch {
-            return null
-          }
-        }
-        // DSH 的 settled 块是 ToolResultNode（`{ kind:'tool-result', content, isError }`）：
-        // 工具返回的 JSON 是 `content` 数组里的 text 块，不在 `result` 字段上。只认
-        // `raw.content` 会把整个数组当成结果对象，`ok` 永远是 undefined。
-        const parts = Array.isArray(block.content)
-          ? block.content
-          : Array.isArray(block.result?.content) ? block.result.content : null
+        const parse = (text) => { try { return JSON.parse(text) } catch { return null } }
+        const parts = Array.isArray(block.content) ? block.content : Array.isArray(block.result?.content) ? block.result.content : null
         if (parts) {
           const text = parts.find((item) => item?.type === 'text')?.text
           return text ? parse(text) : null
         }
         const raw = block.result ?? block.output ?? block.value ?? null
         if (!raw) return null
-        if (typeof raw === 'string') return parse(raw)
-        return typeof raw === 'object' ? raw : null
+        return typeof raw === 'string' ? parse(raw) : typeof raw === 'object' ? raw : null
       }
-
-      function useWork(workId) {
-        const React = require('react')
-        const [work, setWork] = React.useState(workId ? workCache.get(workId) ?? null : null)
-        React.useEffect(() => {
-          if (!workId || workCache.has(workId)) return undefined
-          let alive = true
-          loadWork(workId).then((next) => {
-            if (alive && next) setWork(next)
-          })
-          return () => {
-            alive = false
-          }
-        }, [workId])
-        return workId ? workCache.get(workId) ?? work : null
-      }
-
-      /**
-       * One fetch per work id, shared by the card that draws it and by a click that
-       * arrives before the card's own fetch has settled.
-       *
-       * The thumbnail is drawn from the tool result's `workId` while the full work
-       * (files, download URLs) comes from `/works/:id`. Clicking "the image" a moment
-       * after the card appears used to be a click on nothing: the preview needs the
-       * files, and the files were not there yet. The click now waits for the same
-       * request instead of doing nothing.
-       */
-      const workInflight = new Map()
-
-      function loadWork(workId) {
-        if (!workId) return Promise.resolve(null)
-        const cached = workCache.get(workId)
-        if (cached) return Promise.resolve(cached)
-        const pending = workInflight.get(workId)
-        if (pending) return pending
-        const request = fetch(`${BACKEND}/works/${encodeURIComponent(workId)}`)
-          .then((res) => (res.ok ? res.json() : null))
-          .then((body) => {
-            if (body?.work) workCache.set(workId, body.work)
-            return body?.work ?? null
-          })
-          .catch(() => null)
-          .finally(() => {
-            workInflight.delete(workId)
-          })
-        workInflight.set(workId, request)
+      function loadWork(id) {
+        if (!id) return Promise.resolve(null)
+        if (workCache.has(id)) return Promise.resolve(workCache.get(id))
+        if (workInflight.has(id)) return workInflight.get(id)
+        const request = fetch(`${BACKEND}/works/${encodeURIComponent(id)}`).then((res) => res.ok ? res.json() : null).then((body) => {
+          if (body?.work) workCache.set(id, body.work)
+          return body?.work ?? null
+        }).catch(() => null).finally(() => workInflight.delete(id))
+        workInflight.set(id, request)
         return request
       }
+      function useWork(id) {
+        const React = require('react')
+        const [work, setWork] = React.useState(id ? workCache.get(id) ?? null : null)
+        React.useEffect(() => {
+          if (!id || workCache.has(id)) return undefined
+          let alive = true
+          loadWork(id).then((next) => { if (alive && next) setWork(next) })
+          return () => { alive = false }
+        }, [id])
+        return id ? workCache.get(id) ?? work : null
+      }
 
-      const TOOL_STYLE_ID = 'kamente-toolcard-style'
-      const TOOL_CSS = `
-        .kc-tool{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--dsw-alias-border-l2,#d0d7de);border-radius:10px;background:var(--dsw-alias-bg-layer-1,#fff);min-width:0}
-        .kc-tool-open{cursor:pointer}
-        .kc-tool-open:hover{border-color:var(--dsw-alias-border-l3,#b6c2cf)}
-        /* 缩略图是一枚真正的按钮：点它就是「看大图」。按钮的默认样式要全部清掉，
-           否则 96×54 的框里会多出内边距和描边，缩略图被压扁。 */
-        .kc-tool-thumb{position:relative;width:96px;height:54px;flex:none;padding:0;border:0;border-radius:6px;overflow:hidden;background:var(--dsw-alias-bg-layer-3,#eceff3);display:grid;place-items:center;font:inherit;color:inherit}
-        .kc-tool-thumb:not(:disabled){cursor:zoom-in}
-        .kc-tool-thumb:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4c78ff);outline-offset:2px}
-        .kc-tool-thumb img{width:100%;height:100%;object-fit:cover;display:block}
-        /* 悬停时才浮出来的放大镜：平时不遮住画面，鼠标一上去就说明「这里能点」。 */
-        .kc-tool-zoom{position:absolute;inset:0;display:grid;place-items:center;background:rgba(8,10,13,.44);color:#fff;opacity:0;transition:opacity .12s;pointer-events:none}
-        .kc-tool-thumb:hover .kc-tool-zoom,.kc-tool-thumb:focus-visible .kc-tool-zoom{opacity:1}
-        .kc-tool-wait{font-size:11px;opacity:.6}
-        .kc-tool-body{min-width:0;display:flex;flex-direction:column;gap:2px}
-        .kc-tool-title{font-size:12.5px;color:var(--dsw-alias-label-primary,#1f2328);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        .kc-tool-meta{font-size:11.5px;color:var(--dsw-alias-label-secondary,#6b7280)}
-        .kc-tool-acts{margin-left:auto;display:flex;gap:6px;flex:none}
-        .kc-tool-acts a{font-size:12px;color:var(--dsw-alias-brand-primary,#2f6fed);text-decoration:none;padding:4px 8px;border-radius:6px;border:1px solid var(--dsw-alias-border-l2,#d0d7de);white-space:nowrap}
-        .kc-tool-acts a:hover{background:var(--dsw-alias-bg-layer-2,#f7f8fa)}
-        .kc-tool-err{color:var(--dsw-alias-state-error-primary,#cf222e);font-size:12px}
-      `
+      const HOST_CSS = [
+        '.km-tool{display:flex;gap:10px;align-items:center;min-width:0;padding:8px 10px;border:1px solid var(--dsw-alias-border-l2,#d0d7de);border-radius:10px;background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#1f2328)}',
+        '.km-tool-thumb{position:relative;width:96px;height:54px;flex:none;display:grid;place-items:center;padding:0;border:0;border-radius:6px;overflow:hidden;background:var(--dsw-alias-bg-layer-3,#eceff3);color:inherit}',
+        '.km-tool-thumb:not(:disabled){cursor:zoom-in}.km-tool-thumb img{width:100%;height:100%;object-fit:cover;display:block}',
+        '.km-tool-zoom{position:absolute;inset:0;display:grid;place-items:center;background:rgba(8,10,13,.45);color:#fff;opacity:0;transition:opacity .12s;pointer-events:none}.km-tool-thumb:hover .km-tool-zoom,.km-tool-thumb:focus-visible .km-tool-zoom{opacity:1}',
+        '.km-tool-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}.km-tool-title{overflow:hidden;font-size:12.5px;white-space:nowrap;text-overflow:ellipsis}.km-tool-meta{color:var(--dsw-alias-label-secondary,#6b7280);font-size:11.5px}',
+        '.km-tool-acts{display:flex;flex:none;gap:6px}.km-tool-acts a{padding:4px 8px;border:1px solid var(--dsw-alias-border-l2,#d0d7de);border-radius:6px;color:var(--dsw-alias-brand-primary,#2f6fed);font-size:12px;text-decoration:none;white-space:nowrap}.km-tool-acts a:hover{background:var(--dsw-alias-bg-layer-2,#f7f8fa)}.km-tool-wait{opacity:.6;font-size:11px}.km-tool-err{color:var(--dsw-alias-state-error-primary,#cf222e);font-size:12px}',
+        '.kc-shot-caption{position:fixed;left:50%;bottom:8px;z-index:1001;display:flex;align-items:flex-start;gap:8px;max-width:min(760px,calc(100vw - 96px));padding:3px 12px 4px;border-radius:12px;background:rgba(8,10,13,.72);color:#eef1f5;font:400 12px/18px inherit;transform:translateX(-50%);pointer-events:none}',
+        '.kc-shot-caption .p{min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}.kc-shot-caption .m{flex:none;color:#a9b3c0;white-space:nowrap}body:has(.kc-shot-caption) [role="dialog"][aria-modal="true"]:not(.k-lb-box) div:has(>img){padding-bottom:96px}',
+        '.km-pill-wrap{position:relative;display:inline-flex;align-items:center}.km-pill-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--dsw-radius-sm,8px);background:transparent;color:var(--dsw-alias-label-secondary,#4b5563);cursor:pointer;transition:background .12s,color .12s}',
+        '.km-pill-btn:hover:not(:disabled),.km-pill-btn.open{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));color:var(--dsw-alias-label-primary,#111827)}.km-pill-btn:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#4c78ff));outline-offset:1px}',
+        '.km-pill-menu{position:fixed;z-index:1000;box-sizing:border-box;width:188px;max-width:calc(100vw - 24px);max-height:min(360px,calc(100vh - 48px));overflow:auto;padding:4px;border:0;border-radius:var(--dsw-radius-lg,16px);background:var(--dsw-alias-bg-layer-3,#fff);box-shadow:0 0 0 1px rgba(15,23,42,.06),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05);color:var(--dsw-alias-label-primary,#111827)}',
+        '.km-pill-hd{display:flex;align-items:baseline;gap:6px;padding:8px 8px 3px;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:12px;line-height:18px}.km-pill-hd small{margin-left:auto;color:var(--dsw-alias-label-caption,#9ca3af)}',
+        '.km-pill-opt{display:flex;align-items:center;gap:6px;width:100%;min-height:34px;padding:5px 7px;border:0;border-radius:var(--dsw-radius-md,12px);background:none;font:inherit;font-size:13px;line-height:18px;text-align:left;cursor:pointer}.km-pill-opt:hover:not(:disabled),.km-pill-opt:focus-visible{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));outline:none}.km-pill-opt:disabled{opacity:.55}',
+        '.km-pill-name{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.km-pill-tick{width:14px;height:14px;flex:none}.km-pill-spin{width:13px;height:13px;flex:none;border-radius:50%;border:1.5px solid var(--dsw-alias-border-l2,#e5e7eb);border-top-color:var(--dsw-alias-state-business-primary,#4c78ff);animation:km-pill-spin .7s linear infinite}@keyframes km-pill-spin{to{transform:rotate(360deg)}}.km-pill-err{margin:3px;padding:6px 7px;border-radius:8px;background:rgba(239,68,68,.08);color:var(--dsw-alias-state-error-primary,#ef4444);font-size:11px;line-height:16px;word-break:break-all}',
+      ].join('\n')
 
-      function ToolStyles() {
-        return h('style', { id: TOOL_STYLE_ID, dangerouslySetInnerHTML: { __html: TOOL_CSS } })
+      function ensureHostStyle() {
+        if (typeof document === 'undefined' || document.getElementById('kamente-host-style')) return
+        const style = document.createElement('style')
+        style.id = 'kamente-host-style'
+        style.textContent = HOST_CSS
+        document.head.appendChild(style)
       }
 
       function ZoomIcon() {
-        return h(
-          'svg',
-          {
-            width: 16,
-            height: 16,
-            viewBox: '0 0 24 24',
-            fill: 'none',
-            stroke: 'currentColor',
-            strokeWidth: 1.8,
-            strokeLinecap: 'round',
-            strokeLinejoin: 'round',
-            'aria-hidden': 'true',
-          },
-          h('circle', { cx: '10.5', cy: '10.5', r: '6.5' }),
-          h('path', { d: 'M15.4 15.4 21 21' }),
-          h('path', { d: 'M10.5 7.5v6M7.5 10.5h6' }),
-        )
+        return h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', 'aria-hidden': 'true' }, h('circle', { cx: 10.5, cy: 10.5, r: 6.5 }), h('path', { d: 'M15.4 15.4 21 21M10.5 7.5v6M7.5 10.5h6' }))
       }
 
-      function ToolWorkCard({ t, args, result, phase, block }) {
+      function ToolWorkCard({ t, args, result, block }) {
+        ensureHostStyle()
         const workId = result?.workId ?? null
         const work = useWork(workId)
-        const poster = work?.poster?.url ?? (work?.kind === 'image' ? work?.files?.[0]?.url : '') ?? ''
+        const poster = work?.poster?.url ?? work?.files?.find((file) => file.url)?.url ?? ''
         const prompt = work?.prompt ?? args?.prompt ?? ''
         const parts = []
-        if (work?.params?.width) parts.push(`${work.params.width}×${work.params.height}`)
-        else if (args?.width) parts.push(`${args.width}×${args.height}`)
+        if (work?.params?.width) parts.push(sizeText(work.params.width, work.params.height))
+        else if (args?.width) parts.push(`${args.width}×${args.height || ''}`)
         if (work?.durationSec) parts.push(`${Number(work.durationSec).toFixed(1)} 秒`)
-        if (work?.kind === 'image' && work?.files?.length) parts.push(`${work.files.filter((f) => f.role === 'main').length} 张`)
-        // Failure has exactly two sources: the tool's own structured `ok:false`, or the
-        // host marking the call as errored. "Result exists but is not ok:true" is not a
-        // failure signal — a settled block always exists, so that test fired on success.
         const failed = result?.ok === false || block?.isError === true
-        // A card is previewable as soon as it knows its work id: the work itself (and
-        // the file URLs the enlarged view needs) may still be in flight, and `preview`
-        // waits for that same request instead of swallowing the click.
         const previewable = !failed && Boolean(workId)
-
         const preview = () => {
           if (!previewable) return
           const ready = work ?? workCache.get(workId)
-          if (ready) {
-            openShot(ready)
-            return
-          }
-          loadWork(workId).then((next) => {
-            if (next) openShot(next)
-          })
+          if (ready) return openShot(ready)
+          loadWork(workId).then((next) => next && openShot(next))
         }
-
-        return h(
-          'div',
-          {
-            className: `kc-tool${previewable ? ' kc-tool-open' : ''}`,
-            onClick: previewable ? preview : undefined,
-          },
-          h(ToolStyles),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'kc-tool-thumb',
-              // 没有可预览的文件时按钮只是画面，不承诺能点。
-              title: previewable ? t('toolPreview') : undefined,
-              'aria-label': previewable ? t('toolPreview') : undefined,
-              disabled: !previewable,
-              onClick: previewable ? preview : undefined,
-            },
-            poster ? h('img', { src: poster, alt: '' }) : h('span', { className: 'kc-tool-wait' }, t('toolPending')),
-            poster && previewable ? h('span', { className: 'kc-tool-zoom', 'aria-hidden': 'true' }, h(ZoomIcon)) : null,
-          ),
-          h(
-            'div',
-            { className: 'kc-tool-body' },
-            h('div', { className: 'kc-tool-title' }, failed ? result?.message ?? t('toolFailed') : prompt || t('toolPending')),
-            h('div', { className: 'kc-tool-meta' }, failed ? '' : parts.join(' · ')),
-          ),
-          h(
-            'div',
-            { className: 'kc-tool-acts' },
-            // 不再渲染 `openUrl`：本地服务那个端口只提供 API，链接落到一张说明页，
-            // 点开等于没打开。作品在 Kmedia 面板里看，工具卡只留缩略图和下载。
-            // 下载不该顺手弹出预览：卡片整行都能点，这里必须拦住冒泡。
-            work?.files?.[0]?.downloadUrl
-              ? h(
-                  'a',
-                  {
-                    href: work.files[0].downloadUrl,
-                    download: true,
-                    onClick: (event) => event.stopPropagation(),
-                  },
-                  t('toolDownload'),
-                )
-              : null,
-          ),
-        )
+        return h('div', { className: 'km-tool' },
+          h('button', { type: 'button', className: 'km-tool-thumb', 'aria-label': previewable ? t('toolPreview') : undefined, title: previewable ? t('toolPreview') : undefined, disabled: !previewable, onClick: preview },
+            poster ? h('img', { src: poster, alt: '' }) : h('span', { className: 'km-tool-wait' }, t('toolPending')),
+            poster && previewable ? h('span', { className: 'km-tool-zoom', 'aria-hidden': 'true' }, h(ZoomIcon)) : null),
+          h('div', { className: 'km-tool-body' },
+            h('div', { className: `km-tool-title${failed ? ' km-tool-err' : ''}` }, failed ? result?.message ?? t('toolFailed') : prompt || t('toolPending')),
+            failed ? null : h('div', { className: 'km-tool-meta' }, parts.join(' · '))),
+          h('div', { className: 'km-tool-acts' },
+            work?.files?.[0]?.downloadUrl ? h('a', { href: work.files[0].downloadUrl, download: true, onClick: (event) => event.stopPropagation() }, t('toolDownload')) : null))
       }
 
       function ToolWorksCard({ t, result }) {
+        ensureHostStyle()
         const items = Array.isArray(result?.items) ? result.items : []
         const first = items[0] ?? result?.work ?? null
-        return h(
-          'div',
-          { className: 'kc-tool' },
-          h(ToolStyles),
-          h(
-            'div',
-            { className: 'kc-tool-body' },
-            h('div', { className: 'kc-tool-title' }, first?.prompt || t('toolWorks')),
-            h('div', { className: 'kc-tool-meta' }, items.length ? `${items.length} 条` : ''),
-          ),
-        )
+        return h('div', { className: 'km-tool' }, h('div', { className: 'km-tool-body' },
+          h('div', { className: 'km-tool-title' }, first?.prompt || t('toolWorks')),
+          h('div', { className: 'km-tool-meta' }, items.length ? `${items.length} 条作品` : '')))
       }
 
       function makeToolView(kind) {
         return function ToolView(props) {
           const t = translateWith()
-          const args = readArgs(props.block)
           const result = readResult(props.block)
-          if (kind === 'works') return h(ToolWorksCard, { t, result })
-          return h(ToolWorkCard, { t, args, result, phase: props.phase, block: props.block })
+          return kind === 'works' ? h(ToolWorksCard, { t, result }) : h(ToolWorkCard, { t, args: readArgs(props.block), result, block: props.block })
         }
       }
 
-      // ------------------------------------------------- chat card enlarged view
-      //
-      // 聊天卡片的放大预览用宿主自己的 `ImageLightbox`（`@deepseek-ai/dsh-client-ui-
-      // primitives`，消息图片、草稿附件点开的就是它），而不是 Kmedia 面板那盏作品
-      // 查看器。原因很简单：聊天里点一张图，用户要的是「看这张图」，不是「进作品
-      // 查看器」——宿主那盏只有图、蒙版和一枚圆形关闭键，材质（蒙版色、模糊、圆角、
-      // 浮起阴影）全部来自主题 token，宿主换主题、改版都跟着走。
-      //
-      // 它能被 require，是因为 ui-primitives 在页面的静态模块表里
-      // （web 端 `staticModules`：react / react-dom / ui-slots / dsh-client-store /
-      // ui-primitives …），插件的 `require` 运行时按「静态模块 → 已注册 factory →
-      // 已物化模块」解析，没有白名单。宿主没装这个模块的老版本会落到下面自己的
-      // Lightbox，所以这里必须留一条退路，而不是硬依赖。
-      //
-      // 视频借不了：宿主那盏只画 `<img>`，`.mp4` 塞进 img 是一片空白。所以视频仍是
-      // Kmedia 自己的播放灯箱。
-      //
-      // The store is module-local: the panel's `viewing` state stays untouched, so a
-      // preview opened from a chat card can never clear one opened in the canvas.
-
+      // --- Chat image preview lives in the host-wide layer too ---------------------
       let shotWork = null
       const shotListeners = new Set()
-
-      function emitShot() {
-        for (const listener of shotListeners) {
-          try {
-            listener(shotWork)
-          } catch {
-            /* one listener must not keep the others from repainting */
-          }
-        }
-      }
-
+      const emitShot = () => { for (const listener of shotListeners) { try { listener(shotWork) } catch { /* keep other listeners alive */ } } }
       function useShotWork() {
         const React = require('react')
         const [value, setValue] = React.useState(shotWork)
         React.useEffect(() => {
-          shotListeners.add(setValue)
+          const listener = (next) => setValue(next)
+          shotListeners.add(listener)
           setValue(shotWork)
-          return () => {
-            shotListeners.delete(setValue)
-          }
+          return () => shotListeners.delete(listener)
         }, [])
         return value
       }
-
-      function openShot(work) {
-        if (!work) return
-        shotWork = work
-        emitShot()
-      }
-
-      function closeShot() {
-        if (!shotWork) return
-        shotWork = null
-        emitShot()
-      }
-
-      /** `undefined` = not resolved yet, `null` = this host has no shared primitives. */
+      function openShot(work) { if (!work) return; shotWork = work; emitShot() }
+      function closeShot() { if (!shotWork) return; shotWork = null; emitShot() }
       let hostLightboxCache
-
       function hostLightbox() {
         if (hostLightboxCache !== undefined) return hostLightboxCache
         try {
           const primitives = require('@deepseek-ai/dsh-client-ui-primitives')
           hostLightboxCache = typeof primitives?.ImageLightbox === 'function' ? primitives.ImageLightbox : null
-        } catch {
-          // A host without the shared primitives is not an error: the fallback below
-          // draws the same picture in Kmedia's own lightbox.
-          hostLightboxCache = null
-        }
+        } catch { hostLightboxCache = null }
         return hostLightboxCache
       }
-
-      /** The images a result can be walked through — never a poster, never a clip. */
-      function previewFiles(work) {
-        const mains = (work?.files ?? []).filter((entry) => entry.role === 'main')
-        const images = mains.filter((entry) => String(entry.mime ?? '').startsWith('image/'))
-        return images.length > 0 ? images : mains
-      }
-
-      /** `2048×2048`, or nothing when the work never recorded a size. */
-      function workSize(work) {
-        const width = work?.params?.width
-        const height = work?.params?.height
-        return width && height ? `${width}×${height}` : ''
-      }
-
-      // 宿主那盏灯箱只有蒙版、图、关闭键——它的消息图片也没有「提示词 / 分辨率」可显示，
-      // 因为那是消息正文的事。作品卡片的这两行信息是 Kmedia 自己的，所以由我们在同一层
-      // 里另画一条：底部居中、最多两行、半透明，`pointer-events:none` 让点它等于点蒙版（关）。
-      // 它自己 portal 到 body：宿主的灯箱就在 body 上（z-index 1000），叠在 `.kc-root` 的
-      // 层里会被那张蒙版盖住。
-      //
-      // 图要给它让位：宿主那盏的舞台是 `padding: 40px` + 图 `max-height:100%`，所以把舞台
-      // 的下内边距撑到 96px，图就自动缩小、底部留出两行说明的带子。选择器不带哈希类名，
-      // 只认 `role="dialog"` 那个外壳的结构；`:has()` 保证这条规则只在说明条存在时生效，
-      // 宿主自己的消息图片预览（没有说明条）一点不受影响。宿主将来改结构时最坏结果是
-      // 图不缩、说明条压在图片下沿——仍然可读，不会坏。
-      const SHOT_CAPTION_CSS = `
-        .kc-shot-caption{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:1001;display:flex;align-items:flex-start;gap:8px;max-width:min(760px,calc(100vw - 96px));box-sizing:border-box;padding:3px 12px 4px;border-radius:12px;background:rgba(8,10,13,.7);backdrop-filter:blur(6px);color:#eef1f5;font-family:inherit;font-weight:400;font-size:12px;line-height:18px;pointer-events:none}
-        .kc-shot-caption .kc-shot-prompt{min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere}
-        .kc-shot-caption .kc-shot-meta{flex:none;color:#a9b3c0;white-space:nowrap}
-        body:has(.kc-shot-caption) [role="dialog"][aria-modal="true"]:not(.k-lb-box) div:has(> img){padding-bottom:96px}
-      `
 
       function ShotCaption({ prompt, meta }) {
         const React = require('react')
         const ReactDOM = require('react-dom')
-        if (prompt === '' && meta === '') return null
-        if (typeof document === 'undefined' || !document.body || typeof ReactDOM?.createPortal !== 'function') return null
-        return ReactDOM.createPortal(
-          h(
-            React.Fragment,
-            null,
-            // 样式跟着这条说明一起挂上、一起撤掉，不往宿主 head 里留东西。
-            h('style', { dangerouslySetInnerHTML: { __html: SHOT_CAPTION_CSS } }),
-            h(
-              'div',
-              { className: 'kc-shot-caption', 'aria-hidden': 'true' },
-              prompt === '' ? null : h('span', { className: 'kc-shot-prompt' }, prompt),
-              meta === '' ? null : h('span', { className: 'kc-shot-meta' }, meta),
-            ),
-          ),
-          document.body,
-        )
+        if ((!prompt && !meta) || !document.body || typeof ReactDOM?.createPortal !== 'function') return null
+        return ReactDOM.createPortal(h('div', { className: 'kc-shot-caption', 'aria-hidden': 'true' }, prompt ? h('span', { className: 'p' }, prompt) : null, meta ? h('span', { className: 'm' }, meta) : null), document.body)
       }
 
-      /** Nothing at all while closed — the layer must not eat clicks. */
       function ShotPreviewLayer() {
         const React = require('react')
+        ensureHostStyle()
         const work = useShotWork()
-        const files = React.useMemo(() => (work === null ? [] : previewFiles(work)), [work])
+        const files = React.useMemo(() => work === null ? [] : mainFiles(work).filter((file) => String(file.mime ?? '').startsWith('image/')), [work])
         const [at, setAt] = React.useState(0)
         const playable = work !== null && isPlayable(work)
         const native = hostLightbox()
-
-        React.useEffect(() => {
-          setAt(0)
-        }, [work])
-
-        // ←/→ 在一组四张里走。宿主的灯箱自己没有导航，按键是我们的；Esc 仍归它。
+        React.useEffect(() => { setAt(0) }, [work])
         React.useEffect(() => {
           if (work === null || playable || files.length < 2) return undefined
           const onKey = (event) => {
-            if (event.defaultPrevented) return
-            if (document.activeElement?.closest?.('[data-menu-popup], [role="menu"]')) return
+            if (event.defaultPrevented || document.activeElement?.closest?.('[data-menu-popup],[role="menu"]')) return
             if (event.key === 'ArrowLeft') setAt((index) => (index - 1 + files.length) % files.length)
             if (event.key === 'ArrowRight') setAt((index) => (index + 1) % files.length)
           }
           window.addEventListener('keydown', onKey, true)
           return () => window.removeEventListener('keydown', onKey, true)
         }, [work, playable, files.length])
-
         if (work === null) return null
-        const file = files[Math.min(at, files.length - 1)] ?? null
-        if (file === null) return null
+        const file = files[Math.min(at, Math.max(0, files.length - 1))] ?? null
+        if (!file) return null
         const prompt = work.prompt ?? ''
-
-        if (native !== null && !playable) {
+        const size = work.params?.width && work.params?.height ? sizeText(work.params.width, work.params.height) : ''
+        if (native && !playable) {
           const t = translateWith()
-          // 宿主那盏没有计数条，于是把「1 / 4，← → 切换」放进无障碍名字里：读屏的人
-          // 知道自己能翻；看得见的那条计数器在下面的 caption 里。
-          const counter = files.length > 1 ? `${at + 1} / ${files.length}，← → 切换` : ''
-          const meta = [workSize(work), files.length > 1 ? `${at + 1} / ${files.length}` : ''].filter(Boolean).join(' · ')
-          return h(
-            React.Fragment,
-            null,
-            h(native, {
-              src: file.url,
-              alt: prompt,
-              labels: {
-                dialog: counter === '' ? t('previewDialog') : `${t('previewDialog')}（${counter}）`,
-                close: t('previewClose'),
-              },
-              onClose: closeShot,
-            }),
-            // 提示词与分辨率：宿主灯箱不画，由我们补一条安静的说明。
-            h(ShotCaption, { prompt, meta }),
-          )
+          const counter = files.length > 1 ? `${at + 1} / ${files.length}` : ''
+          return h(React.Fragment, null,
+            h(native, { src: file.url, alt: prompt, labels: { dialog: counter ? `${t('previewDialog')}（${counter}）` : t('previewDialog'), close: t('previewClose') }, onClose: closeShot }),
+            h(ShotCaption, { prompt, meta: [size, counter].filter(Boolean).join(' · ') }))
         }
-
-        return h(
-          'div',
-          { className: 'kc-root k-layer', 'data-theme': hostTheme() },
-          // 图标是 `<use href="#kc-i-…">`，指向面板外壳画的那份 sprite。聊天页可以只有
-          // 这张卡片、没有面板，所以浮层自带一份：同样的 id、同样的形状，关掉就一起走。
-          h(IconSprite),
-          h(Lightbox, { work, files, index: at, onClose: closeShot }),
-        )
+        return h('div', { className: 'kc-root k-layer', 'data-theme': hostTheme() }, h(IconSprite), h(Lightbox, { work, files, index: at, onClose: closeShot }))
       }
 
-      // ------------------------------------------------- composer model pills
-
-      /**
-       * 输入框右侧的两颗胶囊：图片默认模型 / 视频默认模型。
-       *
-       * 读写都走本地服务的 `/config`（`config.json` 是权威副本），所以工具真正用的
-       * 模型和胶囊显示的是同一份；`cordis.patch.yml` 仍由服务端在后台镜像。一颗模块级
-       * 缓存让两颗胶囊和设置页共用同一次请求，任何一处写完都广播刷新。
-       */
+      // --- Composer model pills ----------------------------------------------------
       const configCache = { value: null, error: null, at: 0, loading: null, listeners: new Set() }
-
-      function notifyConfig() {
-        for (const listener of configCache.listeners) {
-          try {
-            listener()
-          } catch {
-            /* 一个监听者出错不能连累胶囊 */
-          }
-        }
-      }
-
-      /** `{ config, caps }`；失败时保留上一次成功的值，只把 error 记下来。 */
+      const notifyConfig = () => { for (const listener of configCache.listeners) { try { listener() } catch { /* ignore */ } } }
       function readConfig({ force = false } = {}) {
         if (!force && configCache.loading) return configCache.loading
         if (!force && configCache.value && Date.now() - configCache.at < 1500) return Promise.resolve(configCache.value)
-        configCache.loading = fetch(`${BACKEND}/config`, { cache: 'no-store' })
-          .then((res) => {
-            if (!res.ok) throw new Error(`HTTP ${res.status}`)
-            return res.json()
-          })
-          .then((body) => {
-            configCache.value = { config: body?.config ?? {}, caps: body?.caps ?? null }
-            configCache.error = null
-            configCache.at = Date.now()
-            notifyConfig()
-            return configCache.value
-          })
-          .catch((error) => {
-            configCache.error = String(error?.message ?? error)
-            notifyConfig()
-            throw error
-          })
-          .finally(() => {
-            configCache.loading = null
-          })
+        configCache.loading = fetch(`${BACKEND}/config`, { cache: 'no-store' }).then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          return res.json()
+        }).then((body) => {
+          configCache.value = { config: body?.config ?? {}, caps: body?.caps ?? null }
+          configCache.error = null
+          configCache.at = Date.now()
+          notifyConfig()
+          return configCache.value
+        }).catch((error) => {
+          configCache.error = String(error?.message ?? error)
+          notifyConfig()
+          throw error
+        }).finally(() => { configCache.loading = null })
         return configCache.loading
       }
-
-      /** 设置页保存之后把同一份 config 塞回缓存，胶囊不用等下一次请求。 */
       function syncConfigCache(config) {
         if (!config) return
         configCache.value = { config, caps: configCache.value?.caps ?? null }
@@ -838,435 +392,146 @@ window.__ModuleLoader__.load({
         configCache.error = null
         notifyConfig()
       }
-
       function useKmediaConfig() {
         const React = require('react')
         const [, setTick] = React.useState(0)
         React.useEffect(() => {
-          const listener = () => setTick((tick) => tick + 1)
+          const listener = () => setTick((value) => value + 1)
           configCache.listeners.add(listener)
           readConfig().catch(() => {})
-          const onVisible = () => {
-            if (document.visibilityState === 'visible') readConfig().catch(() => {})
-          }
+          const onVisible = () => { if (document.visibilityState === 'visible') readConfig().catch(() => {}) }
           document.addEventListener('visibilitychange', onVisible)
-          return () => {
-            configCache.listeners.delete(listener)
-            document.removeEventListener('visibilitychange', onVisible)
-          }
+          return () => { configCache.listeners.delete(listener); document.removeEventListener('visibilitychange', onVisible) }
         }, [])
         return configCache.value
       }
 
-      const PILL_STYLE_ID = 'kamente-pill-style'
-      const PILL_CSS = `
-        .kcp-wrap{position:relative;display:inline-flex;align-items:center}
-        /* 收起时只有一颗图标：没有模型名、没有箭头、没有描边。悬停 / 打开时浮出一层
-           底色（宿主的 composer chip 也是这么表达的），平时就是一枚 28px 的小图标。 */
-        .kcp-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--dsw-radius-sm,8px);background:transparent;color:var(--dsw-alias-label-secondary,#4b5563);cursor:pointer;transition:background .12s,color .12s;-webkit-user-select:none;user-select:none}
-        .kcp-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));color:var(--dsw-alias-label-primary,#111827)}
-        .kcp-btn:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#4c78ff));outline-offset:1px}
-        .kcp-btn.is-open{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));color:var(--dsw-alias-label-primary,#111827)}
-        .kcp-ico{flex:none;color:inherit}
-        /* 弹层照宿主的模型菜单（ModelSelect.module.css）那套材料，不自己发明一套：
-           卡片 = radius 16 + 内边距 4 + elevation-prominent（描边走 border-l1）；
-           行 = min-height 34、radius 12、13/18、gap 6；悬停 = interactive-bg-hover；
-           选中不铺底色 —— 宿主那套「选中」只是行尾一枚 14px 的对勾。 */
-        .kcp-menu{position:fixed;z-index:1000;box-sizing:border-box;width:170px;max-width:calc(100vw - 24px);padding:4px;border:0;border-radius:var(--dsw-radius-lg,16px);background:var(--dsw-alias-bg-layer-3,#fff);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1,rgba(15,23,42,.06));box-shadow:var(--dsw-elevation-prominent,0 0 0 1px rgba(15,23,42,.06),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));color:var(--dsw-alias-label-primary,#111827);max-height:min(360px,calc(100vh - 48px));overflow-y:auto}
-        .kcp-hd{display:flex;align-items:baseline;gap:6px;padding:8px 8px 3px}
-        .kcp-hd b{font-size:12px;line-height:18px;font-weight:400;color:var(--dsw-alias-label-tertiary,#6b7280)}
-        .kcp-hd span{font-size:12px;line-height:18px;color:var(--dsw-alias-label-caption,#9ca3af)}
-        .kcp-opt{display:flex;width:100%;align-items:center;gap:6px;min-height:34px;padding:5px 7px;border:0;border-radius:var(--dsw-radius-md,12px);background:none;font:inherit;font-size:13px;line-height:18px;color:var(--dsw-alias-label-primary,#111827);text-align:left;cursor:pointer}
-        .kcp-opt:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}
-        .kcp-opt:focus-visible{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));outline:none}
-        .kcp-opt:disabled{color:var(--dsw-alias-label-dimmed,#9ca3af);cursor:default}
-        .kcp-opt.is-on{background:transparent}
-        .kcp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        .kcp-tick{flex:none;display:grid;place-items:center;width:14px;height:14px;color:var(--dsw-alias-label-primary,#111827)}
-        .kcp-spin{flex:none;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--dsw-alias-border-l2,#e5e7eb);border-top-color:var(--dsw-alias-state-business-primary,#4c78ff);animation:kcp-spin .7s linear infinite}
-        @keyframes kcp-spin{to{transform:rotate(360deg)}}
-        .kcp-err{margin:3px;padding:6px 7px;border-radius:var(--dsw-radius-md,12px);background:var(--dsw-alias-interactive-bg-hover-danger,rgba(239,68,68,.08));color:var(--dsw-alias-state-error-primary,#ef4444);font-size:11px;line-height:16px;word-break:break-all}
-      `
-
-      function ensurePillStyle() {
-        if (document.getElementById(PILL_STYLE_ID)) return
-        const style = document.createElement('style')
-        style.id = PILL_STYLE_ID
-        style.textContent = PILL_CSS
-        document.head.appendChild(style)
-      }
-
-      /**
-       * 宿主 composer 的外层带 `will-change: transform`，`fixed` 会相对那个盒子解析；
-       * 两个零尺寸探针取真实原点，菜单才不会因为侧栏而偏一段。
-       */
-      function pillFixedOrigin(host) {
-        const probe = (css) => {
-          const element = document.createElement('div')
-          element.style.cssText = `position:fixed;width:0;height:0;visibility:hidden;pointer-events:none;${css}`
-          host.appendChild(element)
-          const rect = element.getBoundingClientRect()
-          element.remove()
-          return rect
-        }
-        const topLeft = probe('left:0;top:0')
-        return { left: topLeft.left, top: topLeft.top, bottom: probe('left:0;bottom:0').bottom }
-      }
-
-      /** 以胶囊为锚点：输入框在下半屏就向上弹，否则向下。 */
-      function pillAnchor(button) {
-        const rect = button?.getBoundingClientRect()
-        const host = button?.parentElement
-        if (!rect || !host) return null
-        const origin = pillFixedOrigin(host)
-        const left = rect.left - origin.left
-        if (rect.top >= 320) return { left, bottom: origin.bottom - rect.top + 6 }
-        return { left, top: rect.bottom + 6 - origin.top }
-      }
-
-      /** 能力表 + 「更新模型」拉回来的可用列表，和设置页的模型下拉同一套规则。 */
-      function pillOptions(caps, kind, keep) {
-        const entries = caps ? shelfOptions(caps, kind, keep) : []
-        const options = entries.map((entry) => ({ value: entry.id, label: entry.label ?? entry.id }))
-        if (keep && !options.some((option) => option.value === keep)) {
-          options.unshift({ value: keep, label: caps?.models?.[keep]?.label ?? keep })
-        }
-        return options
-      }
-
       const PILL_ICON = {
-        image: [
-          ['rect', { x: '3', y: '4', width: '18', height: '16', rx: '2' }],
-          ['circle', { cx: '9', cy: '10', r: '1.6' }],
-          ['path', { d: 'M4 18l5-4 4 3 3-2 4 3' }],
-        ],
-        video: [
-          ['rect', { x: '3', y: '4', width: '18', height: '16', rx: '2' }],
-          ['path', { d: 'M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4' }],
-        ],
+        image: [['rect', { x: 3, y: 4, width: 18, height: 16, rx: 2 }], ['circle', { cx: 8.5, cy: 9.5, r: 1.5 }], ['path', { d: 'M4 18l5-4 4 3 3-2 4 3' }]],
+        video: [['rect', { x: 3, y: 4, width: 18, height: 16, rx: 2 }], ['path', { d: 'M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4' }]],
       }
-
       function PillIcon({ kind }) {
-        return h(
-          'svg',
-          {
-            className: 'kcp-ico',
-            width: 15,
-            height: 15,
-            viewBox: '0 0 24 24',
-            fill: 'none',
-            stroke: 'currentColor',
-            strokeWidth: 1.7,
-            strokeLinecap: 'round',
-            strokeLinejoin: 'round',
-            'aria-hidden': 'true',
-          },
-          ...(PILL_ICON[kind] ?? []).map(([tag, attrs], index) => h(tag, { key: index, ...attrs })),
-        )
+        return h('svg', { width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, ...(PILL_ICON[kind] ?? []).map(([tag, attrs], index) => h(tag, { key: index, ...attrs })))
+      }
+      function pillOptions(caps, kind, keep) {
+        const options = (caps ? shelfOptions(caps, kind, keep) : []).map((entry) => ({ value: entry.id, label: entry.label ?? entry.id }))
+        if (keep && !options.some((option) => option.value === keep)) options.unshift({ value: keep, label: caps?.models?.[keep]?.label ?? keep })
+        return options
       }
 
       function KmediaPill({ kind, snapshot, options }) {
         const React = require('react')
+        const ReactDOM = require('react-dom')
+        ensureHostStyle()
         const [open, setOpen] = React.useState(false)
         const [pending, setPending] = React.useState(null)
         const [error, setError] = React.useState('')
-        const [menuStyle, setMenuStyle] = React.useState(null)
-        const buttonRef = React.useRef(null)
-        const menuRef = React.useRef(null)
+        const [pos, setPos] = React.useState(null)
+        const button = React.useRef(null)
+        const menu = React.useRef(null)
         const config = snapshot.config ?? {}
         const current = kind === 'image' ? config.imageModel : config.videoModel
         const label = options.find((option) => option.value === current)?.label ?? current ?? ''
         const title = kind === 'image' ? '图片默认模型' : '视频默认模型'
-        const menuTitle = kind === 'image' ? '图片模型' : '视频模型'
-
+        const place = React.useCallback(() => {
+          const rect = button.current?.getBoundingClientRect()
+          if (!rect) return
+          setPos({ right: Math.max(8, window.innerWidth - rect.right), ...(rect.top >= 300 ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }) })
+        }, [])
         React.useEffect(() => {
-          if (!open) {
-            setMenuStyle(null)
-            return undefined
-          }
-          const anchor = () => {
-            const next = pillAnchor(buttonRef.current)
-            if (next) setMenuStyle(next)
-          }
-          anchor()
-          window.addEventListener('resize', anchor)
-          return () => window.removeEventListener('resize', anchor)
-        }, [open])
-
-        // 菜单的锚点是图标的左沿 —— 图标本来就在输入框那一行最右边，200 宽的弹层在窄窗口
-        // 里会顶出窗口。量一次真实右沿，超了就整体左移：往左多出来的一段总比被裁掉强。
-        React.useLayoutEffect(() => {
-          if (!open || menuStyle === null) return
-          const node = menuRef.current
-          const button = buttonRef.current
-          if (!node || !button) return
-          const overflow = node.getBoundingClientRect().right - (window.innerWidth - 12)
-          if (overflow <= 0) return
-          setMenuStyle((current) => (current && 'left' in current ? { ...current, left: current.left - overflow } : current))
-        }, [open, menuStyle])
-
+          if (!open) { setPos(null); return undefined }
+          place()
+          const onPointer = (event) => { if (event.target instanceof Node && (button.current?.contains(event.target) || menu.current?.contains(event.target))) return; setOpen(false) }
+          const onKey = (event) => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); button.current?.focus?.() } }
+          document.addEventListener('mousedown', onPointer, true)
+          document.addEventListener('keydown', onKey, true)
+          window.addEventListener('resize', place)
+          window.addEventListener('scroll', place, true)
+          return () => { document.removeEventListener('mousedown', onPointer, true); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
+        }, [open, place])
         React.useEffect(() => {
-          if (!open) return undefined
-          const onPointerDown = (event) => {
-            const target = event.target
-            if (!(target instanceof Node)) return
-            if (buttonRef.current?.contains(target) || menuRef.current?.contains(target)) return
-            setOpen(false)
-          }
-          const onKeyDown = (event) => {
-            if (event.key !== 'Escape') return
-            event.stopPropagation()
-            setOpen(false)
-            buttonRef.current?.focus?.()
-          }
-          const onReflow = (event) => {
-            if (event.target instanceof Node && menuRef.current?.contains(event.target)) return
-            const rect = buttonRef.current?.getBoundingClientRect()
-            if (rect && (rect.bottom < 0 || rect.top > window.innerHeight)) {
-              setOpen(false)
-              return
-            }
-            const next = pillAnchor(buttonRef.current)
-            if (next) setMenuStyle(next)
-          }
-          document.addEventListener('mousedown', onPointerDown, true)
-          document.addEventListener('keydown', onKeyDown, true)
-          window.addEventListener('resize', onReflow)
-          window.addEventListener('scroll', onReflow, true)
-          return () => {
-            document.removeEventListener('mousedown', onPointerDown, true)
-            document.removeEventListener('keydown', onKeyDown, true)
-            window.removeEventListener('resize', onReflow)
-            window.removeEventListener('scroll', onReflow, true)
-          }
-        }, [open])
-
-        // 菜单打开后焦点落在当前项上，方向键在选项之间移动。
-        React.useEffect(() => {
-          if (!open || menuStyle === null) return
-          const node = menuRef.current?.querySelector('.kcp-opt[aria-checked="true"]') ?? menuRef.current?.querySelector('.kcp-opt')
+          if (!open || !pos) return
+          const node = menu.current?.querySelector('[aria-checked="true"]') ?? menu.current?.querySelector('.km-pill-opt')
           node?.focus?.({ preventScroll: true })
-        }, [open, menuStyle])
-
+        }, [open, pos])
         const choose = async (option) => {
           if (pending !== null) return
-          if (option.value === current) {
-            setOpen(false)
-            return
-          }
-          setPending(option.value)
-          setError('')
+          if (option.value === current) { setOpen(false); return }
+          setPending(option.value); setError('')
           try {
-            const res = await fetch(`${BACKEND}/config`, {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify(kind === 'image' ? { imageModel: option.value } : { videoModel: option.value }),
-            })
+            const res = await fetch(`${BACKEND}/config`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(kind === 'image' ? { imageModel: option.value } : { videoModel: option.value }) })
             const body = await res.json().catch(() => null)
             if (!res.ok) throw new Error(body?.message ?? `HTTP ${res.status}`)
             syncConfigCache(body?.config)
             setOpen(false)
-          } catch (cause) {
-            setError(String(cause?.message ?? cause))
-          } finally {
-            setPending(null)
-          }
+          } catch (cause) { setError(String(cause?.message ?? cause)) } finally { setPending(null) }
         }
-
         const onMenuKey = (event) => {
-          const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End']
-          if (!keys.includes(event.key)) return
-          const items = [...(menuRef.current?.querySelectorAll('.kcp-opt:not(:disabled)') ?? [])]
-          if (items.length === 0) return
+          if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+          const items = [...(menu.current?.querySelectorAll('.km-pill-opt:not(:disabled)') ?? [])]
+          if (!items.length) return
           event.preventDefault()
           const at = items.indexOf(document.activeElement)
-          const nextKey = event.key
-          const next =
-            nextKey === 'Home'
-              ? 0
-              : nextKey === 'End'
-                ? items.length - 1
-                : nextKey === 'ArrowDown'
-                  ? (at + 1 + items.length) % items.length
-                  : (at - 1 + items.length) % items.length
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : event.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length
           items[next]?.focus?.()
         }
-
-        return h(
-          'span',
-          { className: 'kcp-wrap' },
-          h(
-            'button',
-            {
-              type: 'button',
-              ref: buttonRef,
-              className: `kcp-btn${open ? ' is-open' : ''}`,
-              'aria-haspopup': 'menu',
-              'aria-expanded': String(open),
-              // 图标里没有文字了：「当前用的是哪个模型」靠 title / aria-label 说清楚，
-              // 菜单打开时选中项那枚对勾也还是同一句话的另一种说法。
-              title: `${title}：${label}`,
-              'aria-label': `${title}：${label}`,
-              onClick: () => {
-                setError('')
-                setOpen((value) => !value)
-              },
-            },
-            h(PillIcon, { kind }),
-          ),
-          open && menuStyle !== null
-            ? h(
-                'div',
-                {
-                  className: 'kcp-menu',
-                  role: 'menu',
-                  'aria-label': menuTitle,
-                  style: menuStyle,
-                  ref: menuRef,
-                  onKeyDown: onMenuKey,
-                },
-                h('div', { className: 'kcp-hd' }, h('b', null, menuTitle), h('span', null, '切换后立即生效')),
-                options.map((option) =>
-                  h(
-                    'button',
-                    {
-                      key: option.value,
-                      type: 'button',
-                      role: 'menuitemradio',
-                      'aria-checked': String(option.value === current),
-                      className: `kcp-opt${option.value === current ? ' is-on' : ''}`,
-                      disabled: pending !== null && pending !== option.value,
-                      onClick: () => choose(option),
-                    },
-                    h('span', { className: 'kcp-name' }, option.label),
-                    pending === option.value ? h('span', { className: 'kcp-spin', 'aria-hidden': 'true' }) : null,
-                    option.value === current
-                      ? h(
-                          'svg',
-                          {
-                            className: 'kcp-tick',
-                            width: 14,
-                            height: 14,
-                            viewBox: '0 0 16 16',
-                            fill: 'none',
-                            stroke: 'currentColor',
-                            strokeWidth: 1.8,
-                            strokeLinecap: 'round',
-                            strokeLinejoin: 'round',
-                            'aria-hidden': 'true',
-                          },
-                          h('path', { d: 'M2.5 8.5l3.5 3.5 7-8' }),
-                        )
-                      : null,
-                  ),
-                ),
-                error ? h('div', { className: 'kcp-err' }, error) : null,
-              )
-            : null,
-        )
+        const menuNode = open && pos ? ReactDOM.createPortal(
+          h('div', { className: 'km-pill-menu', role: 'menu', 'aria-label': title, style: { ...pos }, ref: menu, onKeyDown: onMenuKey },
+            h('div', { className: 'km-pill-hd' }, title, h('small', null, '立即生效')),
+            options.map((option) => h('button', { key: option.value, type: 'button', role: 'menuitemradio', 'aria-checked': String(option.value === current), className: 'km-pill-opt', disabled: pending !== null && pending !== option.value, onClick: () => choose(option) },
+              h('span', { className: 'km-pill-name' }, option.label),
+              pending === option.value ? h('span', { className: 'km-pill-spin', 'aria-hidden': 'true' }) : null,
+              option.value === current ? h('svg', { className: 'km-pill-tick', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, h('path', { d: 'M2.5 8.5l3.5 3.5 7-8' })) : null)),
+            error ? h('div', { className: 'km-pill-err' }, error) : null), document.body) : null
+        return h('span', { className: 'km-pill-wrap' },
+          h('button', { type: 'button', ref: button, className: `km-pill-btn${open ? ' open' : ''}`, 'aria-haspopup': 'menu', 'aria-expanded': String(open), title: `${title}：${label}`, 'aria-label': `${title}：${label}`, onClick: () => { setError(''); setOpen((value) => !value) } }, h(PillIcon, { kind })), menuNode)
       }
 
-      /** 一个槽位渲染两颗胶囊；两颗各有自己的开关，关掉那颗就整个不渲染（不留空位）。 */
       function ComposerPills() {
         const React = require('react')
+        ensureHostStyle()
         const snapshot = useKmediaConfig()
-        React.useEffect(() => {
-          ensurePillStyle()
-        }, [])
         const config = snapshot?.config
         if (!config) return null
-        const caps = snapshot.caps
-        const imageOptions = pillOptions(caps, 'image', config.imageModel)
-        const videoOptions = pillOptions(caps, 'video', config.videoModel)
+        const imageOptions = pillOptions(snapshot.caps, 'image', config.imageModel)
+        const videoOptions = pillOptions(snapshot.caps, 'video', config.videoModel)
         const showImage = config.showImagePill === true && imageOptions.length > 0
         const showVideo = config.showVideoPill === true && videoOptions.length > 0
         if (!showImage && !showVideo) return null
-        return h(
-          React.Fragment,
-          null,
+        return h(React.Fragment, null,
           showImage ? h(KmediaPill, { key: 'image', kind: 'image', snapshot, options: imageOptions }) : null,
-          showVideo ? h(KmediaPill, { key: 'video', kind: 'video', snapshot, options: videoOptions }) : null,
-        )
+          showVideo ? h(KmediaPill, { key: 'video', kind: 'video', snapshot, options: videoOptions }) : null)
+      }
+
+      function OverlayView() {
+        panel()
+        usePanelStyles(true)
+        const React = require('react')
+        return h(React.Fragment, null, h(PreviewLayer, {}), h(ShotPreviewLayer, {}))
       }
 
       function createPlugin() {
         return {
           inject: ['slots', 'locale'],
           apply(ctx) {
-            for (const [id, dict] of [
-              ['zh', TEXT.zh],
-              ['zh-CN', TEXT.zh],
-              ['en', TEXT.en],
-              ['en-US', TEXT.en],
-            ]) {
-              try {
-                ctx.locale.register('kamenteMedia', id, dict)
-              } catch {
-                /* a locale collision must not take the page down */
-              }
+            for (const [id, dict] of [['zh', TEXT.zh], ['zh-CN', TEXT.zh], ['en', TEXT.en], ['en-US', TEXT.en]]) {
+              try { ctx.locale.register('kamenteMedia', id, dict) } catch { /* a locale collision must not break the plugin */ }
             }
             const translate = () => ctx.locale.bind('kamenteMedia')
-            ctx.slots.inject('conversation.view', () =>
-              ctx.slots.register(
-                {
-                  name: 'conversation.view',
-                  id: 'kamente-media',
-                  order: 40,
-                  label: () => translateWith(translate())('viewLabel'),
-                },
-                () => h(MediaView, { t: translate() }),
-              ),
-            )
-            // The enlarged view is a frame-wide surface. Drawing it inside the panel
-            // only reaches the panel's stacking context, so the host toolbar and its
-            // menus kept painting (and clicking) above the dimmed layer; `shell.overlay`
-            // is the host's own layer for exactly this, above every column.
-            //
-            // Two views share the layer: the panel's preview and the chat card's. Both
-            // are `Lightbox`; they only differ in where the work came from.
+            ctx.slots.inject('conversation.view', () => ctx.slots.register(
+              { name: 'conversation.view', id: 'kamente-media', order: 40, label: () => translateWith(translate())('viewLabel') },
+              () => h(MediaView, { t: translate() })))
             try {
-              ctx.slots.inject('shell.overlay', () =>
-                ctx.slots.register({ name: 'shell.overlay', id: 'kamente-media-preview', order: 40 }, () => {
-                  panel()
-                  usePanelStyles(true)
-                  const React = require('react')
-                  return h(React.Fragment, null, h(PreviewLayer, {}), h(ShotPreviewLayer, {}))
-                }),
-              )
-            } catch (error) {
-              // An older host without the slot must not take the whole panel down; the
-              // preview then has nowhere to go and stays closed.
-              console.error('[kamente] shell.overlay is unavailable:', error)
-            }
-            // Chat cards: a thumbnail, the real pixels, and a way into the canvas.
-            for (const [tool, kind] of [
-              ['kamente_image', 'work'],
-              ['kamente_video', 'work'],
-              ['kamente_render', 'work'],
-              ['kamente_works', 'works'],
-            ]) {
+              ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'kamente-media-preview', order: 40 }, OverlayView))
+            } catch (error) { console.error('[kamente] shell.overlay is unavailable:', error) }
+            for (const [tool, kind] of [['kamente_image', 'work'], ['kamente_video', 'work'], ['kamente_render', 'work'], ['kamente_works', 'works']]) {
               ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key: tool }, makeToolView(kind)))
             }
-            ctx.slots.inject('plugins.row.config', () =>
-              ctx.slots.register(
-                { name: 'plugins.row.config', key: '@kamente/dsh-media-dev#kamente-media-dev', locale: 'kamenteMedia' },
-                SettingsMount,
-              ),
-            )
-            // 对话输入框右侧的两颗模型胶囊。槽位缺失（老宿主）不该连累整个面板。
+            ctx.slots.inject('plugins.row.config', () => ctx.slots.register({ name: 'plugins.row.config', key: '@kamente/dsh-media-dev#kamente-media-dev', locale: 'kamenteMedia' }, SettingsMount))
             try {
-              ctx.slots.inject('conversation.input.right', () =>
-                ctx.slots.register(
-                  { name: 'conversation.input.right', id: 'kamente-model-pill', order: 30 },
-                  () => h(ComposerPills),
-                ),
-              )
-            } catch (error) {
-              console.error('[kamente] conversation.input.right is unavailable:', error)
-            }
-            ctx.slots.inject('plugins.bundle.config', () =>
-              ctx.slots.register({ name: 'plugins.bundle.config', key: '@kamente/dsh-media-dev', locale: 'kamenteMedia' }, SettingsMount),
-            )
+              ctx.slots.inject('conversation.input.right', () => ctx.slots.register({ name: 'conversation.input.right', id: 'kamente-model-pill', order: 30 }, () => h(ComposerPills)))
+            } catch (error) { console.error('[kamente] conversation.input.right is unavailable:', error) }
+            ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({ name: 'plugins.bundle.config', key: '@kamente/dsh-media-dev', locale: 'kamenteMedia' }, SettingsMount))
           },
         }
       }
@@ -1275,16 +540,7 @@ window.__ModuleLoader__.load({
 
     })
     __def__("panel/runtime.js", function (__req__, __exports__) {
-      /**
-       * Panel runtime bridge.
-       *
-       * The React build of the workspace runs inside the DSH page and must use the
-       * host's single React instance (no second copy, per the plugin rules). The
-       * client half calls `setRuntime({ React, ReactDOM, api })` before rendering;
-       * every module below reads React through these wrappers so no file has to
-       * import or bundle React itself.
-       */
-
+      // Host React bridge. The panel never bundles its own React copy.
       let runtime = null
 
       function setRuntime(next) {
@@ -1292,81 +548,58 @@ window.__ModuleLoader__.load({
       }
 
       function rt() {
-        if (!runtime) throw new Error('[kamente] panel runtime has not been initialised')
+        if (!runtime) throw new Error('[kamente] panel runtime is not ready')
         return runtime
       }
 
       function h(type, props, ...children) {
-        const { React } = rt()
-        if (children.length === 0) return React.createElement(type, props)
-        return React.createElement(type, props, ...children)
+        const React = rt().React
+        return children.length ? React.createElement(type, props, ...children) : React.createElement(type, props)
       }
 
       function frag(children) {
-        const { React } = rt()
-        const list = Array.isArray(children) ? children : [children]
-        return React.createElement(React.Fragment, null, ...list)
+        const React = rt().React
+        return React.createElement(React.Fragment, null, ...(Array.isArray(children) ? children : [children]))
       }
 
-      // Hook wrappers: React tracks hooks by call order inside a render, so these
-      // forward one-to-one and behave exactly like the originals.
       function useState(initial) {
         return rt().React.useState(initial)
       }
+
       function useEffect(effect, deps) {
         return rt().React.useEffect(effect, deps)
       }
+
       function useRef(initial) {
         return rt().React.useRef(initial)
       }
+
       function useCallback(fn, deps) {
         return rt().React.useCallback(fn, deps)
       }
 
-      /** The API client handed in by the host half. */
       function api() {
         return rt().api
       }
 
-      /**
-       * The theme the panel is currently painting with.
-       *
-       * The panel root carries `data-theme`; reading it live is what lets a layer that
-       * lives outside that root (see `layer`) keep the same tokens, including after
-       * the host flips light/dark and re-renders us.
-       */
       function panelTheme() {
         if (typeof document === 'undefined') return 'dark'
-        const value = document.querySelector('.kc-root[data-theme]')?.getAttribute('data-theme')
-        return value === 'light' ? 'light' : 'dark'
+        return document.querySelector('.kc-root[data-theme]')?.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
       }
 
-      /**
-       * Render a node somewhere else in the document (host `react-dom`).
-       *
-       * Falls back to rendering in place when the host did not hand us a renderer, so
-       * a missing ReactDOM degrades to the old behaviour instead of a blank panel.
-       */
       function portal(node, into) {
-        const { ReactDOM } = rt()
+        const ReactDOM = rt().ReactDOM
         if (!ReactDOM?.createPortal || !into) return node
         return ReactDOM.createPortal(node, into)
       }
 
-      /**
-       * One floating layer: the preview and every sheet.
-       *
-       * `position: fixed` is only fixed relative to the *viewport* when no ancestor
-       * clips or transforms it — inside the chat pane DSH is free to do both, which
-       * would leave the dimmed area covering the pane instead of the window (and the
-       * host toolbar still clickable next to it). Portalling to `<body>` takes that
-       * away from the host layout entirely; `.kc-root` on the wrapper keeps the panel
-       * tokens available to the portalled subtree, and `display: contents` (see
-       * extra.css) makes sure the wrapper itself never paints or blocks anything.
-       */
+      /** Portalled surfaces keep the panel's theme tokens without inheriting a clipped pane. */
       function layer(node) {
         if (typeof document === 'undefined' || !document.body) return node
-        return portal(h('div', { className: 'kc-root k-layer', 'data-theme': panelTheme() }, node), document.body)
+        return portal(
+          h('div', { className: 'kc-root k-layer', 'data-theme': panelTheme() }, node),
+          document.body,
+        )
       }
 
       __exports__.setRuntime = setRuntime
@@ -1384,19 +617,10 @@ window.__ModuleLoader__.load({
 
     })
     __def__("panel/data.js", function (__req__, __exports__) {
-      /**
-       * Data layer for the React panel: one HTTP client for the local service plus the
-       * small formatters and model helpers the views share.
-       *
-       * The API contract is docs/API.md. `baseUrl` is the plugin proxy prefix inside
-       * DSH (`/kamente-media/api`) and `/api` when the panel is opened directly.
-       */
-
+      // One HTTP client for the local Kmedia service, plus the small shared formatters.
       function createApi({ baseUrl = '/kamente-media/api', token = '' } = {}) {
         const send = async (path, { method = 'GET', body, timeoutMs = 120000, auth = method !== 'GET' } = {}) => {
           const headers = { 'content-type': 'application/json' }
-          // Reads are normally public (the service is bound to loopback and the panel
-          // proxy is token-scoped); the ones that hand back a secret say `auth: true`.
           if (auth) headers['x-kamente-token'] = token
           const res = await fetch(`${baseUrl}${path}`, {
             method,
@@ -1419,125 +643,53 @@ window.__ModuleLoader__.load({
           }
           return data
         }
-
+        const query = (values) => {
+          const params = new URLSearchParams()
+          for (const [key, value] of Object.entries(values)) {
+            if (value !== undefined && value !== null && value !== '') params.set(key, String(value))
+          }
+          const text = params.toString()
+          return text ? `?${text}` : ''
+        }
+        const post = (path, body = {}, timeoutMs = 120000) => send(path, { method: 'POST', body, timeoutMs })
         return {
           baseUrl,
           token,
           health: () => send('/health', { timeoutMs: 5000 }),
           config: () => send('/config'),
-          // 眼睛点开那一下：只有这个 GET 会回明文，且要带 token。
           revealKey: () => send('/config/key', { auth: true, timeoutMs: 10000 }),
-          saveConfig: (patch) => send('/config', { method: 'POST', body: patch }),
-          test: (payload = {}) => send('/test', { method: 'POST', body: payload, timeoutMs: 30000 }),
+          saveConfig: (patch) => post('/config', patch),
+          test: (payload) => post('/test', payload, 30000),
           caps: () => send('/caps'),
-          refreshCaps: () => send('/caps/refresh', { method: 'POST', body: {} }),
+          refreshCaps: () => post('/caps/refresh'),
           ideas: () => send('/ideas'),
           ffmpeg: () => send('/ffmpeg'),
-          // 一键安装 / 更新：立刻返回当前进度，真正的下载在服务端后台跑，用 ffmpeg() 轮询。
-          // `{ upgrade: true }` 表示「更新到最新版」——强制重新下载，不吃已装的旧构建。
-          installFfmpeg: (body = {}) => send('/ffmpeg/install', { method: 'POST', body, timeoutMs: 30000 }),
-          // Update endpoints belong to the plugin, not the media service; the host
-          // answers them before the proxy (index.js), so they work with no gateway key.
+          installFfmpeg: (body = {}) => post('/ffmpeg/install', body, 30000),
           checkUpdate: (force = false) => send(`/update/check${force ? '?force=1' : ''}`, { timeoutMs: 20000 }),
-          downloadUpdate: () => send('/update/download', { method: 'POST', body: {}, timeoutMs: 120000 }),
-          // 一键升级：把已校验的包交给 Host 的 pluginManager。安装会热重载这个插件，
-          // 所以这个请求可能被掐断——断掉不代表失败，调用方按版本号判断结果。
-          installUpdate: () => send('/update/install', { method: 'POST', body: {}, timeoutMs: 60000 }),
+          downloadUpdate: () => post('/update/download', {}, 120000),
+          installUpdate: () => post('/update/install', {}, 60000),
           updateStatus: () => send('/update/status', { timeoutMs: 10000 }),
-          revealOutput: () => send('/output/reveal', { method: 'POST', body: {} }),
-          // 唯一会删作品的入口：设置页里确认之后才调用，卸载流程不走这里。
-          deleteOutputDir: () => send('/output/delete', { method: 'POST', body: {}, timeoutMs: 120000 }),
-          generate: (payload) => send('/generate', { method: 'POST', body: payload }),
-          renderFilm: (payload) => send('/films', { method: 'POST', body: payload }),
-          tasks: (since) => send(`/tasks${since ? `?since=${encodeURIComponent(since)}` : ''}`),
+          revealOutput: () => post('/output/reveal'),
+          deleteOutputDir: () => post('/output/delete', {}, 120000),
+          generate: (payload) => post('/generate', payload),
+          renderFilm: (payload) => post('/films', payload),
+          tasks: (since) => send(`/tasks${query({ since })}`),
           task: (id) => send(`/tasks/${encodeURIComponent(id)}`),
           cancel: (id) => send(`/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-          works: ({ kind, q, cursor, limit } = {}) => {
-            const query = new URLSearchParams()
-            if (kind) query.set('kind', kind)
-            if (q) query.set('q', q)
-            if (cursor) query.set('cursor', cursor)
-            if (limit) query.set('limit', String(limit))
-            const suffix = query.toString()
-            return send(`/works${suffix ? `?${suffix}` : ''}`)
-          },
+          works: (params = {}) => send(`/works${query(params)}`),
           work: (id) => send(`/works/${encodeURIComponent(id)}`),
-          deleteWork: (id, mode = 'record') => send(`/works/${encodeURIComponent(id)}?mode=${mode}`, { method: 'DELETE' }),
-          // 批量彻底删除：一次请求、一次落盘，返回 { removed, unknown, bytes }。
-          deleteWorks: (ids, mode = 'both') =>
-            send('/works/delete', { method: 'POST', body: { ids, mode }, timeoutMs: 180000 }),
-          favorite: (id, payload) => send(`/works/${encodeURIComponent(id)}/favorite`, { method: 'POST', body: payload }),
-          favorites: ({ kind, folder } = {}) => {
-            const query = new URLSearchParams()
-            if (kind) query.set('kind', kind)
-            if (folder) query.set('folder', folder)
-            const suffix = query.toString()
-            return send(`/favorites${suffix ? `?${suffix}` : ''}`)
-          },
-          createFolder: (name) => send('/favorites/folders', { method: 'POST', body: { name } }),
-          // 从对话导入: DSH keeps chat images in its attachment store; these three
-          // calls list them, preview them, and copy the chosen ones into 作品.
-          importCandidates: ({ hours = 6, limit = 60 } = {}) =>
-            send(`/import/candidates?hours=${encodeURIComponent(hours)}&limit=${encodeURIComponent(limit)}`, { timeoutMs: 30000 }),
-          importShas: (shas) => send('/import', { method: 'POST', body: { shas }, timeoutMs: 180000 }),
+          deleteWork: (id, mode = 'record') => send(`/works/${encodeURIComponent(id)}${query({ mode })}`, { method: 'DELETE' }),
+          deleteWorks: (ids, mode = 'both') => post('/works/delete', { ids, mode }, 180000),
+          favorite: (id, payload) => post(`/works/${encodeURIComponent(id)}/favorite`, payload),
+          favorites: ({ kind, folder } = {}) => send(`/favorites${query({ kind, folder })}`),
+          createFolder: (name) => post('/favorites/folders', { name }),
+          importCandidates: ({ hours = 6, limit = 60 } = {}) => send(`/import/candidates${query({ hours, limit })}`, { timeoutMs: 30000 }),
+          importShas: (shas) => post('/import', { shas }, 180000),
         }
       }
 
-      // ---------------------------------------------------------------- formatters
+      const sizeText = (width, height) => (width && height ? `${width}×${height}` : '尺寸未知')
 
-      /** `1280×720` — the only size notation the interface is allowed to show. */
-      function sizeText(width, height) {
-        return `${width}×${height}`
-      }
-
-      /**
-       * `1280x720` from the config → `[1280, 720]` when the model accepts it.
-       *
-       * The config keeps a default size as a string (one field instead of two), so the
-       * benchmark form has to read it back; an unknown or unsupported size is null and
-       * the caller falls back to the model's own default.
-       */
-      function sizeFrom(spec, key) {
-        const match = /^(\d{2,5})x(\d{2,5})$/i.exec(String(key ?? '').trim())
-        if (!match) return null
-        const width = Number(match[1])
-        const height = Number(match[2])
-        const ok = (spec?.sizes ?? []).some(([w, h]) => w === width && h === height)
-        return ok ? [width, height] : null
-      }
-
-      /** Pixels for one official tier + ratio, mirrored from lib/caps.js. */
-      function pixelsFor(spec, resolutionId, ratio) {
-        const tier = (spec?.resolutions ?? []).find((entry) => entry.id === resolutionId)
-        const pair = /^\s*(\d{1,2})\s*[:：]\s*(\d{1,2})\s*$/.exec(String(ratio ?? ''))
-        if (!tier || !pair) return null
-        const [rw, rh] = [Number(pair[1]), Number(pair[2])]
-        if (!rw || !rh) return null
-        const even = (n) => Math.max(2, Math.round(n / 2) * 2)
-        if (spec.kind === 'image') {
-          const long = tier.longEdge ?? tier.height
-          return rw >= rh ? [even(long), even((long * rh) / rw)] : [even((long * rw) / rh), even(long)]
-        }
-        const short = tier.height
-        return rw >= rh ? [even((short * rw) / rh), even(short)] : [even(short), even((short * rh) / rw)]
-      }
-
-      /** The model's official duration slider range; null for fixed-size models. */
-      function durationRange(spec) {
-        if (spec?.duration) {
-          return { min: Number(spec.duration.min), max: Number(spec.duration.max), step: Number(spec.duration.step) || 1 }
-        }
-        const list = spec?.durations ?? []
-        return list.length ? { min: list[0], max: list[list.length - 1], step: list.length > 1 ? list[1] - list[0] : 1 } : null
-      }
-
-      function durationText(seconds) {
-        const value = Number(seconds)
-        if (!Number.isFinite(value) || value <= 0) return ''
-        return `${value.toFixed(1)} 秒`
-      }
-
-      /** `24.6 MB` — what a batch delete freed, kept to one decimal above 10 MB. */
       function bytesText(bytes) {
         const value = Number(bytes)
         if (!Number.isFinite(value) || value <= 0) return ''
@@ -1547,10 +699,15 @@ window.__ModuleLoader__.load({
         return `${(value / 1024 / 1024 / 1024).toFixed(2)} GB`
       }
 
+      function durationText(seconds) {
+        const value = Number(seconds)
+        if (!Number.isFinite(value) || value <= 0) return ''
+        return `${Number.isInteger(value) ? value : value.toFixed(1)} 秒`
+      }
+
       function badgeText(work) {
-        const size = sizeText(work?.params?.width ?? 0, work?.params?.height ?? 0)
-        if (!work) return size
-        if (work.kind === 'video' || work.kind === 'film') {
+        const size = sizeText(work?.params?.width, work?.params?.height)
+        if (work && (work.kind === 'video' || work.kind === 'film')) {
           const duration = durationText(work.durationSec ?? work.params?.duration)
           return duration ? `${duration} · ${size}` : size
         }
@@ -1564,122 +721,66 @@ window.__ModuleLoader__.load({
         if (!date || Number.isNaN(date.getTime())) return ''
         const now = new Date()
         const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`
-        const sameDay =
-          date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
-        if (sameDay) return `今天 ${clock}`
+        if (date.toDateString() === now.toDateString()) return `今天 ${clock}`
         const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-        if (
-          date.getFullYear() === yesterday.getFullYear() &&
-          date.getMonth() === yesterday.getMonth() &&
-          date.getDate() === yesterday.getDate()
-        ) {
-          return `昨天 ${clock}`
-        }
-        return `${date.getMonth() + 1}月${date.getDate()}日 ${clock}`
+        if (date.toDateString() === yesterday.toDateString()) return `昨天 ${clock}`
+        return `${date.getMonth() + 1} 月 ${date.getDate()} 日 ${clock}`
       }
 
       function secondsLeft(etaMs) {
         const seconds = Math.max(0, Math.round((Number(etaMs) || 0) / 1000))
-        return seconds > 0 ? `还剩 ${seconds} 秒` : ''
+        return seconds > 0 ? `预计还剩 ${seconds} 秒` : ''
       }
 
-      // ------------------------------------------------------------ model helpers
+      const isPlayable = (work) => work?.kind === 'video' || work?.kind === 'film'
+      const mainFile = (work) => (work?.files ?? []).find((file) => file.role === 'main') ?? work?.files?.[0] ?? null
+      const mainFiles = (work) => {
+        const files = (work?.files ?? []).filter((file) => file.role === 'main')
+        return files.length ? files : [mainFile(work)].filter(Boolean)
+      }
+      function posterUrl(work) {
+        if (!work) return ''
+        if (work.poster?.url) return work.poster.url
+        const poster = (work.files ?? []).find((file) => file.role === 'poster' && String(file.mime ?? '').startsWith('image/'))
+        if (poster?.url) return poster.url
+        return work.kind === 'image' ? mainFile(work)?.url ?? '' : ''
+      }
 
-      /**
-       * Mirrors `lib/caps.js` `reconcile` for the client: values the new model still
-       * supports are kept, the rest fall back to that model's defaults, and rows the
-       * model does not have come back absent.
-       */
-      function reconcile(model, current, caps) {
-        const spec = caps?.[model]
-        if (!spec) return current
-        const defaults = {
-          width: spec.defaults.size[0],
-          height: spec.defaults.size[1],
-          ...(spec.defaults.resolution ? { resolution: spec.defaults.resolution } : {}),
-          ...(spec.defaults.ratio ? { ratio: spec.defaults.ratio } : {}),
-          count: spec.defaults.count,
-          watermark: spec.defaults.watermark,
-          ...(spec.kind === 'image' ? { format: spec.defaults.format } : { duration: spec.defaults.duration }),
-        }
-        const next = { model }
-        if (!(spec.resolutions ?? []).length) {
-          delete next.resolution
-          delete next.ratio
-        }
-        if ((spec.resolutions ?? []).length) {
-          const keepResolution = spec.resolutions.some((entry) => entry.id === current?.resolution)
-          next.resolution = keepResolution ? current.resolution : defaults.resolution
-          const keepRatio = (spec.ratios ?? []).includes(current?.ratio)
-          next.ratio = keepRatio ? current.ratio : defaults.ratio
-          const pair = pixelsFor(spec, next.resolution, next.ratio) ?? spec.defaults.size
-          next.width = pair[0]
-          next.height = pair[1]
-        } else {
-          const keepsSize = (spec.sizes ?? []).some(
-            ([w, h]) => w === Number(current?.width) && h === Number(current?.height),
-          )
-          next.width = keepsSize ? Number(current.width) : defaults.width
-          next.height = keepsSize ? Number(current.height) : defaults.height
-        }
-        const min = spec.count?.min ?? 1
-        const max = spec.count?.max ?? 1
-        const count = Number(current?.count)
-        next.count = Number.isInteger(count) && count >= min && count <= max ? count : defaults.count
-        next.watermark = typeof current?.watermark === 'boolean' ? current.watermark : defaults.watermark
+      function ratioFromSize(width, height) {
+        let a = Math.abs(Math.round(Number(width) || 0))
+        let b = Math.abs(Math.round(Number(height) || 0))
+        if (!a || !b) return null
+        const gcd = (x, y) => (y ? gcd(y, x % y) : x)
+        const divisor = gcd(a, b)
+        return `${a / divisor}:${b / divisor}`
+      }
 
+      /** Pixels for one official tier + aspect ratio; mirrors the service's calculation. */
+      function pixelsFor(spec, tierId, ratio) {
+        const tier = (spec?.resolutions ?? []).find((entry) => entry.id === tierId)
+        const parts = /^\s*(\d{1,2})\s*[:：]\s*(\d{1,2})\s*$/.exec(String(ratio ?? ''))
+        if (!tier || !parts) return null
+        const rw = Number(parts[1])
+        const rh = Number(parts[2])
+        const even = (value) => Math.max(2, Math.round(value / 2) * 2)
+        if (!rw || !rh) return null
+        if (spec.kind === 'video' && tier.sizes?.[ratio]) return [...tier.sizes[ratio]]
         if (spec.kind === 'image') {
-          next.format = (spec.formats ?? []).includes(current?.format) ? current.format : defaults.format
-          next.refs = Array.isArray(current?.refs) ? current.refs.filter(Boolean).slice(0, spec.refMax ?? 0) : []
-        } else {
-          const range = durationRange(spec)
-          const duration = Number(current?.duration)
-          next.duration = range && duration >= range.min && duration <= range.max ? duration : defaults.duration
-          if (spec.firstFrame) next.firstFrame = current?.firstFrame ?? null
-          if (spec.lastFrame) next.lastFrame = current?.lastFrame ?? null
+          const long = tier.longEdge ?? tier.height
+          return rw >= rh ? [even(long), even((long * rh) / rw)] : [even((long * rw) / rh), even(long)]
         }
-        if (spec.seed) next.seed = current?.seed ?? ''
-        // Keep everything the capability table does not own (prompt, refs of other
-        // kinds, in/out trims) so a model switch never wipes the form.
-        const merged = { ...current, ...next }
-        if (!(spec.resolutions ?? []).length) {
-          delete merged.resolution
-          delete merged.ratio
-        }
-        return merged
+        const short = tier.height
+        return rw >= rh ? [even((short * rw) / rh), even(short)] : [even(short), even((short * rh) / rw)]
       }
 
-      /**
-       * A model switch starts from that model's lowest official tier, not the previous
-       * model's values: opening the panel after a 4K run must not silently keep 4K.
-       * Prompt, references and first frame survive because they describe the shot.
-       */
-      function resetForModel(model, current = {}, caps = {}) {
-        const spec = caps?.[model]
-        if (!spec) return { ...current, model }
-        const resolution = spec.defaults.resolution
-        const ratio = spec.defaults.ratio
-        const pair = resolution && ratio ? pixelsFor(spec, resolution, ratio) : spec.defaults.size
-        const next = {
-          ...current,
-          model,
-          width: pair?.[0] ?? spec.defaults.size[0],
-          height: pair?.[1] ?? spec.defaults.size[1],
-          count: spec.defaults.count,
-          watermark: spec.defaults.watermark,
-          ...(spec.kind === 'image' ? { format: spec.defaults.format } : { duration: spec.defaults.duration }),
-          seed: '',
-          ...(spec.kind === 'image'
-            ? { refs: Array.isArray(current?.refs) ? current.refs.filter(Boolean).slice(0, spec.refMax ?? 0) : [] }
-            : {}),
-          firstFrame: spec.firstFrame ? current?.firstFrame ?? null : null,
-          lastFrame: spec.lastFrame ? current?.lastFrame ?? null : null,
-        }
-        if (resolution) next.resolution = resolution
-        else delete next.resolution
-        if (ratio) next.ratio = ratio
-        else delete next.ratio
-        return next
+      function defaultPair(spec, tier = spec?.defaults?.resolution, ratio = spec?.defaults?.ratio) {
+        return pixelsFor(spec, tier, ratio) ?? spec?.defaults?.size ?? [1024, 1024]
+      }
+
+      function durationRange(spec) {
+        if (spec?.duration) return { min: Number(spec.duration.min), max: Number(spec.duration.max), step: Number(spec.duration.step) || 1 }
+        const list = spec?.durations ?? []
+        return list.length ? { min: list[0], max: list[list.length - 1], step: list.length > 1 ? list[1] - list[0] : 1 } : null
       }
 
       function modelsOf(caps, kind) {
@@ -1688,22 +789,13 @@ window.__ModuleLoader__.load({
           .map(([id, spec]) => ({ id, ...spec }))
       }
 
-      /**
-       * Ids the endpoint itself reported in the last 拉取模型, or null while the panel
-       * still shows the static table. A protocol switch resets it server-side, so
-       * `null` means "nothing has been verified for this channel yet".
-       */
+      /** Endpoint-confirmed model ids, or null while the static capability table is authoritative. */
       function servedIds(caps, kind) {
         if (caps?.source !== 'gateway') return null
         const ids = caps?.available?.[kind]
         return Array.isArray(ids) && ids.length ? ids : null
       }
 
-      /**
-       * Options for a model picker: the protocol table narrowed to what the endpoint
-       * actually serves, so a channel that only runs Seedream cannot hand the user a
-       * `gpt-image-1` it will reject. `keep` stays visible until 拉取 replaces it.
-       */
       function shelfOptions(caps, kind, keep) {
         const list = modelsOf(caps?.models, kind)
         const served = servedIds(caps, kind)
@@ -1713,178 +805,99 @@ window.__ModuleLoader__.load({
         return kept ? [kept, ...shown] : shown
       }
 
-      const MESSAGE = {
-        noKey: '还没有配置 API Key',
-        emptyWorks: '还没有产出',
-      }
-
       __exports__.createApi = createApi
-      __exports__.sizeText = sizeText
-      __exports__.sizeFrom = sizeFrom
-      __exports__.pixelsFor = pixelsFor
-      __exports__.durationRange = durationRange
-      __exports__.durationText = durationText
       __exports__.bytesText = bytesText
+      __exports__.durationText = durationText
       __exports__.badgeText = badgeText
       __exports__.dayText = dayText
       __exports__.secondsLeft = secondsLeft
-      __exports__.reconcile = reconcile
-      __exports__.resetForModel = resetForModel
+      __exports__.posterUrl = posterUrl
+      __exports__.ratioFromSize = ratioFromSize
+      __exports__.pixelsFor = pixelsFor
+      __exports__.defaultPair = defaultPair
+      __exports__.durationRange = durationRange
       __exports__.modelsOf = modelsOf
       __exports__.servedIds = servedIds
       __exports__.shelfOptions = shelfOptions
-      __exports__.MESSAGE = MESSAGE
+      __exports__.sizeText = sizeText
+      __exports__.isPlayable = isPlayable
+      __exports__.mainFile = mainFile
+      __exports__.mainFiles = mainFiles
 
     })
     __def__("panel/css.js", function (__req__, __exports__) {
-      const PANEL_CSS = {"theme":"/*\n * Kmedia 设计样式 —— 唯一来源，直接编辑这个文件。\n *\n * 每条规则都限定在 `.kc-root` 作用域内：面板既不会把 --bg / --text 这类通用变量\n * 泄漏进宿主页面，也不会被宿主的 --dsw-* token 影响；主题靠 `.kc-root[data-theme]`\n * 切换（client.js 把宿主的明暗主题传进来）。\n */\n\n.kc-root{\n    --r-sm: 6px; --r-md: 8px; --r-lg: 12px; --r-xl: 14px;\n    --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-7: 32px;\n    --font: \"Segoe UI Variable Text\", \"Segoe UI\", \"Microsoft YaHei\", system-ui, -apple-system, sans-serif;\n    --mono: \"Cascadia Mono\", \"Consolas\", ui-monospace, monospace;\n    --dur: 140ms;\n  }\n.kc-root[data-theme=\"dark\"]{\n    --bg: #0c0e11; --surface: #14171c; --surface-2: #1a1e24; --surface-3: #222831;\n    --border: #272d36; --border-soft: #1e232a;\n    --text: #e9ebee; --text-2: #a8aeb8; --text-3: #8a929d;\n    --brand: #3f5de0; --brand-ink: #ffffff; --brand-soft: rgba(63,93,224,.2);\n    --ok: #3fb950; --warn: #d29922; --err: #c33a33;\n    --brand-text: #9db1ff; --err-text: #ff9b95; --chip-on: #2c333d;\n    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 18px 48px rgba(0,0,0,.5);\n    --thumb: linear-gradient(135deg,#232a34,#161a20 60%,#1d232c);\n  }\n.kc-root[data-theme=\"light\"]{\n    --bg: #eef0f3; --surface: #ffffff; --surface-2: #f7f8fa; --surface-3: #eceff3;\n    --border: #dfe3e9; --border-soft: #eaedf1;\n    --text: #14171c; --text-2: #5a6472; --text-3: #697180;\n    --brand: #3a5bf0; --brand-ink: #ffffff; --brand-soft: rgba(58,91,240,.12);\n    --ok: #1a7f37; --warn: #9a6700; --err: #cf222e;\n    --brand-text: #2b46c8; --err-text: #b3261e; --chip-on: #ffffff;\n    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 16px 40px rgba(16,24,40,.1);\n    --thumb: linear-gradient(135deg,#e6eaf0,#f3f5f8 60%,#e9edf3);\n  }\n.kc-root *{ box-sizing: border-box; }\n.kc-root html, .kc-root{ height: 100%; }\n.kc-root{\n    margin: 0; background: var(--bg); color: var(--text);\n    font-family: var(--font); font-size: 13px; line-height: 1.5;\n    -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;\n  }\n.kc-root button, .kc-root input, .kc-root select, .kc-root textarea{ font: inherit; color: inherit; }\n.kc-root .i{ width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }\n.kc-root .chrome{\n    display: flex; align-items: center; gap: var(--s-3);\n    padding: 9px var(--s-6); border-bottom: 1px solid var(--border-soft);\n    font-size: 12px; color: var(--text-2);\n  }\n.kc-root .chrome strong{ color: var(--text); font-weight: 600; }\n.kc-root .chrome .push{ margin-left: auto; }\n.kc-root .ghost{\n    display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;\n    background: transparent; border: 1px solid var(--border); border-radius: var(--r-md);\n    color: var(--text-2); cursor: pointer;\n  }\n.kc-root .ghost:hover{ background: var(--surface-2); color: var(--text); }\n.kc-root .stage{ padding: var(--s-6) var(--s-6) 56px; display: flex; justify-content: center; }\n.kc-root .shell{ width: min(1180px, 100%); }\n.kc-root .tabstrip{ display: flex; align-items: flex-end; gap: 2px; padding: 0 var(--s-4); border-bottom: 1px solid var(--border); }\n.kc-root .tabstrip .tab{\n    display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px;\n    background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;\n    color: var(--text-3); cursor: pointer; font-size: 13px; white-space: nowrap; flex: 0 0 auto;\n  }\n.kc-root .tabstrip .tab.is-on{ color: var(--text); border-bottom-color: var(--brand); font-weight: 600; }\n.kc-root .tabstrip .tab .dot{ width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }\n.kc-root .panel{ background: var(--surface); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 var(--r-xl) var(--r-xl); box-shadow: var(--shadow); overflow: hidden; }\n.kc-root .panel-head{ display: flex; align-items: center; justify-content: flex-end; gap: var(--s-4); padding: 10px var(--s-5); border-bottom: 1px solid var(--border-soft); }\n.kc-root .panel-head .push{ margin-left: auto; }\n.kc-root .tabs{ display: flex; gap: 2px; }\n.kc-root .tabs .tab{\n    display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;\n    background: none; border: 1px solid transparent; border-radius: var(--r-md);\n    color: var(--text-2); cursor: pointer; white-space: nowrap;\n  }\n.kc-root .tabs .tab:hover{ background: var(--surface-2); color: var(--text); }\n.kc-root .tabs .tab[aria-selected=\"true\"]{ background: var(--surface-3); border-color: var(--border); color: var(--text); font-weight: 600; }\n.kc-root .views{ min-height: 470px; }\n.kc-root .view{ display: none; padding: var(--s-5) var(--s-5) var(--s-5); }\n.kc-root .view.is-on{ display: block; }\n.kc-root .row{ display: flex; align-items: center; gap: var(--s-2); }\n.kc-root .push{ margin-left: auto; }\n.kc-root .hint{ font-size: 12px; color: var(--text-3); }\n.kc-root .label{ font-size: 11px; letter-spacing: .04em; color: var(--text-3); font-weight: 600; }\n.kc-root .sel{\n    height: 32px; padding: 0 24px 0 10px; border: 1px solid var(--border); border-radius: var(--r-md);\n    background: var(--surface) url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b93a0' stroke-width='2'><path d='M6 9l6 6 6-6'/></svg>\") no-repeat right 7px center;\n    appearance: none; cursor: pointer; font-size: 12.5px; color: var(--text);\n  }\n.kc-root .seg{ display: inline-flex; padding: 2px; gap: 2px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); }\n.kc-root .seg button{ height: 24px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-2); cursor: pointer; font-size: 12px; white-space: nowrap; }\n.kc-root .seg button[aria-pressed=\"true\"]{ background: var(--surface-3); color: var(--text); font-weight: 600; }\n.kc-root .chip{\n    height: 28px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px;\n    border: 1px solid var(--border); border-radius: 999px; background: transparent;\n    color: var(--text-2); cursor: pointer; font-size: 12px; white-space: nowrap;\n  }\n.kc-root .chip:hover{ color: var(--text); border-color: var(--text-3); }\n.kc-root .chip[aria-pressed=\"true\"]{ background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 45%, transparent); color: var(--text); }\n.kc-root .btn{\n    display: inline-flex; align-items: center; justify-content: center; gap: 6px;\n    height: 32px; padding: 0 13px; border: 1px solid var(--border); border-radius: var(--r-md);\n    background: var(--surface-2); color: var(--text); cursor: pointer; white-space: nowrap;\n  }\n.kc-root .btn:hover{ background: var(--surface-3); }\n.kc-root .btn.primary{ background: var(--brand); border-color: var(--brand); color: var(--brand-ink); font-weight: 600; }\n.kc-root .btn.primary:hover{ filter: brightness(1.06); }\n.kc-root .btn.next{ background: transparent; border-color: color-mix(in srgb, var(--brand) 55%, var(--border)); color: var(--brand-text); font-weight: 600; }\n.kc-root .btn.next:hover{ background: var(--brand-soft); }\n.kc-root .btn.icon{ width: 30px; padding: 0; }\n/* ---------- 工作台：三种做法，分段控件 ---------- */\n.kc-root .modes{\n    display: inline-flex; gap: 2px; padding: 3px;\n    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;\n  }\n.kc-root .mode{\n    display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 18px;\n    border: 0; border-radius: 7px; background: transparent; color: var(--text-3);\n    font-size: 13px; cursor: pointer;\n    transition: background var(--dur) ease, color var(--dur) ease;\n  }\n.kc-root .mode .i{ width: 15px; height: 15px; }\n.kc-root .mode:hover{ color: var(--text-2); }\n.kc-root .mode[aria-selected=\"true\"]{\n    background: var(--chip-on); color: var(--text); font-weight: 600;\n    box-shadow: inset 0 0 0 1px var(--border);\n  }\n.kc-root .mode[aria-selected=\"true\"] .i{ color: var(--brand-text); }\n.kc-root .mode-panel{ display: none; }\n.kc-root .mode-panel.is-on{ display: block; }\n/* ---------- 左写右看 ---------- */\n.kc-root .bencols{ display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 24px; margin-top: 20px; align-items: start; }\n.kc-root .col-h{ display: flex; align-items: center; gap: 7px; margin-bottom: 9px; }\n.kc-root .col-h .t{ font-size: 13px; font-weight: 600; }\n.kc-root .col-h .h{ font-size: 11.5px; color: var(--text-3); }\n.kc-root .promptbox{\n    width: 100%; min-height: 88px; padding: 11px 13px; border: 1px solid var(--border); border-radius: var(--r-md);\n    background: var(--surface-2); outline: none; font-size: 13px; line-height: 1.6; resize: none;\n  }\n.kc-root .promptbox:focus{ border-color: color-mix(in srgb, var(--brand) 55%, var(--border)); }\n.kc-root .promptbox::placeholder{ color: var(--text-3); }\n.kc-root .chipsrow{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }\n.kc-root .chipsrow .hint{ margin-right: 1px; }\n/* ---------- 参数表（标签列 + 控件列，单一对齐线） ---------- */\n.kc-root .pform{ display: block; }\n.kc-root .prow{ display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 34px; }\n.kc-root .prow + .prow{ margin-top: 3px; }\n.kc-root .prow.wide{ grid-template-columns: minmax(0, 1fr); }\n.kc-root .prow.head{ min-height: 36px; }\n.kc-root .prow.head > .pk{ font-size: 13px; font-weight: 600; color: var(--text); }\n.kc-root .prow.head .sel{ height: 36px; font-size: 13px; font-weight: 600; width: auto; flex: 1 1 auto; min-width: 0; }\n.kc-root .prow.head .pv{ flex-wrap: nowrap; }\n.kc-root .pval{ font-size: 13px; color: var(--text-2); }\n.kc-root .sizes{ display: grid; gap: 8px; width: 100%; }\n.kc-root .sizes.c3{ grid-template-columns: repeat(3, minmax(0, 1fr)); }\n.kc-root .sizes.c2{ grid-template-columns: repeat(2, minmax(0, 1fr)); }\n.kc-root .sizes button{\n    height: 36px; border: 1px solid var(--border); border-radius: 8px;\n    background: var(--surface-2); color: var(--text-2); cursor: pointer;\n    font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap;\n  }\n.kc-root .sizes button:hover{ color: var(--text); }\n.kc-root .sizes button[aria-pressed=\"true\"]{ background: var(--chip-on); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--border); }\n.kc-root .mnote{ font-size: 11.5px; color: var(--text-3); white-space: nowrap; }\n.kc-root .prow.block{ align-items: start; }\n.kc-root .prow.block > .pk{ padding-top: 10px; }\n.kc-root .pk{ font-size: 12px; line-height: 1.5; color: var(--text-3); }\n.kc-root .pv{ display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }\n.kc-root .pv > .promptbox{ width: 100%; }\n.kc-root .pv > .chipsrow{ margin-top: 2px; }\n.kc-root .pg-h{ display: flex; align-items: center; gap: 10px; margin: 16px 0 6px; font-size: 11px; letter-spacing: .08em; color: var(--text-3); }\n.kc-root .pg-h::after{ content: \"\"; flex: 1 1 auto; height: 1px; background: var(--border-soft); }\n.kc-root .prow.is-off{ opacity: .38; }\n.kc-root .prow.is-off .pills, .kc-root .prow.is-off .sel, .kc-root .prow.is-off .inp{ pointer-events: none; }\n.kc-root .psum{ display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--border-soft); font-size: 11.5px; color: var(--text-3); }\n.kc-root .pills{ display: inline-flex; padding: 3px; gap: 3px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; }\n.kc-root .pills button{ height: 29px; padding: 0 13px; border: 0; border-radius: 6px; background: none; color: var(--text-2); cursor: pointer; font-size: 12.5px; white-space: nowrap; }\n.kc-root .pills button:hover{ color: var(--text); }\n.kc-root .pills button:disabled{ cursor: default; }\n.kc-root .pills.dense button{ padding: 0 9px; }\n.kc-root .pills button[aria-pressed=\"true\"]{ background: var(--chip-on); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--border); }\n.kc-root .pv .sel{ width: 100%; }\n.kc-root .pv .inp{ height: 32px; }\n.kc-root .pv .inp.num{ width: 76px; }\n.kc-root .slots{ display: flex; gap: 8px; }\n.kc-root .slot{\n    width: 92px; height: 60px; display: grid; place-items: center; align-content: center; gap: 2px;\n    border: 1px dashed var(--border); border-radius: 9px; background: var(--surface-2);\n    color: var(--text-3); font-size: 11px; cursor: pointer;\n  }\n.kc-root .slot:hover{ border-color: var(--brand); color: var(--text-2); }\n.kc-root .slot .i{ width: 14px; height: 14px; }\n.kc-root .slot.filled{ border-style: solid; border-color: var(--border); background-size: cover; background-position: center; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.75); box-shadow: inset 0 0 0 60px rgba(8,10,13,.46); }\n.kc-root [hidden]{ display: none !important; }\n.kc-root :focus-visible{ outline: 2px solid var(--brand); outline-offset: 2px; }\n.kc-root .gen{ width: 100%; height: 42px; margin-top: 20px; font-size: 13.5px; }\n.kc-root .fine{ margin: 8px 0 0; font-size: 11.5px; color: var(--text-3); }\n.kc-root .frame{ position: relative; border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; background: #000; }\n.kc-root .frame .pic{ position: relative; aspect-ratio: 16 / 9; background: var(--thumb); }\n.kc-root .frame .pic img{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }\n.kc-root .bigplay{ position: absolute; inset: 0; display: grid; place-items: center; }\n.kc-root .bigplay span{ display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: rgba(8,10,13,.55); color: #fff; backdrop-filter: blur(6px); }\n.kc-root .playbar{ display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-top: 1px solid var(--border-soft); background: var(--surface-2); font-size: 11px; color: var(--text-2); }\n.kc-root .scrub{ flex: 1 1 auto; height: 3px; border-radius: 2px; background: var(--surface-3); position: relative; }\n.kc-root .scrub::before{ content: \"\"; position: absolute; inset: 0 62% 0 0; background: var(--brand); border-radius: 2px; }\n.kc-root .outacts{ display: flex; align-items: center; gap: 8px; margin-top: 10px; }\n.kc-root .outacts .btn{ height: 36px; }\n.kc-root .outacts .btn.next{ flex: 1 1 auto; }\n.kc-root .imgrid{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }\n.kc-root .imgpick{ position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: var(--thumb); cursor: pointer; padding: 0; }\n.kc-root .imgpick img{ width: 100%; height: 100%; object-fit: cover; display: block; }\n.kc-root .imgpick[aria-selected=\"true\"]{ outline: 2px solid var(--brand); outline-offset: 1px; border-color: transparent; }\n.kc-root .imgpick .pin{ position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 5px; background: rgba(6,8,10,.7); color: #fff; font-size: 11px; }\n.kc-root .cliplist{ display: grid; gap: 6px; }\n.kc-root .clip{\n    display: grid; grid-template-columns: 18px 62px minmax(0,1fr) 22px; gap: 9px; align-items: center;\n    padding: 5px 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2);\n  }\n.kc-root .clip .num{ font-family: var(--mono); font-size: 11px; color: var(--text-3); }\n.kc-root .clip .pic{ aspect-ratio: 16 / 9; border-radius: 5px; overflow: hidden; background: var(--thumb); }\n.kc-root .clip .pic img{ width: 100%; height: 100%; object-fit: cover; display: block; }\n.kc-root .clip .cn{ display: flex; align-items: baseline; gap: 8px; min-width: 0; }\n.kc-root .clip .tt{ font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.kc-root .clip .dd{ font-size: 11px; color: var(--text-3); white-space: nowrap; }\n.kc-root .clip .x{ width: 22px; height: 22px; border: 0; border-radius: 5px; background: none; color: var(--text-3); cursor: pointer; font-size: 14px; line-height: 1; }\n.kc-root .clip .x:hover{ background: var(--surface-3); color: var(--text); }\n.kc-root .addrow{ display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 11px; margin-top: 8px; border: 1px dashed var(--border); border-radius: 9px; background: transparent; color: var(--text-3); font-size: 12.5px; cursor: pointer; width: 100%; }\n.kc-root .addrow:hover{ border-color: var(--brand); color: var(--text-2); }\n/* ---------- 网格与卡片 ---------- */\n.kc-root .filterbar{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }\n.kc-root .search{ display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); color: var(--text-3); }\n.kc-root .search input{ border: 0; background: none; outline: none; width: 170px; }\n.kc-root .grid{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }\n.kc-root .card{\n    border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2);\n    overflow: hidden; display: block; width: 100%; text-align: left; color: inherit; cursor: pointer;\n    transition: transform var(--dur) ease, border-color var(--dur) ease;\n  }\n.kc-root .card:hover{ transform: translateY(-2px); border-color: color-mix(in srgb, var(--brand) 45%, var(--border)); }\n.kc-root .thumb{ position: relative; aspect-ratio: 16 / 9; background: var(--thumb); overflow: hidden; }\n.kc-root .thumb img{ width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 180ms ease; }\n.kc-root .card:hover .thumb img{ transform: scale(1.02); }\n.kc-root .pill{ position: absolute; bottom: 6px; right: 6px; padding: 1px 6px; border-radius: 5px; background: rgba(6,8,10,.72); color: #e9ebee; font-size: 11px; }\n.kc-root .tag{ position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 5px; font-size: 11px; background: rgba(6,8,10,.72); color: #fff; }\n.kc-root .tag.chat{ background: color-mix(in srgb, var(--brand) 82%, #000); }\n.kc-root .card .body{ padding: 7px 9px 8px; }\n.kc-root .card .t{ font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n/* 0.2.20: 时间与操作同一行——右侧图标组吃满剩余宽度，卡片底部不再多出一整行。 */\n.kc-root .card .m{ display: flex; align-items: center; gap: 8px; margin-top: 3px; min-height: 22px; font-size: 11px; color: var(--text-3); }\n.kc-root .card .m .k-when{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.kc-root .acts{ display: flex; align-items: center; gap: 2px; }\n.kc-root .acts button{\n    height: 24px; padding: 0 6px; border: 0; border-radius: 5px; background: none;\n    color: var(--text-2); cursor: pointer; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px;\n  }\n.kc-root .acts button:hover{ background: var(--surface-3); color: var(--text); }\n.kc-root .acts button.next{ color: var(--brand-text); font-weight: 600; }\n.kc-root .acts .push{ margin-left: auto; }\n.kc-root .card{ position: relative; }\n.kc-root .card:not(.menu-open) .menu{ display: none; }\n.kc-root .card.menu-open{ overflow: visible; }\n.kc-root .card.menu-open .thumb{ border-top-left-radius: var(--r-lg); border-top-right-radius: var(--r-lg); }\n.kc-root .menu{\n    position: absolute; right: 10px; bottom: 40px; width: 196px; padding: 5px;\n    background: var(--surface-3); border: 1px solid var(--border); border-radius: 10px;\n    box-shadow: var(--shadow); z-index: 5;\n  }\n.kc-root .menu button{\n    display: grid; gap: 1px; width: 100%; padding: 7px 9px; border: 0; border-radius: 7px;\n    background: none; color: var(--text); text-align: left; font-size: 12.5px; cursor: pointer;\n  }\n.kc-root .menu button:hover{ background: var(--surface-2); }\n.kc-root .menu .s{ font-size: 11px; color: var(--text-3); }\n.kc-root .menu button.danger{ color: var(--err-text); }\n.kc-root .menu button.danger .s{ color: var(--err-text); opacity: .7; }\n/* ---------- 灵感 ---------- */\n.kc-root .inp-grid{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }\n.kc-root .idea{ display: grid; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); }\n.kc-root .idea .k{ font-size: 12.5px; font-weight: 600; }\n.kc-root .idea .v{ font-size: 12px; color: var(--text-2); line-height: 1.5; min-height: 36px; }\n.kc-root .idea .f{ display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-3); }\n.kc-root .idea .f button{ margin-left: auto; height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text-2); cursor: pointer; font-size: 11.5px; }\n.kc-root .idea .f button:hover{ border-color: var(--brand); color: var(--text); }\n/* ---------- 收藏 ---------- */\n.kc-root .fav{ display: grid; grid-template-columns: 176px minmax(0,1fr); gap: 16px; }\n.kc-root .folders{ display: grid; gap: 2px; align-content: start; }\n.kc-root .folders button{ display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-2); cursor: pointer; text-align: left; }\n.kc-root .folders button:hover{ background: var(--surface-2); color: var(--text); }\n.kc-root .folders button[aria-current=\"true\"]{ background: var(--surface-3); color: var(--text); font-weight: 600; }\n.kc-root .empty{ display: grid; place-items: center; gap: 8px; padding: 52px 24px; text-align: center; border: 1px dashed var(--border); border-radius: var(--r-lg); color: var(--text-3); }\n.kc-root .empty .big{ font-size: 13.5px; color: var(--text-2); font-weight: 600; }\n/* ---------- 设置 ---------- */\n.kc-root .setgrid{ display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }\n.kc-root .setcard{ border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); padding: 14px; display: grid; gap: 10px; align-content: start; }\n.kc-root .setcard .hd{ font-size: 12.5px; font-weight: 650; }\n.kc-root .fld{ display: grid; gap: 5px; }\n.kc-root .fld > .t{ font-size: 12px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }\n.kc-root .fld > .t .push{ margin-left: auto; }\n.kc-root .inp{ height: 32px; width: 100%; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); font-size: 12.5px; outline: none; }\n.kc-root .inp::placeholder{ color: var(--text-3); }\n.kc-root .okline{ display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ok); }\n.kc-root .dotok{ width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }\n@media (prefers-reduced-motion: reduce){\n.kc-root *{ transition: none !important; }\n }\n@media (max-width: 1080px){\n.kc-root .bencols{ grid-template-columns: minmax(0, 1fr); gap: 20px; }\n.kc-root .grid, .kc-root .inp-grid{ grid-template-columns: repeat(3, 1fr); }\n.kc-root .setgrid{ grid-template-columns: 1fr; }\n\n  }\n/* ============================================================\n     k- 扩展：只补状态与容器，不改动上面的视觉与既有类名\n     ============================================================ */\n/* 独立运行（非 embed）时面板顶部自带边框与圆角；v5 里这段由宿主 tabstrip 压住 */\n.kc-root body:not(.k-embed) .panel{ border-top: 1px solid var(--border); border-radius: var(--r-xl); }\n/* 缺 Key 提示条 */\n.kc-root .k-banner{ display: flex; align-items: center; gap: 10px; padding: 8px var(--s-5); border-bottom: 1px solid var(--border-soft); background: var(--brand-soft); font-size: 12px; color: var(--text); }\n.kc-root .k-banner .btn{ height: 28px; }\n/* 结果区：生成中 */\n.kc-root .k-prog{ display: grid; gap: 9px; padding: 14px; border: 1px dashed var(--border); border-radius: var(--r-lg); background: var(--surface-2); }\n.kc-root .k-bar{ height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }\n.kc-root .k-bar > i{ display: block; height: 100%; background: var(--brand); transition: width 200ms linear; }\n.kc-root .k-stat{ display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }\n.kc-root .k-timer{ font-variant-numeric: tabular-nums; }\n/* 结果区：失败 */\n.kc-root .k-err{ display: grid; gap: 9px; padding: 14px; border: 1px dashed color-mix(in srgb, var(--err) 55%, var(--border)); border-radius: var(--r-lg); background: var(--surface-2); }\n.kc-root .k-err .msg{ font-size: 12px; color: var(--err-text); white-space: pre-wrap; overflow-wrap: anywhere; }\n.kc-root .k-errline{ display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--err-text); }\n.kc-root .k-dot{ width: 6px; height: 6px; border-radius: 50%; flex: none; }\n.kc-root .k-dot.ok{ background: var(--ok); }\n.kc-root .k-dot.err{ background: var(--err); }\n/* 结果区：真实播放器 */\n.kc-root .frame .pic video{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }\n.kc-root button.bigplay{ border: 0; padding: 0; background: none; cursor: pointer; }\n/* 作品：加载更多与失效卡片 */\n.kc-root .k-sentinel{ height: 1px; }\n.kc-root .card.is-dead{ opacity: .55; }\n.kc-root .card.is-dead .thumb img{ filter: grayscale(1); }\n.kc-root .k-focus{ outline: 2px solid var(--brand); outline-offset: 2px; }\n.kc-root .acts button.k-fav{ color: var(--warn); }\n/* 视频/成片没有海报时的占位符号（不做成 <img>，避免把 mp4 塞进图片标签） */\n.kc-root .k-thumbplay{ position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3); }\n/* 卡片动作里的下载用 <a>（原生 download 属性），样式与相邻按钮一致 */\n.kc-root .acts a{ height: 24px; padding: 0 6px; border-radius: 5px; display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); text-decoration: none; }\n.kc-root .acts a:hover{ background: var(--surface-3); color: var(--text); }\n/* 提示词撤销条 */\n.kc-root .k-toast{ position: fixed; right: 20px; bottom: 20px; z-index: 40; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 12px; background: var(--surface-3); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); font-size: 12px; color: var(--text); }\n.kc-root .k-toast .btn{ height: 26px; padding: 0 9px; }\n/* 选片浮层 */\n.kc-root .k-modal{ position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: rgba(6,8,10,.55); }\n.kc-root .k-modal .box{ width: min(45rem, 100%); max-height: min(72vh, 560px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow); overflow: hidden; }\n.kc-root .k-modal .bh{ display: flex; align-items: center; gap: 8px; padding: 11px 14px; border-bottom: 1px solid var(--border-soft); font-size: 12.5px; font-weight: 600; }\n.kc-root .k-modal .bb{ padding: 14px; overflow: auto; }\n.kc-root .k-modal .bf{ display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border-soft); }\n.kc-root .k-picks{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }\n.kc-root .k-pick{ padding: 0; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--surface-2); color: inherit; cursor: pointer; text-align: left; }\n.kc-root .k-pick:hover{ border-color: color-mix(in srgb, var(--brand) 55%, var(--border)); }\n.kc-root .k-pick .thumb{ aspect-ratio: 16 / 9; }\n.kc-root .k-pick .t{ padding: 6px 8px; font-size: 11.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n/* 设置：测试连接转圈、新建文件夹行 */\n.kc-root .k-spin{ width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: k-rot .7s linear infinite; flex: none; }\n@keyframes k-rot{ to { transform: rotate(360deg); } }\n.kc-root .k-newfolder{ display: flex; align-items: center; gap: 6px; }\n.kc-root .k-newfolder .inp{ height: 30px; }\n.kc-root .k-filedrop{ display: none; }\n.kc-root .k-trunc{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n\n\n","extra":"/* Additions on top of the generated theme.css: chrome that only the React panel\n   needs (modal, spinner, status line, real <video> surfaces). */\n\n.kc-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  overflow: hidden;\n  font-family: var(--font);\n}\n\n/* The panel fills the host tab: header stays, views scroll. */\n.kc-root .panel {\n  flex: 1 1 auto;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  border-radius: 0;\n  border-left: 0;\n  border-right: 0;\n  border-bottom: 0;\n  box-shadow: none;\n}\n.kc-root .panel-head {\n  flex: 0 0 auto;\n}\n.kc-root .views {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow: auto;\n}\n.kc-root .view {\n  padding: 16px 20px 24px;\n}\n\n/* Real media inside the design's frame. */\n.kc-root .frame .pic video,\n.kc-root .frame video {\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  object-fit: contain;\n  background: #000;\n  border-radius: inherit;\n}\n.kc-root .frame .pic img {\n  object-fit: contain;\n  background: #000;\n}\n\n/* Slot remove affordance (the design's slot has no remove button). */\n.kc-root .slot {\n  position: relative;\n  overflow: hidden;\n}\n.kc-root .slot-x {\n  position: absolute;\n  top: 2px;\n  right: 2px;\n  width: 18px;\n  height: 18px;\n  border: 0;\n  border-radius: 4px;\n  background: rgba(6, 8, 10, 0.65);\n  color: #fff;\n  font-size: 12px;\n  line-height: 1;\n  cursor: pointer;\n}\n\n/* ---------- 设置页：一行一项的参数表（0.2.37） ----------\n   0.2.24 那一版是卡片网格：四张卡各带图标、标题和一行说明，字段竖着排，整页\n   929px 高。这一版换成一行一项的参数表：一行 = 一个设置项，标签在左、控件在\n   中、说明与状态贴右沿，节与节只用一条发丝线分开。同一份内容 496px。\n   说明一律跟标题同一行 —— 不再有任何「说明独立占一行」的地方。 */\n.kc-root .kset {\n  display: block;\n  width: 100%;\n  max-width: 848px;\n  margin: 0 auto;\n  padding: 2px 0 0;\n}\n\n/* 页头：只有标题。版本号不在这里显示，更新入口是标题栏左侧那颗胶囊。 */\n.kc-root .kset-hd {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 0 0 12px;\n}\n.kc-root .kset-title {\n  font-size: 15px;\n  font-weight: 650;\n  letter-spacing: -0.01em;\n}\n\n/* 分节：一条发丝线分开，不再套卡片 */\n.kc-root .kset-sec {\n  padding: 0;\n}\n.kc-root .kset-sec + .kset-sec {\n  margin-top: 14px;\n  padding-top: 14px;\n  border-top: 1px solid var(--border-soft);\n}\n/* 节头不带图标：标题和下面七个标签从同一条左边缘起 */\n.kc-root .kset-sec-hd {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  min-height: 24px;\n  margin-bottom: 2px;\n}\n.kc-root .kset-sec-hd .tt {\n  flex: none;\n  font-size: 12.5px;\n  font-weight: 650;\n  color: var(--text);\n}\n.kc-root .kset-sec-hd .ds {\n  min-width: 0;\n  font-size: 11.5px;\n  color: var(--text-3);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.kc-root .kset-rail {\n  margin-left: auto;\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  flex: none;\n  font-size: 11.5px;\n  color: var(--text-3);\n}\n\n/* ---- 一行 = 一个设置项：标签 / 控件 / 右侧状态或动作 ---- */\n.kc-root .kset-row {\n  display: grid;\n  /* 三列各管一件事：标签固定 104、控件 556、右侧动作轨道 156。\n     三列的起止在每一行都对齐 —— 行读起来才像一张表，而不是七零八落的控件。 */\n  grid-template-columns: 104px minmax(0, 1fr) 156px;\n  align-items: center;\n  gap: 16px;\n  min-height: 36px;\n  margin: 0 -8px;\n  padding: 1px 8px;\n  border-radius: 7px;\n  transition: background var(--dur) ease;\n}\n/* 悬停整行发亮：这一行是「一个设置项」的操作单元，而不是某个输入框 */\n.kc-root .kset-row:hover {\n  background: color-mix(in srgb, var(--surface-3) 55%, transparent);\n}\n.kc-root .kset-lb {\n  font-size: 12.5px;\n  color: var(--text-2);\n  line-height: 1.35;\n  align-self: center;\n}\n.kc-root .kset-cv {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  max-width: 556px;\n  justify-self: start;\n  width: 100%;\n}\n/* 不需要满宽的控件（胶囊组）靠左站，别被拉成一条空输入框 */\n.kc-root .kset-cv.auto {\n  width: auto;\n}\n/* API地址 / API Key：控件列收到 556 的 70%（389） —— 输入框短三成，右半截让给\n   Key 行「测试」按钮前面那句结果。控件列上限变了，右沿仍然在自己这一列的起点。 */\n.kc-root .kset-cv.narrow {\n  max-width: 389px;\n}\n/* 满宽行：没有右侧轨道内容的行 —— 输出目录、图片模型、视频模型。这一行吃掉右侧\n   轨道那一列，控件列 728，右沿和节头、页脚的右沿落在同一条线上。 */\n.kc-root .kset-row.wide {\n  grid-template-columns: 104px minmax(0, 1fr);\n}\n.kc-root .kset-row.wide .kset-cv {\n  max-width: none;\n}\n.kc-root .kset-row.wide .kset-cv .btn {\n  flex: none;\n}\n/* 满宽行里靠右的两类控件：模型行的行内开关（下拉之后那颗起，整组一起过去，两颗之间\n   的 8px 间距照旧）、输出目录的「打开」。左沿留给控件，右沿留给动作 —— 于是\n   「对话显示」「打开」和通道 / 输出两节里的「测试」「清除」「安装」落在同一条竖线上，\n   图片行与视频行的两颗「对话显示」也上下对齐。 */\n.kc-root .kset-row.wide .kset-cv > .sel + .kset-pillsw,\n.kc-root .kset-row.wide .kset-cv > .btn {\n  margin-left: auto;\n}\n/* 主题里的 .sel 按内容宽，不定宽就不跟列长大；模型下拉 364（用户要的宽度，\n   再宽就是一大片空白，再窄 Seedance 2.5 这类名字就截了）。 */\n.kc-root .kset-cv > .sel {\n  width: 364px;\n  max-width: 100%;\n}\n/* 行内开关：图片行的「对话显示 → 水印」、视频行的「对话显示」都是这一种，\n   小标题 + 关/开 成组不换行，和左边的下拉同一个高。 */\n.kc-root .kset-pillsw {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex: none;\n}\n\n/* ffmpeg 行：输入框占满控件列，**没装时占位符就说「未检测到ffmpeg」，装了就把检测到\n   的路径写在占位符里**（值仍然是用户填的那条覆盖路径，不替他做决定）。这一行右边是\n   两个动作：「更新」（没有新版本时是灰的）与「重新检测」/「安装」。 */\n.kc-root .kset-cv > .kset-fw {\n  display: flex;\n  flex: 1 1 auto;\n  min-width: 0;\n}\n.kc-root .kset-cv > .kset-fw .inp {\n  width: 100%;\n}\n\n/* 轨道里的按钮：不可用必须是**看得见的灰**，否则「更新」会像一个能点的按钮 */\n.kc-root .kset-act .btn:disabled {\n  background: transparent;\n  border-color: var(--border-soft);\n  color: var(--text-3);\n  opacity: 0.5;\n  cursor: default;\n}\n.kc-root .kset-act .btn:disabled:hover {\n  background: transparent;\n  filter: none;\n}\n\n/* 右侧轨道：状态点、次要动作都贴在同一个右边缘上，形成一列 */\n.kc-root .kset-act {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  min-width: 0;\n  overflow: hidden;\n}\n.kc-root .kset-act > * {\n  flex: none;\n}\n/* 轨道里的文字动作：比按钮轻，比纯文字重；文字右沿与轨道边对齐 */\n.kc-root .kset-link {\n  height: 24px;\n  padding: 0 0 0 10px;\n  border: 0;\n  border-radius: var(--r-sm);\n  background: none;\n  color: var(--text-2);\n  font-size: 11.5px;\n  cursor: pointer;\n  white-space: nowrap;\n}\n.kc-root .kset-link:hover {\n  background: var(--surface-3);\n  color: var(--text);\n}\n\n/* 只读状态：一个点 + 一句话 */\n.kc-root .kset-st {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  white-space: nowrap;\n  color: var(--text-3);\n}\n.kc-root .kset-st.ok {\n  color: var(--text-2);\n}\n.kc-root .kset-st.err {\n  color: var(--err-text);\n}\n.kc-root .kset-st.warn {\n  color: var(--warn);\n}\n.kc-root .kset-st .d {\n  width: 6px;\n  height: 6px;\n  flex: none;\n  border-radius: 50%;\n  background: currentColor;\n}\n.kc-root .kset-st.ok .d {\n  background: var(--ok);\n}\n.kc-root .kset-st.err .d {\n  background: var(--err);\n}\n\n/* 行内控件：统一 30px 高，地址与路径用等宽字对齐 */\n.kc-root .kset-row .inp,\n.kc-root .kset-row .sel {\n  height: 30px;\n}\n.kc-root .kset-row .inp {\n  /* 路径比控件长时给省略号（完整值在 title 里），别在词中间被切断 */\n  text-overflow: ellipsis;\n}\n.kc-root .kset-row .inp.mono,\n.kc-root .kset-row .sel.mono {\n  font-family: var(--mono);\n  font-size: 12px;\n}\n/* 胶囊组沿用主题自带的 3px 内衬，按钮压到 24px：整组 32px，与 30px 的输入框同一档 */\n.kc-root .kset-row .pills {\n  padding: 3px;\n  gap: 3px;\n}\n.kc-root .kset-row .pills button {\n  height: 24px;\n  padding: 0 10px;\n}\n.kc-root .kset-row .btn {\n  height: 30px;\n  padding: 0 11px;\n}\n/* 说明性小字，配在控件旁边（同一行） */\n.kc-root .kset-note {\n  font-size: 11.5px;\n  color: var(--text-3);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* ---- Key：默认显示真实头尾各 4 位的掩码，眼睛切明文 ---- */\n/* 带结果的那一行（API Key）：轨道不再固定 156，而是按内容长 —— 结果文字才有地方\n   停在「测试」按钮左边；输入框的右沿照旧停在 389。 */\n.kc-root .kset-row.keyrow {\n  grid-template-columns: 104px minmax(0, 1fr) auto;\n}\n/* 一句结果：贴着产生它的动作，长了给省略号，全文在 title 里 */\n.kc-root .kset-res {\n  min-width: 0;\n  max-width: 220px;\n  font-size: 11.5px;\n  line-height: 1.35;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  color: var(--text-3);\n}\n.kc-root .kset-res.ok {\n  color: var(--ok);\n}\n.kc-root .kset-res.err {\n  color: var(--err-text);\n}\n.kc-root .kset-key {\n  position: relative;\n  display: flex;\n  align-items: center;\n  width: 100%;\n}\n.kc-root .kset-key .inp {\n  width: 100%;\n  padding-right: 34px;\n}\n.kc-root .kset-eye {\n  position: absolute;\n  right: 3px;\n  top: 50%;\n  transform: translateY(-50%);\n  width: 26px;\n  height: 24px;\n  display: grid;\n  place-items: center;\n  border: 0;\n  border-radius: 5px;\n  background: none;\n  color: var(--text-3);\n  cursor: pointer;\n}\n.kc-root .kset-eye:hover {\n  background: var(--surface-3);\n  color: var(--text);\n}\n.kc-root .kset-eye .i {\n  width: 14px;\n  height: 14px;\n}\n\n/* ---- 保存条：贴底，左说状态、右给动作 ---- */\n.kc-root .kset-foot {\n  position: sticky;\n  bottom: 0;\n  z-index: 2;\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  margin-top: 18px;\n  padding: 10px 0;\n  border-top: 1px solid var(--border-soft);\n  /* 用面板自己的表面色做底：浅色主题下用 --bg 会变成一条灰带 */\n  background: color-mix(in srgb, var(--surface) 92%, transparent);\n  backdrop-filter: blur(8px);\n}\n/* 「保存」与输出行那两颗动作按钮同一个宽度（重新检测量出来是 76）：页脚这颗不是主角，\n   宽度跟着动作按钮走，不因为多两个字就胖一截。 */\n.kc-root .kset-foot .save {\n  margin-left: auto;\n  min-width: 76px;\n  justify-content: center;\n}\n/* 页脚这一句可以比行内长一点：整行右半都是它的位置，超了仍给省略号 */\n.kc-root .kset-foot .kset-res {\n  max-width: min(420px, 52vw);\n}\n/* 保存结果与按钮同一组贴右沿：一句话停在「保存」左边，而不是页脚最左边 */\n.kc-root .kset-foot .kset-foot-end {\n  margin-left: auto;\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n}\n.kc-root .kset-foot .kset-foot-end .save {\n  margin-left: 0;\n}\n/* 焦点环：键盘用户的唯一位置线索 */\n.kc-root .kset-row .inp:focus-visible,\n.kc-root .kset-row .sel:focus-visible,\n.kc-root .kset-row .pills button:focus-visible,\n.kc-root .kset-row .btn:focus-visible,\n.kc-root .kset-eye:focus-visible,\n.kc-root .kset-link:focus-visible {\n  outline: 2px solid color-mix(in srgb, var(--brand) 70%, transparent);\n  outline-offset: 1px;\n}\n.kc-root .kset-row .inp:focus {\n  border-color: color-mix(in srgb, var(--brand) 55%, var(--border));\n}\n\n/* ---- 窄：标签上移一行，控件与状态并排 ---- */\n@media (max-width: 620px) {\n  .kc-root .kset-row,\n  /* 满宽行也得跟着塌成两行，否则 104px 的标签列会赢过上面那条 .kset-row 规则 */\n  .kc-root .kset-row.wide,\n  /* Key 行那条「按内容长」的轨道也要跟着塌，否则它比这一条更具体、会把两行布局顶掉 */\n  .kc-root .kset-row.keyrow {\n    grid-template-columns: minmax(0, 1fr) auto;\n    grid-template-areas: \"lb lb\" \"cv act\";\n    row-gap: 5px;\n    align-items: center;\n    padding: 7px 8px;\n  }\n  .kc-root .kset-lb {\n    grid-area: lb;\n    font-size: 12px;\n  }\n  .kc-root .kset-cv {\n    grid-area: cv;\n  }\n  .kc-root .kset-act {\n    grid-area: act;\n  }\n  /* 满宽行在窄屏没有轨道内容，第二列空着也要吃一段 16px 的列间距 —— 控件的右沿\n     因此比「安装」「保存设置」缩进来 16px。塌成单列，右沿才回到同一条竖线上。 */\n  .kc-root .kset-row.wide {\n    grid-template-columns: minmax(0, 1fr);\n    grid-template-areas: \"lb\" \"cv\";\n  }\n  /* 窄屏这一行要给输入框让位：结果最多占 120，全文仍在 title 里 */\n  .kc-root .kset-res {\n    max-width: 120px;\n  }\n  .kc-root .kset-sec-hd .ds {\n    display: none;\n  }\n}\n/* 手机宽度再塌一层：Key 行让输入框独占一行，结果和按钮落到下面一行右对齐 ——\n   一句错误提示不该把输入框挤成 100px。 */\n@media (max-width: 480px) {\n  .kc-root .kset-row.keyrow {\n    grid-template-columns: minmax(0, 1fr);\n    grid-template-areas: \"lb\" \"cv\" \"act\";\n    row-gap: 6px;\n  }\n  /* 有了自己那一行，结果可以说得更完整 */\n  .kc-root .kset-res {\n    max-width: 220px;\n  }\n  /* 手机宽度：模型行放不下「下拉 + 水印 + 对话显示」，让控件列换行 —— 下拉独占\n     第一行（还是 364 的整名，不被挤成「Seedream 5…」），两颗开关落到第二行靠右，\n     不再顶出控件列的右沿。 */\n  .kc-root .kset-cv {\n    flex-wrap: wrap;\n    row-gap: 6px;\n  }\n}\n.k-muted {\n  color: var(--text-3);\n  font-size: 11.5px;\n}\n.k-errline {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--err-text);\n}\n.doterr {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--err);\n  flex: none;\n}\n\n/* Status line under a form */\n.k-status {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n}\n.k-status.ok {\n  color: var(--ok);\n}\n.k-status.err {\n  color: var(--err-text);\n}\n\n/* Inline spinner that keeps the button height */\n.k-spin {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);\n  border-top-color: currentColor;\n  animation: k-spin 0.7s linear infinite;\n  display: inline-block;\n  margin-right: 6px;\n  vertical-align: -2px;\n}\n@keyframes k-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n/* Modal (clip picker, confirmations) — same top layer as the preview */\n.k-sheet-bg {\n  position: fixed;\n  inset: 0;\n  z-index: 2147483000;\n  display: grid;\n  place-items: center;\n  background: rgba(4, 6, 9, 0.55);\n  backdrop-filter: blur(2px);\n  padding: 24px;\n  overscroll-behavior: contain;\n  /* The frame-wide layer is click-through; every sheet has to opt back in. */\n  pointer-events: auto;\n}\n.k-sheet.k-sheet-narrow {\n  width: min(420px, 100%);\n}\n/* 和预览框一样：焦点进到框里（tabIndex -1）不该画一圈浏览器默认焦点环 */\n.k-sheet:focus {\n  outline: none;\n}\n.k-sheet-b.k-confirm-b {\n  display: block;\n  padding: 16px 16px 18px;\n}\n.k-confirm {\n  margin: 0;\n  font-size: 12.5px;\n  line-height: 1.7;\n  color: var(--text-2);\n}\n/* 危险动作（彻底删除）：实心红，且在禁用时不要还亮着 */\n.kc-root .btn.danger {\n  background: var(--err);\n  border-color: var(--err);\n  color: #fff;\n  font-weight: 600;\n}\n.kc-root .btn.danger:hover {\n  background: var(--err);\n  filter: brightness(1.08);\n}\n.kc-root .btn.danger:disabled {\n  background: var(--surface-2);\n  border-color: var(--border);\n  color: var(--text-3);\n  filter: none;\n}\n.k-sheet {\n  width: min(720px, 100%);\n  max-height: min(78vh, 640px);\n  display: flex;\n  flex-direction: column;\n  background: var(--surface);\n  border: 1px solid var(--border);\n  border-radius: var(--r-lg);\n  box-shadow: var(--shadow);\n  overflow: hidden;\n}\n.k-sheet-h {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 10px 12px 10px 14px;\n  border-bottom: 1px solid var(--border-soft);\n}\n.k-sheet-t {\n  font-size: 13px;\n  font-weight: 600;\n}\n.k-sheet-h .btn {\n  margin-left: auto;\n}\n.k-sheet-b {\n  padding: 14px;\n  overflow: auto;\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 12px;\n  align-content: start;\n}\n.k-sheet-f {\n  padding: 10px 14px;\n  border-top: 1px solid var(--border-soft);\n  display: flex;\n  gap: 8px;\n  justify-content: flex-end;\n}\n.k-pick {\n  border: 1px solid var(--border);\n  border-radius: var(--r-lg);\n  background: var(--surface-2);\n  overflow: hidden;\n  padding: 0;\n  cursor: pointer;\n  text-align: left;\n  color: inherit;\n}\n.k-pick:hover {\n  border-color: color-mix(in srgb, var(--brand) 45%, var(--border));\n}\n.k-pick .th {\n  aspect-ratio: 16 / 9;\n  background: var(--thumb);\n  overflow: hidden;\n  position: relative;\n}\n.k-pick .th img {\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n  display: block;\n}\n.k-pick .nm {\n  padding: 6px 8px 8px;\n  font-size: 12px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n.k-pick .dd {\n  padding: 0 8px 8px;\n  font-size: 11px;\n  color: var(--text-3);\n}\n\n/* 从对话导入 — candidate grid inside the modal */\n.k-imp-head {\n  grid-column: 1 / -1;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-bottom: 2px;\n}\n.k-imp-note {\n  font-size: 11px;\n  line-height: 1.5;\n  color: var(--text-3);\n}\n.k-imp-empty {\n  grid-column: 1 / -1;\n  padding: 26px 8px;\n  text-align: center;\n  font-size: 12px;\n  color: var(--text-3);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n}\n.k-imp {\n  position: relative;\n  display: block;\n  /* Square via padding, not aspect-ratio: the grid's auto rows size an\n     aspect-ratio item from its (absolutely positioned, hence zero) content and\n     every tile then overlaps the next row. */\n  height: 0;\n  padding-top: 100%;\n  border: 1px solid var(--border);\n  border-radius: var(--r-lg);\n  background: var(--thumb);\n  color: inherit;\n  text-align: left;\n  cursor: pointer;\n  overflow: hidden;\n}\n.k-imp:hover:not(.off) {\n  border-color: color-mix(in srgb, var(--brand) 45%, var(--border));\n}\n.k-imp.on {\n  border-color: var(--brand);\n  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 55%, transparent);\n}\n.k-imp.off {\n  opacity: 0.45;\n  cursor: default;\n}\n/* Absolute, not flow: a percentage-width image with `aspect-ratio` inside an\n   intrinsically-sized block contributes 0 to that block's height, which\n   collapsed every tile to the caption's line box. */\n.k-imp .k-imp-img {\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n  display: block;\n}\n.k-imp .k-imp-tt {\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: 0;\n  padding: 16px 8px 7px;\n  font-size: 11px;\n  color: #fff;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  background: linear-gradient(180deg, rgba(6, 8, 11, 0), rgba(6, 8, 11, 0.78));\n}\n.k-imp .k-imp-tick,\n.k-imp .k-imp-tag {\n  position: absolute;\n  top: 6px;\n  right: 6px;\n  font-size: 11px;\n  line-height: 1;\n  padding: 4px 6px;\n  border-radius: 999px;\n  box-sizing: content-box;\n}\n.k-imp .k-imp-tick {\n  background: var(--brand);\n  color: #fff;\n}\n.k-imp .k-imp-tag {\n  background: rgba(8, 10, 14, 0.72);\n  color: var(--text-2);\n}\n\n/* 缩略图：整张图完整呈现，不裁切。\n   theme.css 的 `.kc-root .thumb img` 用 cover 把 1:1 / 3:4 的图切掉了两侧——\n   这就是「有的图片显示不全」。这里用更具体的 `.k-thumb-fg` 改成 contain，\n   空出的部分交给框架自带的 --thumb 垫色，行与行、列与列仍然严格对齐。\n   悬停不缩放：前景是整张图，放大它等于再切一次。 */\n.kc-root .thumb .k-thumb-fg {\n  object-fit: contain;\n}\n.kc-root .card:hover .thumb .k-thumb-fg {\n  transform: none;\n}\n\n/* Works grid density: 5 columns by default, stepping down with the panel.\n   0.2.20: was 4 — one more column is what actually makes the thumbnails smaller;\n   shrinking the card by cropping the 16:9 frame would have cut real image content.\n   0.2.27: 网格用 4:3 的画框，而不是 16:9：素材库里 1:1 的方图和 16:9 的视频\n   一样多，16:9 的框会把每张方图压成两条宽垫边。4:3 是两边都只让一点的比例。 */\n.kc-root .grid {\n  grid-template-columns: repeat(5, minmax(0, 1fr));\n}\n.kc-root .grid .thumb {\n  aspect-ratio: 4 / 3;\n}\n.kc-root .acts button,\n.kc-root .acts a {\n  white-space: nowrap;\n}\n/* The meta line is 22px tall (time + 4 icons), so its buttons ride at 22px and the\n   row still lines up with the text baseline instead of padding the card out.\n   0.2.27: the prompt line is gone from the card; the body is just the meta row,\n   so padding tightens to match and every card in a row ends at the same height. */\n.kc-root .card .body {\n  padding: 5px 9px 6px;\n}\n.kc-root .card .m {\n  margin-top: 0;\n}\n.kc-root .card .m .acts {\n  margin: 0 0 0 auto;\n  flex: none;\n}\n.kc-root .card .m .acts button,\n.kc-root .card .m .acts a {\n  height: 22px;\n  padding: 0 5px;\n  gap: 0;\n}\n@media (max-width: 1180px) {\n  .kc-root .grid {\n    grid-template-columns: repeat(4, minmax(0, 1fr));\n  }\n}\n@media (max-width: 940px) {\n  .kc-root .grid {\n    grid-template-columns: repeat(3, minmax(0, 1fr));\n  }\n}\n@media (max-width: 760px) {\n  .kc-root .grid {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n}\n@media (max-width: 520px) {\n  .kc-root .grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n/* 批量删除（0.2.23）：进入选择模式后整张卡就是一个复选框。选择标记压在缩略图\n   右上角（类型标签在左上、尺寸在右下），未选是空心框、选中点亮——卡片上不再\n   有放大和操作按钮，所以点哪里都只是勾选。 */\n.kc-root .card.k-pickable {\n  user-select: none;\n}\n.kc-root .card.k-pickable:hover {\n  transform: none;\n}\n.kc-root .card.k-pickable.on {\n  border-color: var(--brand);\n  box-shadow: inset 0 0 0 1px var(--brand);\n}\n.kc-root .k-selm {\n  position: absolute;\n  top: 6px;\n  right: 6px;\n  width: 18px;\n  height: 18px;\n  box-sizing: border-box;\n  border: 1px solid rgba(255, 255, 255, 0.62);\n  border-radius: 5px;\n  background: rgba(6, 8, 11, 0.5);\n  color: #fff;\n  display: grid;\n  place-items: center;\n}\n.kc-root .card.on .k-selm {\n  border-color: var(--brand);\n  background: var(--brand);\n  color: var(--brand-ink);\n}\n.kc-root .k-selbar .k-selc {\n  font-size: 12px;\n  color: var(--text-2);\n  font-variant-numeric: tabular-nums;\n}\n\n/* ---------- composer（0.2.29）----------\n   参考图、提示词、生成按钮合成一个框：左上角是「＋ 添加参考图」的占位，点开就是\n   素材/本地路径选择器；写提示词在框里；主按钮落在框内右下角，文字只有「生成」。\n   原来三块各占一行（参考图分组、提示词分组、通栏按钮），现在是「给料 → 写字 → 按」\n   一个动作里完成。\n   0.2.34：外框由 .k-stage 统一画了，这块不再自己是一张卡——只剩顶上一条分界线，\n   提示词块（.k-compose-main）自己带底色，那块底色才是「输入框」。\n   0.2.35：输入框和它所在的底栏底色互换——输入框是「更亮的一层」，底栏是「退后一\n   层」。亮色下最亮的一层是白、退后的一层是 surface-2；暗色下正好相反（surface-2\n   才是升起来的那一档）。所以这里不写死 surface / surface-2，用一对自己的 token，\n   两个主题各自定义，视觉关系一致：输入框永远比底栏亮一档。 */\n.kc-root {\n  --field: var(--surface);\n  --field-band: var(--surface-2);\n}\n.kc-root[data-theme='dark'] {\n  --field: var(--surface-2);\n  --field-band: var(--surface);\n}\n.kc-root .k-compose {\n  display: grid;\n  margin-top: 0;\n  padding: 14px;\n  border: 0;\n  border-top: 1px solid var(--border);\n  border-radius: 0;\n  background: var(--field-band);\n}\n/* 焦点信号画在提示词块上：框不再是一张卡，亮它的边等于亮整条底栏。两层状态\n   （聚焦 / 缺提示词）都只画这一圈，输入框自己不再画浏览器默认的焦点框。 */\n.kc-root .k-compose:focus-within .k-compose-main {\n  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 55%, transparent);\n}\n.kc-root .k-compose.is-req .k-compose-main {\n  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 62%, transparent);\n}\n/* 0.2.32：槽位和输入框并排——左边一列方块，右边写字。槽位不再占一整行，\n   输入框的第一行和槽位顶边齐平，读起来是「先放料，再说话」。\n   0.2.35：整块 = 输入框本体，比底栏亮一档（--field），落在灰底上就是一块可写的\n   白板。 */\n.kc-root .k-compose-main {\n  display: flex;\n  align-items: flex-start;\n  gap: 12px;\n  padding: 10px 12px;\n  border-radius: 10px;\n  background: var(--field);\n}\n.kc-root .k-compose-refs {\n  display: flex;\n  flex: 0 0 auto;\n  flex-wrap: wrap;\n  gap: 8px;\n  padding-top: 1px;\n  /* 参考图一多不能把输入框挤成一条缝：满了就往第二行折。 */\n  max-width: 55%;\n}\n.kc-root .k-compose-input {\n  position: relative;\n  flex: 1 1 auto;\n  min-width: 0;\n}\n/* 占位自己画，不用浏览器给的：`@` 要画成一枚键帽，而 placeholder 只有一种样式。\n   比正文灰一档（--text-3 是「值」的颜色），读着像提示，不像已经写进去的话。 */\n.kc-root .k-compose-ph {\n  position: absolute;\n  top: 0;\n  left: 0;\n  right: 0;\n  padding: 0 2px;\n  overflow: hidden;\n  color: color-mix(in srgb, var(--text-3) 82%, transparent);\n  font-size: 13px;\n  line-height: 1.6;\n  pointer-events: none;\n}\n.kc-root .k-compose-ph kbd {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 20px;\n  height: 19px;\n  margin: 0 2px;\n  padding: 0 4px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--text) 12%, transparent);\n  color: var(--text-2);\n  font: inherit;\n  font-size: 12.5px;\n  line-height: 1;\n  vertical-align: 1px;\n}\n/* 槽位：56×56 的方格，中间一个 ＋（视频的两个帧位多一行小字）；有图时同一格里\n   铺满缩略图。等大的方格让这一排读起来是「这一组的输入」，而不是一叠随手摆的\n   照片——对齐、等大、不旋转。 */\n.kc-root .k-ref {\n  display: inline-flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 3px;\n  width: 56px;\n  height: 56px;\n  padding: 0;\n  border: 1px dashed color-mix(in srgb, var(--border) 88%, transparent);\n  border-radius: 8px;\n  background: var(--surface-3);\n  color: var(--text-3);\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background var(--dur) ease,\n    border-color var(--dur) ease,\n    color var(--dur) ease;\n}\n.kc-root .k-ref:hover {\n  border-color: color-mix(in srgb, var(--brand) 55%, var(--border));\n  background: color-mix(in srgb, var(--brand) 12%, var(--surface-3));\n  color: var(--text);\n}\n.kc-root .k-ref-cap {\n  font-size: 9.5px;\n  line-height: 1;\n  letter-spacing: 0.02em;\n}\n.kc-root .k-ref.filled {\n  position: relative;\n  width: 56px;\n  height: 56px;\n  padding: 0;\n  border: 1px solid var(--border);\n  border-radius: 8px;\n  background-size: cover;\n  background-position: center;\n  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);\n  cursor: pointer;\n  transition:\n    border-color var(--dur) ease,\n    box-shadow var(--dur) ease;\n}\n/* 悬停只加一圈品牌色描边：缩略图本来就小，放大或旋转都会让这一排看起来在抖。 */\n.kc-root .k-ref.filled:hover,\n.kc-root .k-ref.filled:focus-visible {\n  border-color: var(--brand);\n  box-shadow:\n    0 0 0 2px var(--brand-soft),\n    0 3px 10px rgba(0, 0, 0, 0.22);\n  outline: none;\n}\n/* × 落在方格自己的右上角里，而不是探到格子外面：探出去会顶到下一张的边，一排\n   方格里出现一个越界的小圆点，正是「看起来不齐」的来源。 */\n.kc-root .k-ref-x {\n  position: absolute;\n  top: 3px;\n  right: 3px;\n  width: 16px;\n  height: 16px;\n  display: grid;\n  place-items: center;\n  padding: 0;\n  border: 0;\n  border-radius: 50%;\n  background: rgba(8, 10, 13, 0.76);\n  color: #fff;\n  font-size: 12px;\n  line-height: 1;\n  /* 一圈白边：× 落在照片的右上角，碰巧那张照片那里也是深色时，光靠黑底看不清 */\n  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.6);\n  cursor: pointer;\n  opacity: 0.92;\n  transition: opacity var(--dur) ease;\n}\n.kc-root .k-ref.filled:hover .k-ref-x,\n.kc-root .k-ref.filled:focus-visible .k-ref-x {\n  opacity: 1;\n}\n/* 看得见的只有 16px，点得到的是 26px：缩略图角上的小圆点不该要求瞄准。 */\n.kc-root .k-ref-x::after {\n  content: \"\";\n  position: absolute;\n  inset: -5px;\n}\n.kc-root .k-ref-x:hover {\n  background: var(--err);\n}\n/* 框里的输入区：这块灰底本身就是「输入框」，里面不再画第二个边框。高度给到 64px\n   —— 比一行字高，看得出「接着往下写」，又不至于把下半截撑得很空。 */\n.kc-root .k-compose-box {\n  display: block;\n  width: 100%;\n  min-height: 64px;\n  padding: 0 2px;\n  border: 0;\n  border-radius: 0;\n  background: none;\n  font-size: 13px;\n  line-height: 1.6;\n  resize: none;\n}\n.kc-root .k-compose-box:focus,\n.kc-root .k-compose-box:focus-visible {\n  border: 0;\n  outline: none;\n}\n.kc-root .k-compose-note {\n  padding: 2px 2px 0;\n  font-size: 11.5px;\n  color: var(--warn);\n}\n/* 选图失败（太大 / 读不出来）走同一行，颜色换成错误色；它不是「还差一句描述」那种\n   待办提示，是这次动作没成功。 */\n.kc-root .k-compose-note.is-err {\n  color: var(--err);\n}\n/* 0.2.34：换个写法和「生成」回到同一行——输入区已经是独立的一块，按钮不必再自己\n   占一行，「写什么」和「发出去」在同一行读成一个动作。chips 还是可以折行，\n   折行时按钮靠右不动。 */\n.kc-root .k-compose-foot {\n  display: flex;\n  flex-wrap: nowrap;\n  align-items: center;\n  gap: 8px;\n  margin-top: 10px;\n  padding-top: 0;\n}\n.kc-root .k-compose-foot .chipsrow {\n  flex: 1 1 auto;\n  min-width: 0;\n  margin-top: 0;\n}\n/* 主按钮跟「换个写法」同一行、靠右：宽度跟着文字，不再是一条通栏 */\n.kc-root .k-compose-foot .gen {\n  flex: none;\n  width: auto;\n  height: 32px;\n  margin: 0 0 0 auto;\n  padding: 0 18px;\n  font-size: 13px;\n}\n\n/* 0.2.31：参数表里的「画面」「生成」两条分组标题（连同右边那条横线）删掉了。\n   分组交给间距：组内 5px 的密排，换组 18px，模型行之后 14px。删掉标题空出来的\n   高度正好用来把行距放松——不然六行挤成一坨，比有标题时更难读。\n   `.k-flat` 只加在图片 / 视频这两个表单上：编排页还保留自己的分组标题。 */\n.kc-root .k-flat .prow + .prow {\n  margin-top: 5px;\n}\n.kc-root .k-flat .prow.k-group {\n  margin-top: 18px;\n}\n.kc-root .k-flat .prow.head + .prow {\n  margin-top: 14px;\n}\n\n/* Bench: 结果列是一块画布、表单是一栏面板，两栏共用一条基线。0.2.28 起表单比\n   以前短（提示词挪到按钮下方），左列如果还按内容高度收尾，整屏就会剩下半列表白；\n   于是两栏等高，空状态把剩下的高度吃掉，右边再长也不会出现「断掉一半」的构图。 */\n.kc-root .bencols {\n  align-items: stretch;\n}\n/* 0.2.34：主栏合成一个框。结果和输入原来是两张各自描边的卡，中间还要留一段空档，\n   读起来像两件不相干的事；现在一张外框，功能之间只用 1px 发丝线分开：\n   标题条 / 结果区 / 输入区 / 操作行。框上 overflow:hidden —— 参考图悬停放大的那\n   一下本来会溢出到框外，现在被框裁在框内。 */\n.kc-root .k-stage {\n  display: flex;\n  flex-direction: column;\n  gap: 0;\n  min-width: 0;\n  border: 1px solid var(--border);\n  border-radius: var(--r-lg);\n  overflow: hidden;\n  background: var(--surface);\n}\n/* 结果区：占满上半段。高度交给外框，自己不再封顶——两栏等高以后，封顶只会在\n   下面留出一段死白，滚动交给 .k-result-body。\n   0.2.36：basis 写 0，不写 auto。auto 是「按内容高度要地方」，一条 16:9 的视频在\n   1000px 宽的栏里要 580px，会把外框和整页一起顶高（右边参数表跟着拉成六条巨行）；\n   0 才是「拿剩下的」，内容再高也在框里滚。 */\n.kc-root .k-result {\n  display: flex;\n  flex: 1 1 0;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 240px;\n}\n/* 标题条：和内凹的提示词块同一个灰，两条灰带上下呼应，中间的画布才是白的。 */\n.kc-root .k-result .col-h {\n  margin: 0;\n  padding: 12px 16px 11px;\n  border-bottom: 1px solid var(--border-soft);\n  background: var(--surface-2);\n}\n/* 四张图排一行，而不是两行两列：主栏宽了以后，一行四张既看得清又不用在结果区里滚。 */\n.kc-root .k-result .imgrid {\n  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));\n}\n/* 0.2.36：视频按画布的高度适配，不按栏宽算。16:9 在 1000px 宽的栏里按宽度算是\n   585px，而画布只剩 300 多——等于把画面裁掉一半（原来结果区封顶时也一样）。\n   现在画面撑满可用高度、宽度按比例走，框跟着画面收窄居中，剩下的空处留白。 */\n.kc-root .k-result .frame {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex: 0 1 auto;\n  width: fit-content;\n  max-width: 100%;\n  height: 100%;\n  max-height: 100%;\n  min-height: 0;\n  margin: 0 auto;\n}\n.kc-root .k-result .frame .pic {\n  flex: none;\n  height: 100%;\n  width: auto;\n  max-width: 100%;\n}\n.kc-root .k-result-body {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  min-height: 0;\n  padding: 14px 16px 16px;\n  overflow: auto;\n}\n/* 空状态就是这块白底画布本身：外框已经画了边，里面再描一圈就是框里有框。 */\n.kc-root .k-result .result-empty {\n  flex: 1 1 auto;\n  min-height: 0;\n  padding: 20px 12px;\n  border: 0;\n  border-radius: 0;\n  background: transparent;\n}\n/* 工作台占满可视高度：结果贴着顶部，输入框贴着面板底边。窗口高时，中间空出来的\n   那块就是画布本身；窗口矮时整页照常滚动，输入框跟着内容走。 */\n.kc-root .view.is-on.view-bench {\n  display: flex;\n  flex-direction: column;\n  min-height: 100%;\n}\n.kc-root .view-bench > .bencols {\n  flex: 1 1 auto;\n}\n/* 分段控件是个内联控件，不是通栏——它在列向 flex 里会被拉满整行。 */\n.kc-root .view-bench > .modes {\n  align-self: flex-start;\n}\n/* 0.2.28：900–1080 仍然左右并排——表单在这个宽度上还能舒服地站一栏，结果区也还\n   有 400px 以上；到 860 以下才真的堆叠，堆叠时表单收在 640px，不让 56px 的标签列\n   横跨八百多像素。 */\n@media (max-width: 1080px) and (min-width: 861px) {\n  .kc-root .bencols {\n    grid-template-columns: minmax(0, 1fr) 380px;\n    gap: 18px;\n  }\n}\n@media (max-width: 860px) {\n  /* 堆叠之后，表单不该跟着结果区一起拉满：56px 的标签列横跨八百像素，控件之间\n     全是空走道。收在 640px 并居中——它变成一栏自己的表单，而不是被拉长的一行。 */\n  .kc-root .bencols > .pform {\n    max-width: 640px;\n    margin-left: auto;\n    margin-right: auto;\n  }\n}\n/* 0.2.34：参数表拉成和左框等高的一张表。六行均分高度、行间 1px 线，第一行（模型）\n   跟「结果」标题条一个灰。短控件（png/jpeg、关/开）顺带撑满列宽——32px 的小按钮\n   坐在 90px 高的行里会显得悬空。\n   只在两栏并排时生效：堆叠以后每行要回到自然高度，flex:1 会把行压成 0。 */\n@media (min-width: 861px) {\n  .kc-root .pform.k-flat {\n    display: flex;\n    flex-direction: column;\n    height: 100%;\n    min-height: 0;\n    border: 1px solid var(--border);\n    border-radius: var(--r-lg);\n    overflow: hidden;\n    background: var(--surface);\n  }\n  .kc-root .pform.k-flat > .prow {\n    flex: 1 1 0;\n    min-height: 0;\n    align-items: center;\n    padding: 0 16px;\n    border-top: 1px solid var(--border-soft);\n  }\n  .kc-root .pform.k-flat > .prow + .prow {\n    margin-top: 0;\n  }\n  .kc-root .pform.k-flat > .prow:first-child {\n    border-top: 0;\n    background: var(--surface-2);\n  }\n  .kc-root .pform.k-flat > .prow > .pv {\n    flex: 1 1 auto;\n    flex-wrap: nowrap;\n    gap: 8px;\n    min-width: 0;\n  }\n  .kc-root .pform.k-flat .pills {\n    display: flex;\n    flex: 1 1 auto;\n    min-width: 0;\n  }\n  .kc-root .pform.k-flat .pills button {\n    flex: 1 1 0;\n    min-width: 0;\n    text-align: center;\n  }\n  .kc-root .pform.k-flat .inp.num {\n    width: auto;\n    flex: 1 1 auto;\n    min-width: 0;\n  }\n  .kc-root .pform.k-flat .pval {\n    flex: none;\n  }\n}\n.kc-root .result-empty {\n  display: grid;\n  place-items: center;\n  gap: 8px;\n  min-height: 200px;\n  color: var(--text-3);\n  text-align: center;\n  padding: 28px 16px;\n}\n.kc-root .k-progress {\n  display: grid;\n  gap: 8px;\n  padding: 14px;\n  border: 1px solid var(--border);\n  border-radius: var(--r-lg);\n  background: var(--surface-2);\n}\n.kc-root .k-progress .bar {\n  height: 4px;\n  border-radius: 2px;\n  background: var(--surface-3);\n  overflow: hidden;\n}\n.kc-root .k-progress .bar span {\n  display: block;\n  height: 100%;\n  background: var(--brand);\n  transition: width 300ms ease;\n}\n.kc-root .k-progress .ln {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  font-size: 12px;\n  color: var(--text-2);\n}\n.kc-root .k-progress .ln .push {\n  margin-left: auto;\n}\n.kc-root .k-error {\n  padding: 14px;\n  border: 1px solid color-mix(in srgb, var(--err) 55%, var(--border));\n  border-radius: var(--r-lg);\n  background: color-mix(in srgb, var(--err) 10%, var(--surface-2));\n  display: grid;\n  gap: 8px;\n}\n.kc-root .k-error .m {\n  font-size: 12px;\n  color: var(--err-text);\n  word-break: break-word;\n}\n\n/* ---- 更新：版本胶囊 + 更新卡 -------------------------------------------- */\n\n.kc-root .k-ver {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 26px;\n  padding: 0 10px;\n  border: 1px solid var(--border);\n  border-radius: 999px;\n  background: var(--surface-2);\n  color: var(--text-3);\n  font: inherit;\n  font-size: 11.5px;\n  cursor: pointer;\n  white-space: nowrap;\n}\n.kc-root .k-ver:hover {\n  color: var(--text);\n  background: var(--surface-3);\n}\n.kc-root .k-ver.is-new {\n  border-color: color-mix(in srgb, var(--brand) 55%, var(--border));\n  background: var(--brand-soft);\n  color: var(--brand-text);\n  font-weight: 600;\n}\n.kc-root .k-ver.is-ready {\n  border-color: color-mix(in srgb, var(--ok) 55%, var(--border));\n  background: color-mix(in srgb, var(--ok) 14%, transparent);\n  color: var(--ok);\n  font-weight: 600;\n}\n.kc-root .k-ver .dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: currentColor;\n}\n\n.kc-root .k-upd {\n  display: grid;\n  gap: 10px;\n  font-size: 12px;\n}\n/* The sheet body is a 3-column grid; the update card spans all of it. */\n.k-sheet-b > .k-upd {\n  grid-column: 1 / -1;\n}\n.kc-root .k-upd-rows {\n  display: grid;\n  gap: 6px;\n}\n.kc-root .k-upd-rows > div {\n  display: flex;\n  gap: 10px;\n  align-items: baseline;\n}\n.kc-root .k-upd-rows .k {\n  width: 72px;\n  flex: none;\n  color: var(--text-3);\n}\n.kc-root .k-upd-rows .new {\n  color: var(--brand-text);\n  font-weight: 600;\n}\n.kc-root .k-upd-notes {\n  margin: 0;\n  padding-left: 18px;\n  display: grid;\n  gap: 3px;\n  line-height: 1.5;\n  color: var(--text-2);\n}\n.kc-root .k-upd-act {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n.kc-root .k-upd-act .k-ok {\n  font-size: 11.5px;\n  color: var(--text-2);\n}\n.kc-root .k-upd-cmd {\n  padding: 8px 10px;\n  border: 1px dashed var(--border);\n  border-radius: 8px;\n  background: var(--surface-2);\n}\n.kc-root .k-upd-cmd code {\n  font-size: 11px;\n  color: var(--text-2);\n  word-break: break-all;\n}\n.kc-root .k-hint {\n  font-size: 11.5px;\n  line-height: 1.5;\n  color: var(--text-3);\n}\n.kc-root .k-hint.warn {\n  color: var(--err-text);\n}\n.kc-root .k-upd-foot {\n  display: flex;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n/* ---------- 放大查看（0.2.9）：点击素材全屏看，视频在原地点一下播放/暂停 ---------- */\n.kc-root .k-thumb-open {\n  position: absolute;\n  inset: 0;\n  z-index: 2;\n  display: grid;\n  place-items: center;\n  padding: 0;\n  border: 0;\n  background: transparent;\n  color: #fff;\n  cursor: zoom-in;\n  opacity: 0;\n  transition: opacity 140ms ease;\n}\n/* 标签与角标要能透出按钮的点击区，但不抢鼠标 */\n.kc-root .thumb .tag,\n.kc-root .thumb .pill {\n  z-index: 3;\n  pointer-events: none;\n}\n.kc-root .k-thumb-open .i {\n  /* border-box 会把 14px 的图标盒连 padding 一起吃光，图标就只剩一个黑点 */\n  box-sizing: content-box;\n  padding: 7px;\n  border-radius: 999px;\n  background: rgba(6, 8, 10, 0.55);\n  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);\n  transform: scale(0.9);\n  transition: transform 140ms ease;\n}\n.kc-root .thumb:hover .k-thumb-open,\n.kc-root .k-thumb-open:focus-visible {\n  opacity: 1;\n}\n.kc-root .thumb:hover .k-thumb-open .i,\n.kc-root .k-thumb-open:focus-visible .i {\n  transform: scale(1);\n}\n\n.kc-root .k-pic-open {\n  position: absolute;\n  top: 8px;\n  right: 8px;\n  z-index: 2;\n  width: 28px;\n  height: 28px;\n  display: grid;\n  place-items: center;\n  padding: 0;\n  border: 1px solid rgba(255, 255, 255, 0.22);\n  border-radius: 8px;\n  background: rgba(6, 8, 10, 0.55);\n  color: #fff;\n  cursor: zoom-in;\n  opacity: 0;\n  transition: opacity 140ms ease;\n}\n.kc-root .frame:hover .k-pic-open,\n.kc-root .k-pic-open:focus-visible {\n  opacity: 1;\n}\n\n.kc-root .k-pick-zoom {\n  position: absolute;\n  top: 6px;\n  right: 6px;\n  z-index: 2;\n  width: 22px;\n  height: 22px;\n  display: grid;\n  place-items: center;\n  border-radius: 6px;\n  background: rgba(6, 8, 10, 0.6);\n  color: #fff;\n  opacity: 0;\n  transition: opacity 140ms ease;\n}\n.kc-root .imgpick:hover .k-pick-zoom,\n.kc-root .imgpick:focus-visible .k-pick-zoom {\n  opacity: 1;\n}\n\n/* 浮层（预览、弹窗）统一挂在 <body> 上，见 panel/runtime.js 的 layer()。\n   宿主的聊天面板可以带 transform / overflow / contain，`position:fixed` 一旦落进这种\n   祖先里就只相对于那块面板定位——遮罩只盖住面板，旁边的工具栏和菜单照样能点。\n   display:contents 让这层包装自己不产生盒子，只把 .kc-root 的 token 继承下去。 */\n.kc-root.k-layer {\n  display: contents;\n}\n\n/* 素材预览：整窗遮罩 + 居中的框。\n   z-index 用生态里「最上层」的常见值（dsh-better-sidebar 等也用它），要压过宿主的\n   标题栏、浮动面板和菜单，否则它们比遮罩高，就只有看着变暗、实际点得到。\n   顶部留 52px 是给 DSH 标题栏按钮（最小化/最大化/关闭）让位——那一层由系统画在网页\n   之上，遮罩盖不住也无法拦截，只能让 X 留在框里、离窗口关闭足够远。 */\n.k-lb {\n  position: fixed;\n  inset: 0;\n  z-index: 2147483000;\n  display: grid;\n  place-items: center;\n  padding: 52px 24px 28px;\n  background: rgba(4, 6, 9, 0.78);\n  backdrop-filter: blur(4px);\n  overscroll-behavior: contain;\n  /* 宿主那一层是 click-through 的（配套的入口自己开回 pointer events），\n     遮罩必须显式开回来，否则「看得见点不到」。 */\n  pointer-events: auto;\n}\n.k-lb-box {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  /* 92% / 84%：面板再窄也留出遮罩，预览永远是「一个框」而不是铺满 */\n  width: min(1040px, 92%);\n  height: min(720px, 84%);\n  background: #0b0e12;\n  border: 1px solid rgba(255, 255, 255, 0.12);\n  border-radius: 14px;\n  overflow: hidden;\n  box-shadow: 0 26px 72px rgba(0, 0, 0, 0.62);\n}\n/* The box is focused programmatically so the keyboard starts inside the dialog;\n   that is not a keyboard affordance worth drawing a ring around. */\n.k-lb-box:focus {\n  outline: none;\n}\n/* 媒体区绝对定位吃掉信息条以外的全部高度，否则大视频会把信息条顶出框 */\n.k-lb-stage {\n  position: relative;\n  flex: 1 1 auto;\n  min-height: 0;\n  background: #06080b;\n}\n.k-lb-stage img.k-lb-media,\n.k-lb-stage video.k-lb-media {\n  position: absolute;\n  inset: 10px;\n  width: calc(100% - 20px);\n  height: calc(100% - 20px);\n  display: block;\n  object-fit: contain;\n}\n.k-lb-stage video.k-lb-media {\n  border-radius: 6px;\n  background: #000;\n  cursor: pointer;\n}\n.k-lb-bar {\n  position: relative;\n  flex: 0 0 auto;\n  height: 64px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 0 12px 0 16px;\n  border-top: 1px solid rgba(255, 255, 255, 0.08);\n  background: rgba(8, 10, 13, 0.9);\n  color: #e9ebee;\n}\n.k-lb-meta {\n  min-width: 0;\n  display: grid;\n  gap: 2px;\n}\n.k-lb-meta .t {\n  font-size: 12.5px;\n  font-weight: 600;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  max-width: 52vw;\n}\n.k-lb-meta .s {\n  font-size: 11.5px;\n  opacity: 0.62;\n}\n.k-lb-bar .push {\n  margin-left: auto;\n}\n.k-lb-bar .btn {\n  background: rgba(255, 255, 255, 0.08);\n  border-color: rgba(255, 255, 255, 0.2);\n  color: #e9ebee;\n}\n.k-lb-bar .btn:hover {\n  background: rgba(255, 255, 255, 0.16);\n}\n/* 关闭只有这一个入口，落在框的右上角（不是窗口的右上角）。\n   `.kc-root` 前缀不是随手写的：theme.css 的 `.kc-root button{color:inherit}` 是\n   (0,1,1)，比裸 `.k-lb-x` 的 (0,1,0) 高一级，会把这里的 color 顶掉、让图标继承\n   `--text`。深色主题下 --text 恰好也是 #e9ebee，所以一直没暴露；浅色主题下\n   --text 是 #14171c，深色半透明底 + 近黑图标 = 看不见的按钮。\n   另外底色要比照片深、描边要亮，白墙黑桌两种照片上都成立（对比度 ≥ 3:1）。 */\n.kc-root .k-lb-x {\n  position: absolute;\n  top: 10px;\n  right: 10px;\n  z-index: 2;\n  width: 34px;\n  height: 34px;\n  display: grid;\n  place-items: center;\n  padding: 0;\n  border: 0;\n  border-radius: 9px;\n  background: rgba(6, 8, 11, 0.72);\n  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45);\n  backdrop-filter: blur(6px);\n  color: #f2f4f7;\n  cursor: pointer;\n  transition: background 0.12s ease, box-shadow 0.12s ease, color 0.12s ease;\n}\n.kc-root .k-lb-x:hover,\n.kc-root .k-lb-x:focus-visible {\n  background: rgba(255, 255, 255, 0.22);\n  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4), 0 6px 18px rgba(0, 0, 0, 0.45);\n  color: #ffffff;\n}\n\n\n/* ---------------------------------------------------------------- radio cards\n   0.2.26 接口协议的「原厂 / OPENAI」单选卡片。样式全部走主题变量（深浅两套\n   主题都成立）；说明文字自带颜色，不靠继承，避免 .kc-root button{color:inherit}\n   把它顶掉。 */\n.kc-root .k-radio {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 8px;\n}\n.kc-root .k-radio-opt {\n  display: flex;\n  align-items: flex-start;\n  gap: 9px;\n  padding: 9px 12px;\n  text-align: left;\n  border: 1px solid var(--border);\n  border-radius: var(--r-md);\n  background: var(--surface);\n  color: var(--text-2);\n  cursor: pointer;\n  transition: border-color var(--dur) ease, background var(--dur) ease, box-shadow var(--dur) ease;\n}\n/* 0.2.27: 说明一行放得下（960px 卡内每个选项 ~440px），多余的第二行留白\n   会让协议卡看起来比其他字段胖一截。 */\n.kc-root .k-radio-opt .k-radio-d {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.kc-root .k-radio-opt:hover {\n  border-color: var(--text-3);\n}\n.kc-root .k-radio-opt:disabled {\n  opacity: 0.55;\n  cursor: default;\n}\n.kc-root .k-radio-opt .k-radio-dot {\n  flex: none;\n  width: 14px;\n  height: 14px;\n  margin-top: 1px;\n  border-radius: 50%;\n  border: 1.5px solid var(--text-3);\n  background: transparent;\n  transition: border-color var(--dur) ease, box-shadow var(--dur) ease;\n}\n.kc-root .k-radio-opt .k-radio-tx {\n  display: grid;\n  gap: 2px;\n  min-width: 0;\n}\n.kc-root .k-radio-opt .k-radio-t {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--text);\n}\n.kc-root .k-radio-opt .k-radio-d {\n  font-size: 11.5px;\n  line-height: 1.45;\n  color: var(--text-3);\n}\n/* 选中的卡：描边 + 圆点填充都用 --brand，选中态不依赖文字颜色变化。 */\n.kc-root .k-radio-opt.on {\n  border-color: var(--brand);\n  background: var(--brand-soft);\n  box-shadow: inset 0 0 0 1px var(--brand);\n}\n.kc-root .k-radio-opt.on .k-radio-dot {\n  border-color: var(--brand);\n  background: var(--brand);\n  box-shadow: inset 0 0 0 2.5px var(--surface);\n}\n.kc-root .k-radio-opt:focus-visible {\n  outline: 2px solid var(--brand);\n  outline-offset: 2px;\n}\n\n/* ---------------------------------------------------------------- 模型参数\n   0.2.55: 参数按模型官方档位出，工作台右侧独占。默认最低档，时长用滑块。 */\n.kc-root .k-res-grid {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 6px;\n  width: 100%;\n}\n.kc-root .k-res-grid.c3 {\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n}\n.kc-root .k-res-opt {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  justify-content: center;\n  gap: 2px;\n  height: 52px;\n  padding: 0 7px;\n  border: 1px solid var(--border);\n  border-radius: 8px;\n  background: var(--surface-2);\n  color: var(--text-2);\n  cursor: pointer;\n  text-align: left;\n}\n.kc-root .k-res-opt:hover {\n  border-color: color-mix(in srgb, var(--text-3) 55%, var(--border));\n}\n.kc-root .k-res-opt[aria-pressed=\"true\"] {\n  background: var(--brand-soft);\n  border-color: color-mix(in srgb, var(--brand) 62%, var(--border));\n  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 45%, transparent);\n}\n.kc-root .k-res-opt .k-res-t {\n  font-size: 12.5px;\n  font-weight: 650;\n  line-height: 1.2;\n  color: var(--text);\n}\n.kc-root .k-res-opt[aria-pressed=\"true\"] .k-res-t {\n  color: var(--brand-text);\n}\n.kc-root .k-res-opt .k-res-d {\n  font-size: 11px;\n  line-height: 1.2;\n  color: var(--text-3);\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n  letter-spacing: -0.03em;\n}\n.kc-root .k-ratio-grid {\n  display: grid;\n  gap: 5px;\n  width: 100%;\n}\n.kc-root .k-ratio-grid.c6 {\n  grid-template-columns: repeat(6, minmax(0, 1fr));\n}\n.kc-root .k-ratio-grid.c4 {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}\n.kc-root .k-ratio-chip {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 5px;\n  height: 32px;\n  padding: 0 3px;\n  border: 1px solid var(--border);\n  border-radius: 7px;\n  background: transparent;\n  color: var(--text-2);\n  font-size: 11.5px;\n  cursor: pointer;\n  white-space: nowrap;\n}\n.kc-root .k-ratio-chip:hover {\n  color: var(--text);\n  border-color: color-mix(in srgb, var(--text-3) 55%, var(--border));\n}\n.kc-root .k-ratio-chip[aria-pressed=\"true\"] {\n  background: var(--chip-on);\n  border-color: var(--border);\n  color: var(--text);\n  font-weight: 600;\n  box-shadow: inset 0 0 0 1px var(--border);\n}\n.kc-root .k-ratio-g {\n  display: inline-block;\n  border: 1.4px solid currentColor;\n  border-radius: 1.5px;\n  opacity: 0.65;\n  flex: none;\n}\n.kc-root .k-ratio-chip[aria-pressed=\"true\"] .k-ratio-g {\n  opacity: 1;\n}\n.kc-root .k-range-wrap {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n}\n.kc-root .k-range-cap {\n  flex: none;\n  width: 22px;\n  text-align: center;\n  font-size: 11px;\n  color: var(--text-3);\n  font-variant-numeric: tabular-nums;\n}\n.kc-root .k-range {\n  -webkit-appearance: none;\n  appearance: none;\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 4px;\n  border-radius: 999px;\n  outline: none;\n  cursor: pointer;\n}\n.kc-root .k-range::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  width: 14px;\n  height: 14px;\n  border-radius: 50%;\n  border: 2px solid var(--surface);\n  background: var(--brand);\n  box-shadow: 0 0 0 1px var(--border);\n  cursor: pointer;\n}\n.kc-root .k-range::-moz-range-thumb {\n  width: 14px;\n  height: 14px;\n  border-radius: 50%;\n  border: 2px solid var(--surface);\n  background: var(--brand);\n  box-shadow: 0 0 0 1px var(--border);\n  cursor: pointer;\n}\n.kc-root .k-range-val {\n  flex: none;\n  min-width: 38px;\n  text-align: right;\n  font-size: 12px;\n  color: var(--text);\n  font-variant-numeric: tabular-nums;\n}\n.kc-root .k-adv {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 28px;\n  padding: 0;\n  border: 0;\n  background: none;\n  color: var(--text-2);\n  font-size: 12px;\n  cursor: pointer;\n}\n.kc-root .k-adv:hover {\n  color: var(--text);\n}\n.kc-root .k-adv .i {\n  width: 12px;\n  height: 12px;\n  transition: transform var(--dur) ease;\n}\n.kc-root .k-adv-note {\n  margin-left: 2px;\n  font-size: 11px;\n  color: var(--text-3);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.kc-root .k-param-preview {\n  flex: none;\n  display: grid;\n  gap: 5px;\n  padding: 9px 16px 10px;\n  border-top: 1px solid var(--border);\n  background: var(--surface-2);\n}\n.kc-root .k-param-preview-h {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11px;\n  color: var(--text-3);\n}\n.kc-root .k-param-preview-h .d {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ok);\n  flex: none;\n}\n.kc-root .k-param-preview-code {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  min-width: 0;\n}\n.kc-root .k-kv {\n  display: inline-flex;\n  align-items: baseline;\n  gap: 4px;\n  height: 19px;\n  padding: 0 6px;\n  border: 1px solid var(--border-soft);\n  border-radius: 4px;\n  background: var(--surface-3);\n  font-family: var(--mono);\n  font-size: 10px;\n  color: var(--text-3);\n  white-space: nowrap;\n}\n.kc-root .k-kv b {\n  color: var(--text);\n  font-weight: 600;\n}\n@media (max-width: 620px) {\n  .kc-root .k-res-grid,\n  .kc-root .k-res-grid.c3 {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n  .kc-root .k-ratio-grid.c6,\n  .kc-root .k-ratio-grid.c4 {\n    grid-template-columns: repeat(4, minmax(0, 1fr));\n  }\n}\n\n/* ---------- 版本胶囊：标题栏左侧常驻（0.2.56） ---------- */\n/* 标题栏整体右对齐，这颗用 margin-right:auto 吃满左边的空位，tabs 留在右边。 */\n.kc-root .panel-head > .k-ver { margin-right: auto; }\n.kc-root .k-ver.is-current { color: var(--text-2); }\n.kc-root .k-ver.is-current:hover { color: var(--text); }\n/* 手机宽度放不下「胶囊 + 五个 tab」：换行，胶囊独占第一行左侧，tabs 落到第二行右对齐。 */\n@media (max-width: 560px) {\n  .kc-root .panel-head { flex-wrap: wrap; row-gap: 6px; }\n  .kc-root .tabs { width: 100%; min-width: 0; justify-content: flex-end; overflow-x: auto; }\n}\n"}
+      const PANEL_CSS = "/* Kmedia design system — scoped entirely under .kc-root. Dark is the primary working context. */\n.kc-root{\n  --font:\"Segoe UI Variable Text\",\"Segoe UI\",\"Microsoft YaHei\",system-ui,-apple-system,sans-serif;\n  --mono:\"Cascadia Mono\",\"Consolas\",ui-monospace,monospace;\n  --r-sm:7px; --r-md:10px; --r-lg:14px;\n  --bg:#0c1118; --topbar:#0f151e; --surface:#131a24; --surface-2:#18212d; --hover:#202b3a; --line:#263244; --line-strong:#3b4b63;\n  --text:#eef2f7; --text-2:#b8c3d1; --text-3:#8d9caf; --brand:#3f5ee8; --brand-hover:#4d6ff5; --brand-soft:rgba(83,116,255,.15); --brand-text:#adc2ff;\n  --on-brand:#fff; --focus:#8eabff; --ok:#62d69d; --warn:#e9b354; --danger:#ff8b82; --danger-soft:rgba(255,112,102,.11); --success-soft:rgba(64,190,130,.11); --info-soft:rgba(83,116,255,.11);\n  --seg-bg:#0d131c; --seg-active:#2a3850; --shadow:0 18px 48px rgba(0,0,0,.45);\n  --mat:#090d12; --mat-2:#111823;\n}\n.kc-root[data-theme=\"light\"]{\n  --bg:#f2f5f9; --topbar:#fbfcfe; --surface:#fff; --surface-2:#f6f8fb; --hover:#edf1f7; --line:#dce3ed; --line-strong:#c4cfde;\n  --text:#182231; --text-2:#47566b; --text-3:#5d6c80; --brand:#3457d6; --brand-hover:#2c4cc1; --brand-soft:rgba(52,87,214,.1); --brand-text:#2948b8;\n  --focus:#3457d6; --ok:#157a4b; --warn:#8a5b00; --danger:#b42318; --danger-soft:rgba(180,35,24,.08); --success-soft:rgba(21,122,75,.08); --info-soft:rgba(52,87,214,.07);\n  --seg-bg:#eef2f7; --seg-active:#fff; --shadow:0 18px 48px rgba(16,24,40,.14); --mat:#eef1f5; --mat-2:#e5eaf1;\n}\n.kc-root,.kc-root *{box-sizing:border-box}\n.kc-root{\n  width:100%; height:100%; min-height:0; margin:0; background:var(--bg); color:var(--text); font:400 14px/1.5 var(--font);\n  -webkit-font-smoothing:antialiased; font-variant-numeric:tabular-nums; overflow:hidden; container-type:inline-size; container-name:kc;\n}\n.kc-root button,.kc-root input,.kc-root select,.kc-root textarea{font:inherit;color:inherit}\n.kc-root button{cursor:pointer}\n.kc-root button:disabled{cursor:not-allowed}\n.kc-root :focus-visible{outline:2px solid var(--focus);outline-offset:2px}\n.kc-root ::selection{background:var(--brand-soft);color:var(--text)}\n.kc-root *{scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}\n.kc-root .kc-layer{display:contents;height:auto}\n.kc-root .i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}\n.kc-root .push{margin-left:auto}\n.kc-root .count-badge{display:inline-flex;align-items:center;margin-left:8px;padding:1px 7px;border-radius:999px;background:var(--surface-2);color:var(--text-3);font-size:12px;font-weight:500}\n.kc-root .status-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}\n.kc-root .unit{font-size:13px;color:var(--text-3)}\n.kc-root .value-text{font-size:13px;color:var(--text-2)}\n\n/* Shell */\n.kc-root .shell{display:flex;flex-direction:column;width:100%;height:100%;min-height:0}\n.kc-root .topbar{flex:none;display:flex;align-items:center;justify-content:flex-end;min-height:50px;padding:8px 20px;background:var(--topbar);border-bottom:1px solid var(--line)}\n.kc-root .nav{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:2px}\n.kc-root .nav-item{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text-2);font-size:13px;line-height:1;white-space:nowrap;transition:background .14s,border-color .14s,color .14s}\n.kc-root .nav-item:hover{background:var(--surface-2);color:var(--text)}\n.kc-root .nav-item:focus-visible{outline-offset:-2px}\n.kc-root .nav-item[aria-current=\"page\"]{background:var(--surface-2);border-color:var(--line);color:var(--text);font-weight:600}\n.kc-root .nav-item[aria-current=\"page\"] .i{color:var(--brand-text)}\n.kc-root .version-chip{display:flex;align-items:center;gap:7px;min-height:32px;padding:0 11px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text-3);font-size:12.5px;text-align:left;white-space:nowrap}\n.kc-root .version-chip:hover{background:var(--hover);color:var(--text)}\n.kc-root .version-chip.ready,.kc-root .version-chip.new{color:var(--brand-text);border-color:var(--line);background:var(--brand-soft)}\n.kc-root .main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}\n.kc-root .view{flex:1;min-height:0;display:flex;flex-direction:column}\n.kc-root .view[hidden]{display:none}\n.kc-root .page{flex:1;min-height:0;overflow-y:auto;padding:26px 32px 40px;outline:none}\n[data-conversation-composer-overlay] .kc-root .page{padding-bottom:150px}\n.kc-root .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:20px}\n.kc-root .page-head h1{margin:0;font-size:23px;line-height:1.25;font-weight:600;letter-spacing:-.01em}\n.kc-root .page-head p{max-width:70ch;margin:5px 0 0;color:var(--text-2);font-size:13.5px;line-height:1.55}\n.kc-root .key-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 32px;background:var(--danger-soft);border-bottom:1px solid var(--line);color:var(--text);font-size:13px;flex:none}\n.kc-root .boot{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--text-2)}\n.kc-root .boot-title{color:var(--text);font-size:17px;font-weight:600}\n.kc-root .boot-text{max-width:520px;text-align:center}\n\n/* Controls */\n.kc-root .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--text);font-size:13px;font-weight:500;line-height:1;white-space:nowrap;text-decoration:none;transition:background .14s,border-color .14s,color .14s}\n.kc-root .btn:hover:not(:disabled){background:var(--hover);border-color:var(--line-strong)}\n.kc-root .btn:active:not(:disabled){background:var(--surface-2)}\n.kc-root .btn.only-icon{width:34px;padding:0}\n.kc-root .btn.quiet{border-color:transparent;background:transparent;color:var(--text-2)}\n.kc-root .btn.quiet:hover:not(:disabled){background:var(--hover);color:var(--text);border-color:transparent}\n.kc-root .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--on-brand);font-weight:600}\n.kc-root .btn.primary:hover:not(:disabled){background:var(--brand-hover);border-color:var(--brand-hover)}\n.kc-root .btn.danger{border-color:color-mix(in srgb,var(--danger) 48%,var(--line));background:var(--danger-soft);color:var(--danger)}\n.kc-root .btn.danger:hover:not(:disabled){background:color-mix(in srgb,var(--danger) 18%,var(--surface));border-color:var(--danger)}\n.kc-root .btn:disabled{opacity:.42}\n.kc-root .btn.active{color:var(--warn)}\n.kc-root .inp,.kc-root .sel{height:36px;min-width:0;width:100%;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--text);font-size:13.5px;outline:none}\n.kc-root .inp:hover:not(:disabled),.kc-root .sel:hover:not(:disabled){border-color:var(--line-strong)}\n.kc-root .inp:focus,.kc-root .sel:focus{border-color:var(--focus);box-shadow:0 0 0 2px var(--brand-soft)}\n.kc-root .inp:disabled,.kc-root .sel:disabled{opacity:.5}\n.kc-root .inp.mono{font-family:var(--mono);font-size:12.5px}\n.kc-root .inp::placeholder{color:var(--text-3);opacity:1}\n.kc-root .sel{appearance:none;padding-right:28px;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238c9caf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\");background-repeat:no-repeat;background-position:right 9px center}\n.kc-root .search{display:flex;align-items:center;gap:8px;min-width:210px;flex:1 1 240px;max-width:360px;height:36px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--text-3)}\n.kc-root .search:focus-within{border-color:var(--focus);box-shadow:0 0 0 2px var(--brand-soft)}\n.kc-root .search input{flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;color:var(--text);font-size:13.5px}\n.kc-root .search input::placeholder{color:var(--text-3)}\n.kc-root .seg{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--seg-bg)}\n.kc-root .seg button{display:inline-flex;align-items:center;justify-content:center;min-height:28px;padding:0 11px;border:0;border-radius:6px;background:transparent;color:var(--text-2);font-size:13px;line-height:1;white-space:nowrap}\n.kc-root .seg button:hover:not(:disabled){color:var(--text)}\n.kc-root .seg button[aria-pressed=\"true\"]{background:var(--seg-active);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}\n.kc-root .seg.compact button{min-height:26px;padding:0 9px;font-size:12.5px}\n.kc-root .seg button:disabled{opacity:.4}\n.kc-root .switch{display:inline-flex;align-items:center;gap:8px;padding:3px 0;border:0;background:transparent;color:var(--text-2);font-size:13px}\n.kc-root .switch-track{position:relative;width:32px;height:19px;border-radius:999px;background:var(--line-strong);transition:background .16s;flex:none}\n.kc-root .switch-knob{position:absolute;top:3px;left:3px;width:13px;height:13px;border-radius:50%;background:var(--surface);transition:transform .16s}\n.kc-root .switch.on .switch-track{background:var(--brand)}\n.kc-root .switch.on .switch-knob{transform:translateX(13px);background:#fff}\n.kc-root .switch:disabled{opacity:.45}\n.kc-root .range-line{display:flex;align-items:center;gap:10px}\n.kc-root .range{flex:1;min-width:0;height:20px;appearance:none;background:transparent;accent-color:var(--brand)}\n.kc-root .range::-webkit-slider-runnable-track{height:4px;border-radius:999px;background:var(--line-strong)}\n.kc-root .range::-webkit-slider-thumb{appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;border:2px solid var(--surface);background:var(--brand);box-shadow:0 0 0 1px var(--brand)}\n.kc-root .range::-moz-range-track{height:4px;border-radius:999px;background:var(--line-strong)}\n.kc-root .range::-moz-range-progress{height:4px;border-radius:999px;background:var(--brand)}\n.kc-root .range::-moz-range-thumb{width:13px;height:13px;border-radius:50%;border:2px solid var(--surface);background:var(--brand)}\n.kc-root .range-value{min-width:44px;text-align:right;font-weight:600;font-size:13px}\n.kc-root .range-bounds{display:flex;justify-content:space-between;color:var(--text-3);font-size:11.5px;margin-top:-5px}\n.kc-root .field{display:flex;flex-direction:column;gap:6px;min-width:0}\n.kc-root .field-label{font-size:12.5px;color:var(--text-2);font-weight:500}\n.kc-root .field-body{min-width:0}\n.kc-root .field-hint{margin-top:5px;color:var(--text-3);font-size:12px;line-height:1.45}\n.kc-root .field-error,.kc-root .composer-message.error{color:var(--danger);font-size:12.5px;line-height:1.4}\n.kc-root .notice{padding:9px 12px;border:1px solid var(--line);border-radius:var(--r-sm);font-size:13px;line-height:1.5}\n.kc-root .notice.error{border-color:color-mix(in srgb,var(--danger) 40%,var(--line));background:var(--danger-soft);color:var(--text)}\n.kc-root .notice.success{border-color:color-mix(in srgb,var(--ok) 38%,var(--line));background:var(--success-soft);color:var(--text)}\n.kc-root .notice.info{background:var(--info-soft)}\n.kc-root .spinner{display:inline-block;width:15px;height:15px;flex:none;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--brand-text);animation:km-spin .8s linear infinite}\n@keyframes km-spin{to{transform:rotate(360deg)}}\n.kc-root .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:48px 20px;text-align:center;color:var(--text-2)}\n.kc-root .empty-icon{display:grid;place-items:center;width:52px;height:52px;border-radius:var(--r-lg);background:var(--surface-2);color:var(--text-3);margin-bottom:2px}\n.kc-root .empty-title{font-size:15px;font-weight:600;color:var(--text)}\n.kc-root .empty-hint{max-width:44ch;color:var(--text-2);font-size:13px;line-height:1.55;margin-bottom:6px}\n\n/* Sheets, lightbox */\n.kc-root .sheet-bg{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(3,7,12,.72);backdrop-filter:blur(3px)}\n.kc-root .sheet{width:min(620px,100%);max-height:min(84vh,760px);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--shadow);outline:none}\n.kc-root .sheet.sheet-narrow{width:min(440px,100%)}\n.kc-root .sheet.sheet-regenerate{width:min(540px,100%)}\n.kc-root .sheet.sheet-import,.kc-root .sheet.sheet-picker{width:min(820px,100%)}\n.kc-root .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px 12px;flex:none}\n.kc-root .sheet-head h2{margin:0;font-size:16px;font-weight:600}\n.kc-root .sheet-body{padding:4px 18px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}\n.kc-root .sheet-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:12px 18px 16px;border-top:1px solid var(--line);flex:none}\n.kc-root .sheet-lead{margin:0;color:var(--text-2);font-size:13px;line-height:1.6}\n.kc-root .confirm-text{margin:0;color:var(--text-2);font-size:13.5px;line-height:1.65;white-space:pre-line}\n.kc-root .modal-state{display:flex;align-items:center;gap:9px;padding:22px 6px;color:var(--text-2);font-size:13px}\n.kc-root .regen-context{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2)}\n.kc-root .regen-icon{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:8px;background:var(--brand-soft);color:var(--brand-text)}\n.kc-root .regen-context-copy{min-width:0;display:flex;flex-direction:column;gap:2px}\n.kc-root .regen-context-label{color:var(--text-3);font-size:11.5px}\n.kc-root .regen-context strong{color:var(--text-2);font-size:12.5px;font-weight:500;line-height:1.5;overflow-wrap:anywhere}\n.kc-root .regen-field{display:flex;flex-direction:column;gap:6px}\n.kc-root .regen-label{color:var(--text-2);font-size:12.5px;font-weight:500}\n.kc-root .regen-prompt{display:block;width:100%;min-height:132px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--text);font-size:14px;line-height:1.65;resize:vertical;outline:none}\n.kc-root .regen-prompt:hover{border-color:var(--line-strong)}\n.kc-root .regen-prompt:focus{border-color:var(--focus);box-shadow:0 0 0 2px var(--brand-soft)}\n.kc-root .regen-prompt.invalid{border-color:color-mix(in srgb,var(--danger) 60%,var(--line))}\n.kc-root .regen-prompt::placeholder{color:var(--text-3);opacity:1}\n.kc-root .lb{position:fixed;inset:0;z-index:1100;display:flex;align-items:center;justify-content:center;padding:32px;background:rgba(4,8,13,.9)}\n.kc-root .lb-box{position:relative;width:min(1280px,100%);max-height:100%;display:flex;flex-direction:column;gap:10px;border-radius:var(--r-lg);outline:none}\n.kc-root .lb-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;border-radius:var(--r-lg);background:var(--mat);overflow:hidden}\n.kc-root .lb-media{display:block;max-width:100%;max-height:calc(100vh - 170px);object-fit:contain}\n.kc-root .lb-close{position:absolute;top:10px;right:10px;z-index:2;display:grid;place-items:center;width:36px;height:36px;border:1px solid rgba(255,255,255,.2);border-radius:50%;background:rgba(10,14,20,.8);color:#fff}\n.kc-root .lb-close:hover{background:rgba(30,39,53,.95)}\n.kc-root .lb-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}\n.kc-root .lb-info{min-width:0;flex:1}\n.kc-root .lb-prompt{overflow:hidden;color:var(--text);font-size:13px;white-space:nowrap;text-overflow:ellipsis}\n.kc-root .lb-meta{margin-top:2px;color:var(--text-3);font-size:12px}\n\n/* Workbench */\n.kc-root .modes{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--seg-bg);flex:none}\n.kc-root .mode{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 15px;border:0;border-radius:7px;background:transparent;color:var(--text-2);font-size:13px;white-space:nowrap}\n.kc-root .mode:hover:not(:disabled){color:var(--text)}\n.kc-root .mode[aria-pressed=\"true\"]{background:var(--seg-active);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}\n.kc-root .mode[aria-pressed=\"true\"] .i{color:var(--brand-text)}\n.kc-root .mode:disabled{opacity:.4}\n.kc-root .workbench{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px;align-items:start}\n.kc-root .stage-column{min-width:0;display:flex;flex-direction:column;gap:14px}\n.kc-root .rail{min-width:0}\n.kc-root .rail-card{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);padding:16px}\n.kc-root .rail-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}\n.kc-root .rail-head h2{margin:0;font-size:14px;font-weight:600}\n.kc-root .rail-head>span{font-size:12px;color:var(--text-3)}\n.kc-root .rail-summary{margin:10px 3px 0;color:var(--text-3);font-size:12px;line-height:1.5;word-break:break-word}\n.kc-root .rail-note{margin:10px 2px 0;color:var(--text-3);font-size:12px;line-height:1.55}\n.kc-root .stage-card{overflow:hidden;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}\n.kc-root .stage-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);background:var(--surface-2)}\n.kc-root .stage-title{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600}\n.kc-root .stage-title .i{color:var(--text-3)}\n.kc-root .stage-meta{color:var(--text-3);font-size:12px;text-align:right}\n.kc-root .stage-body{min-height:288px;display:flex;flex-direction:column;align-items:stretch;justify-content:center;padding:14px;background:var(--mat)}\n.kc-root .stage-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:258px;text-align:center;color:var(--text-2)}\n.kc-root .stage-empty-icon{display:grid;place-items:center;width:58px;height:58px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--text-3);margin-bottom:4px}\n.kc-root .stage-empty strong{font-size:15px;font-weight:600;color:var(--text)}\n.kc-root .stage-empty p{max-width:42ch;margin:0;font-size:13px;line-height:1.55}\n.kc-root .stage-loading{display:flex;flex-direction:column;gap:14px;width:min(440px,100%);margin:auto;padding:24px 0}\n.kc-root .stage-loading-title{display:flex;align-items:center;gap:9px;font-size:14px}\n.kc-root .progress-bar{height:6px;border-radius:999px;background:var(--line);overflow:hidden}\n.kc-root .progress-bar span{display:block;height:100%;border-radius:inherit;background:var(--brand);transition:width .25s ease}\n.kc-root .progress-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px;color:var(--text-3);font-size:12.5px}\n.kc-root .stage-error{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:248px;text-align:center}\n.kc-root .stage-error-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--danger-soft);color:var(--danger)}\n.kc-root .stage-error strong{font-size:15px}\n.kc-root .stage-error p{max-width:56ch;margin:0 0 6px;color:var(--text-2);font-size:13px;line-height:1.55;overflow-wrap:anywhere}\n.kc-root .result-images{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;width:100%}\n.kc-root .result-images.single{grid-template-columns:1fr}\n.kc-root .result-tile{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:240px;min-height:0;padding:0;border:1px solid transparent;border-radius:8px;background:var(--mat-2);overflow:hidden}\n.kc-root .result-tile:hover{border-color:var(--brand)}\n.kc-root .result-tile img{display:block;width:100%;height:100%;object-fit:contain}\n.kc-root .result-images.single .result-tile{height:360px}\n.kc-root .result-tile-zoom{position:absolute;right:8px;bottom:8px;display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:rgba(5,9,14,.72);color:#fff;opacity:0;transition:opacity .14s}\n.kc-root .result-tile:hover .result-tile-zoom,.kc-root .result-tile:focus-visible .result-tile-zoom{opacity:1}\n.kc-root .result-video{position:relative;display:flex;justify-content:center;width:100%;background:var(--mat-2);border-radius:8px;overflow:hidden}\n.kc-root .result-video video{display:block;width:auto;max-width:100%;max-height:430px;height:auto;object-fit:contain;background:#000}\n.kc-root .video-expand{position:absolute;top:9px;right:9px;display:grid;place-items:center;width:32px;height:32px;border:1px solid rgba(255,255,255,.2);border-radius:7px;background:rgba(8,12,18,.72);color:#fff}\n.kc-root .result-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}\n.kc-root .composer{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);padding:12px 14px 10px;transition:border-color .14s,box-shadow .14s}\n.kc-root .composer:focus-within{border-color:color-mix(in srgb,var(--brand) 65%,var(--line));box-shadow:0 0 0 2px var(--brand-soft)}\n.kc-root .composer.invalid{border-color:color-mix(in srgb,var(--danger) 60%,var(--line))}\n.kc-root .composer-refs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}\n.kc-root .ref-slot{position:relative;width:64px;height:64px;flex:none;border-radius:9px;overflow:hidden}\n.kc-root .ref-slot.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;border:1px dashed var(--line-strong);background:transparent;color:var(--text-3);font-size:11.5px}\n.kc-root .ref-slot.empty:hover{border-color:var(--brand);color:var(--brand-text);background:var(--brand-soft)}\n.kc-root .ref-slot.filled{border:1px solid var(--line);background:var(--surface-2)}\n.kc-root .ref-main{display:block;width:100%;height:100%;padding:0;border:0;background:transparent}\n.kc-root .ref-main img{display:block;width:100%;height:100%;object-fit:cover}\n.kc-root .ref-x{position:absolute;top:3px;right:3px;display:grid;place-items:center;width:19px;height:19px;padding:0;border:0;border-radius:50%;background:rgba(5,9,14,.78);color:#fff}\n.kc-root .prompt-input{display:block;width:100%;min-height:84px;max-height:220px;padding:0;border:0;outline:0;background:transparent;color:var(--text);font-size:14px;line-height:1.65;resize:vertical}\n.kc-root .prompt-input::placeholder{color:var(--text-3);opacity:1}\n.kc-root .composer-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:9px;border-top:1px solid var(--line)}\n.kc-root .prompt-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}\n.kc-root .chip{min-height:27px;padding:0 9px;border:1px solid transparent;border-radius:999px;background:var(--surface-2);color:var(--text-2);font-size:12px;white-space:nowrap}\n.kc-root .chip:hover{color:var(--text);border-color:var(--line-strong)}\n.kc-root .shortcut{margin-left:auto;color:var(--text-3);font-size:11.5px;white-space:nowrap}\n.kc-root .generate-button{height:36px;padding:0 15px}\n.kc-root .generate-button.full{width:100%;margin-top:16px}\n.kc-root .composer-message{margin:7px 0 0}\n.kc-root .param-row{display:grid;grid-template-columns:62px minmax(0,1fr);gap:10px;align-items:start;padding:8px 0}\n.kc-root .param-row + .param-row{border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}\n.kc-root .param-label{padding-top:7px;color:var(--text-2);font-size:12.5px}\n.kc-root .param-value{min-width:0;display:flex;flex-direction:column;gap:7px}\n.kc-root .param-value>.seg{width:100%}\n.kc-root .param-value>.seg button{flex:1;min-width:0}\n.kc-root .param-value .field-hint{margin-top:0}\n.kc-root .size-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}\n.kc-root .size-grid button{min-height:34px;padding:0 5px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);color:var(--text-2);font-size:12.5px;font-variant-numeric:tabular-nums}\n.kc-root .size-grid button:hover{color:var(--text);border-color:var(--line-strong)}\n.kc-root .size-grid button[aria-pressed=\"true\"]{border-color:var(--brand);background:var(--brand-soft);color:var(--text);font-weight:600}\n.kc-root .size-readout{color:var(--text-3);font-size:12px;font-variant-numeric:tabular-nums}\n.kc-root .size-edit{display:flex;align-items:center;gap:6px}\n.kc-root .size-edit .inp{text-align:center;padding:0 4px}\n.kc-root .inline-unit{display:flex;align-items:center;gap:8px;flex-wrap:wrap}\n.kc-root .inline-unit .seg{flex:1;min-width:0}\n.kc-root .inline-unit .seg button{flex:1;padding:0 4px}\n.kc-root .text-link{align-self:flex-start;padding:0;border:0;background:transparent;color:var(--brand-text);font-size:12px}\n.kc-root .text-link:hover{text-decoration:underline}\n.kc-root .advanced{margin-top:4px;padding-top:8px;border-top:1px solid var(--line)}\n.kc-root .advanced-toggle{display:flex;align-items:center;gap:6px;width:100%;padding:3px 0;border:0;background:transparent;color:var(--text-2);font-size:12.5px;text-align:left}\n.kc-root .advanced-toggle:hover{color:var(--text)}\n.kc-root .advanced-toggle span{margin-left:auto;color:var(--text-3);font-size:11.5px;text-align:right}\n.kc-root .advanced-body{padding-top:2px}\n.kc-root .seed-line{display:flex;align-items:center;gap:6px}\n.kc-root .seed-line .inp{flex:1}\n.kc-root .clip-card{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}\n.kc-root .clip-head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}\n.kc-root .clip-head h2{margin:0;font-size:14px;font-weight:600}\n.kc-root .clip-meta{color:var(--text-3);font-size:12px}\n.kc-root .clip-head>.btn{margin-left:auto}\n.kc-root .clip-list{display:flex;flex-direction:column}\n.kc-root .clip-row{display:flex;align-items:flex-start;gap:10px;padding:12px 14px}\n.kc-root .clip-row + .clip-row{border-top:1px solid var(--line)}\n.kc-root .clip-index{width:22px;padding-top:3px;color:var(--text-3);font-size:12px;font-variant-numeric:tabular-nums}\n.kc-root .clip-thumb{width:80px;height:52px;flex:none;border-radius:6px;overflow:hidden}\n.kc-root .clip-thumb .thumb{width:100%;height:100%}\n.kc-root .clip-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}\n.kc-root .clip-title{overflow:hidden;color:var(--text);font-size:13px;line-height:1.45;white-space:nowrap;text-overflow:ellipsis}\n.kc-root .clip-row .clip-meta{font-size:11.5px}\n.kc-root .clip-fields{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:3px}\n.kc-root .mini-field{display:flex;align-items:center;gap:4px;color:var(--text-3);font-size:11.5px}\n.kc-root .mini-field input{width:62px;height:28px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2);font-size:12px}\n.kc-root .clip-arrow{color:var(--text-3)}\n.kc-root .sub-input{height:30px;font-size:12.5px;margin-top:2px}\n.kc-root .clip-row.invalid{border-left:0}\n.kc-root .clip-row .field-error{padding-top:1px}\n\n/* Library */\n.kc-root .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}\n.kc-root .selection-bar{padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}\n.kc-root .selection-count{margin-right:4px;color:var(--text-2);font-size:13px}\n.kc-root .work-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;align-items:start}\n.kc-root .work-card{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);transition:border-color .14s,background .14s}\n.kc-root .work-card:hover{border-color:var(--line-strong)}\n.kc-root .work-card.focus{border-color:var(--brand)}\n.kc-root .work-card.dead .work-media{opacity:.65}\n.kc-root .work-card.pickable{cursor:pointer}\n.kc-root .work-card.pickable.selected{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-soft)}\n.kc-root .work-media{position:relative;aspect-ratio:4/3;background:var(--mat);overflow:hidden}\n.kc-root .work-open{position:absolute;inset:0;display:block;width:100%;height:100%;padding:0;border:0;background:transparent}\n.kc-root .work-open:focus-visible,.kc-root .ref-main:focus-visible{outline-offset:-3px}\n.kc-root .thumb{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:var(--text-3)}\n.kc-root .thumb img{display:block;width:100%;height:100%;object-fit:contain}\n.kc-root .thumb-play{position:absolute;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(7,11,17,.72);color:#fff;border:1px solid rgba(255,255,255,.16)}\n.kc-root .work-tag,.kc-root .work-badge{position:absolute;padding:2px 7px;border-radius:5px;background:rgba(8,12,18,.78);color:#eaf0f8;font-size:11.5px;line-height:1.5;pointer-events:none}\n.kc-root .work-tag{top:8px;left:8px}\n.kc-root .work-tag.error{background:rgba(86,19,18,.84);color:#ffd5d0}\n.kc-root .work-badge{right:8px;bottom:8px;font-variant-numeric:tabular-nums}\n.kc-root .work-foot{padding:7px 10px 6px;display:flex;flex-direction:column;gap:5px}\n.kc-root .work-row{display:flex;align-items:center;gap:2px;min-height:30px}\n.kc-root .work-row .btn{height:30px}\n.kc-root .work-row>.btn.only-icon,.kc-root .work-row>a.btn.only-icon{width:30px;padding:0}\n.kc-root .work-regen{height:30px}\n.kc-root .work-act{background:var(--brand-soft);border-color:transparent;color:var(--brand-text);padding:0}\n.kc-root .work-act:hover:not(:disabled){background:var(--brand);color:#fff;border-color:var(--brand)}\n.kc-root .pick-mark{position:absolute;top:8px;left:8px;display:grid;place-items:center;width:22px;height:22px;border:1.5px solid rgba(255,255,255,.6);border-radius:6px;background:rgba(8,12,18,.5);color:#fff}\n.kc-root .work-card.selected .pick-mark{background:var(--brand);border-color:var(--brand)}\n.kc-root .list-foot{display:flex;align-items:center;justify-content:center;gap:8px;padding:22px 8px;color:var(--text-3);font-size:12.5px}\n.kc-root .import-tools{display:flex;align-items:center}\n.kc-root .import-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}\n.kc-root .import-item{position:relative;display:block;padding:0;overflow:hidden;border:2px solid transparent;border-radius:8px;background:var(--mat-2);text-align:left}\n.kc-root .import-item img{display:block;width:100%;aspect-ratio:1;object-fit:contain}\n.kc-root .import-item.selected{border-color:var(--brand)}\n.kc-root .import-item:disabled{opacity:.5}\n.kc-root .import-meta{display:block;padding:5px 6px;color:var(--text-2);font-size:11.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.kc-root .import-item.selected .import-meta{color:var(--brand-text);font-weight:600}\n.kc-root .idea-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}\n.kc-root .idea-card{display:flex;flex-direction:column;gap:9px;padding:16px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}\n.kc-root .idea-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}\n.kc-root .idea-head h2{margin:0;font-size:15px;font-weight:600}\n.kc-root .idea-meta{flex:none;color:var(--text-3);font-size:11.5px}\n.kc-root .idea-card p{margin:0;color:var(--text-2);font-size:13px;line-height:1.65}\n.kc-root .idea-foot{display:flex;justify-content:flex-end;margin-top:auto;padding-top:3px}\n.kc-root .fav-layout{display:grid;grid-template-columns:190px minmax(0,1fr);gap:24px;align-items:start}\n.kc-root .folder-list{display:flex;flex-direction:column;gap:3px}\n.kc-root .folder-item{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:0 9px;border:0;border-radius:7px;background:transparent;color:var(--text-2);text-align:left;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.kc-root .folder-item:hover{background:var(--hover);color:var(--text)}\n.kc-root .folder-item[aria-pressed=\"true\"]{background:var(--brand-soft);color:var(--text);font-weight:600}\n.kc-root .folder-item[aria-pressed=\"true\"] .i{color:var(--brand-text)}\n.kc-root .folder-add{margin-top:4px;align-self:flex-start}\n.kc-root .folder-new{display:flex;gap:5px;padding:4px 2px}\n.kc-root .folder-new .inp{height:32px}\n.kc-root .fav-content{min-width:0}\n.kc-root .pick-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}\n.kc-root .pick-item{display:flex;flex-direction:column;gap:5px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);overflow:hidden;text-align:left;min-width:0}\n.kc-root .pick-item:hover{border-color:var(--brand)}\n.kc-root .pick-item .thumb{position:relative;width:100%;height:auto;aspect-ratio:4/3;overflow:hidden;background:var(--mat)}\n.kc-root .pick-item .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}\n.kc-root .pick-title{padding:0 8px;color:var(--text);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.kc-root .pick-meta{padding:0 8px 8px;color:var(--text-3);font-size:11.5px}\n\n/* Settings */\n.kc-root .settings-wrap{max-width:960px}\n.kc-root .settings-form{display:flex;flex-direction:column;gap:14px;width:100%;max-width:960px}\n.kc-root .settings-section{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);padding:16px 18px 18px}\n.kc-root .section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}\n.kc-root .section-head h2{margin:0;font-size:14px;font-weight:600}\n.kc-root .section-side{display:flex;align-items:center;gap:12px}\n.kc-root .section-desc{color:var(--text-3);font-size:12px}\n.kc-root .credential-state{display:inline-flex;align-items:center;gap:6px;font-size:12px}\n.kc-root .credential-state.ok{color:var(--ok)}\n.kc-root .credential-state.warn{color:var(--warn)}\n.kc-root .field-grid{display:flex;flex-direction:column;gap:12px;margin-top:8px}\n.kc-root .settings-form .field{gap:5px}\n.kc-root .settings-form .field-label{font-size:12.5px}\n.kc-root .settings-form .field>.field-body>.inp{max-width:720px}\n.kc-root .key-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}\n.kc-root .key-wrap{position:relative;display:flex;flex:1 1 280px;min-width:0;max-width:520px}\n.kc-root .key-wrap .inp{padding-right:40px}\n.kc-root .key-wrap>.btn{position:absolute;right:2px;top:1px;width:32px;height:32px}\n.kc-root .model-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}\n.kc-root .model-line .sel{flex:1 1 240px;max-width:360px}\n.kc-root .line-with-action{display:flex;align-items:center;gap:8px;flex-wrap:wrap}\n.kc-root .line-with-action .inp{flex:1 1 280px;max-width:620px}\n.kc-root .danger-zone{border-color:color-mix(in srgb,var(--danger) 26%,var(--line))}\n.kc-root .danger-line{margin-top:8px}\n.kc-root .save-bar{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:10px 0 2px;background:var(--bg)}\n.kc-root .save-bar.dirty{position:sticky;bottom:0;z-index:1}\n.kc-root .save-status{min-width:0;flex:1;color:var(--text-2);font-size:12.5px}\n.kc-root .save-status.ok{color:var(--ok)}\n.kc-root .save-status.err{color:var(--danger)}\n.kc-root .save-status.muted{color:var(--text-3)}\n.kc-root .save-button{min-width:108px}\n.kc-root .settings-form.compact{padding-bottom:8px}\n.kc-root .settings-version{display:flex;align-items:center;gap:8px;flex:none;padding-top:3px}\n.kc-root .settings-version-label{color:var(--text-3);font-size:12px;white-space:nowrap}\n\n/* Update */\n.kc-root .update-body{display:flex;flex-direction:column;gap:12px}\n.kc-root .version-row{display:flex;align-items:center;gap:16px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2)}\n.kc-root .version-row>div{display:flex;flex-direction:column;gap:2px;min-width:110px}\n.kc-root .version-row span{color:var(--text-3);font-size:12px}\n.kc-root .version-row strong{font-size:17px;font-weight:600}\n.kc-root .version-row strong.new{color:var(--brand-text)}\n.kc-root .version-arrow{color:var(--text-3);font-size:18px;margin:0 auto}\n.kc-root .release-notes{margin:0;padding-left:19px;color:var(--text-2);font-size:13px;line-height:1.7}\n.kc-root .update-actions{display:flex;gap:8px;flex-wrap:wrap}\n.kc-root .command-box{display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border-radius:var(--r-sm);background:var(--surface-2);border:1px solid var(--line)}\n.kc-root .command-box code{flex:1;min-width:0;font:12px/1.55 var(--mono);color:var(--text-2);word-break:break-all}\n\n/* Responsive: container-based because the panel lives inside a resizable host pane. */\n@container kc (max-width: 1120px){\n  .kc-root .page{padding:22px 24px 34px}\n  .kc-root .workbench{grid-template-columns:minmax(0,1fr) 300px;gap:18px}\n  .kc-root .page-head p{font-size:13px}\n}\n@container kc (max-width: 1024px){\n  .kc-root .version-chip{min-height:30px;padding:0 8px;font-size:12px}\n  .kc-root .workbench{grid-template-columns:minmax(0,1fr)}\n  .kc-root .workbench-head{align-items:center}\n  .kc-root .rail-summary{margin-top:8px}\n  .kc-root .fav-layout{grid-template-columns:1fr;gap:12px}\n  .kc-root .folder-list{flex-direction:row;flex-wrap:wrap;align-items:center}\n  .kc-root .folder-item{width:auto;max-width:190px}\n  .kc-root .folder-new{width:240px}\n  .kc-root .folder-add{margin-top:0}\n  .kc-root .work-grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}\n}\n@container kc (max-width: 720px){\n  .kc-root .topbar{min-height:46px;padding:6px 12px}\n  .kc-root .nav-item{height:32px;padding:0 9px}\n  .kc-root .page{padding:16px 14px 28px}\n  .kc-root .page-head{flex-direction:column;align-items:flex-start;gap:12px;margin-bottom:16px}\n  .kc-root .page-head h1{font-size:20px}\n  .kc-root .page-head p{font-size:13px}\n  .kc-root .key-banner{padding:9px 14px;flex-wrap:wrap}\n  .kc-root .toolbar{gap:8px}\n  .kc-root .search{flex-basis:100%;max-width:none}\n  .kc-root .toolbar>.seg{flex:1 1 auto;overflow-x:auto}\n  .kc-root .idea-grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}\n  .kc-root .work-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}\n  .kc-root .import-grid{grid-template-columns:repeat(3,minmax(0,1fr))}\n  .kc-root .pick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}\n  .kc-root .result-actions .btn{flex:1 1 auto}\n  .kc-root .idea-grid{grid-template-columns:1fr}\n  .kc-root .shortcut{display:none}\n  .kc-root .generate-button{margin-left:auto}\n  .kc-root .settings-section{padding:14px}\n  .kc-root .sheet-bg{padding:10px}\n  .kc-root .lb{padding:10px}\n  .kc-root .lb-media{max-height:calc(100vh - 200px)}\n  .kc-root .lb-bar{flex-wrap:wrap}\n  .kc-root .clip-row{flex-wrap:wrap}\n  .kc-root .clip-index{width:20px}\n  .kc-root .clip-main{flex-basis:calc(100% - 120px)}\n  .kc-root .clip-row>.btn{margin-left:auto}\n  .kc-root .panel .sheet{width:100%}\n  .kc-root .save-bar{padding-bottom:6px}\n  .kc-root .save-status{font-size:12px}\n}\n"
       __exports__.PANEL_CSS = PANEL_CSS
 
     })
-    __def__("panel/build.js", function (__req__, __exports__) {
-      const BUILD = "0.2.60"
-      __exports__.BUILD = BUILD
-
-    })
     __def__("panel/app.js", function (__req__, __exports__) {
-      /**
-       * Kmedia — the React workspace.
-       *
-       * Shell: the design's five-tab strip (作品 / 工作台 / 灵感 / 收藏 / 设置) and one
-       * panel body. Each tab keeps its own state because every view stays mounted;
-       * switching tabs never loses a prompt, a clip list or a running task.
-       */
+      // Kmedia workspace shell: five persistent views under a right-aligned top nav.
       const { h, useEffect } = __req__('panel/runtime.js')
       const { useWorkspace } = __req__('panel/store.js')
       const { Icon, IconSprite, Spinner, Button } = __req__('panel/ui.js')
-      const { WorksTab } = __req__('panel/works.js')
-      const { BenchTab } = __req__('panel/bench.js')
-      const { IdeasTab } = __req__('panel/ideas.js')
-      const { FavoritesTab } = __req__('panel/favorites.js')
-      const { SettingsTab } = __req__('panel/settings-tab.js')
-      const { useUpdate, VersionChip, UpdateSheet } = __req__('panel/update.js')
+      const { Workbench } = __req__('panel/workbench.js')
+      const { WorksTab, FavoritesTab, IdeasTab } = __req__('panel/works.js')
+      const { SettingsTab } = __req__('panel/settings.js')
+      const { useUpdate, UpdateSheet } = __req__('panel/update.js')
 
-      const TABS = [
-        { id: 'work', label: '作品', icon: 'film' },
+      const NAV = [
         { id: 'bench', label: '工作台', icon: 'bench' },
-        { id: 'insp', label: '灵感', icon: 'star' },
-        { id: 'fav', label: '收藏', icon: 'folder' },
-        { id: 'set', label: '设置', icon: 'gear' },
+        { id: 'work', label: '作品', icon: 'image' },
+        { id: 'insp', label: '灵感', icon: 'bulb' },
+        { id: 'fav', label: '收藏', icon: 'star' },
       ]
 
-      function App({ initialTab = 'work', initialMode = 'img', initialWorkId = null, theme = 'dark' } = {}) {
+      function App({ initialTab = 'bench', initialMode = 'img', initialWorkId = null, theme = 'dark' } = {}) {
         const ws = useWorkspace({ initialTab, initialMode, initialWorkId })
         const update = useUpdate(ws.api)
+        const missingKey = ws.phase === 'ready' && !ws.key?.configured
 
-        // Without a key the panel lands on 设置 with a banner (UI-SPEC §8).
-        const missingKey = ws.phase === 'ready' && !(ws.key && ws.key.configured)
         useEffect(() => {
           if (missingKey) ws.setTab('set')
-        }, [ws.phase])
+        }, [missingKey])
 
-        // The design's tokens live under `.kc-root`; everything the panel renders sits
-        // inside it, so none of these generic variable names leak into the host page.
-        const shell = (children) => h('div', { className: 'kc-root', 'data-theme': theme }, h(IconSprite), children)
+        const root = (children) => h('div', { className: 'kc-root', 'data-theme': theme }, h(IconSprite), children)
 
         if (ws.phase === 'loading') {
-          return shell(
-            h(
-              'div',
-              { class: 'k-boot' },
-              h(Spinner, { label: '读取配置' }),
-              h('span', null, '读取配置…'),
-            ),
-          )
+          return root(h('div', { className: 'boot' }, h(Spinner, { label: '读取配置' }), h('span', null, '正在打开工作台…')))
         }
-
         if (ws.phase === 'error') {
-          return shell(
-            h(
-              'div',
-              { class: 'k-boot' },
-              h('div', { class: 'k-boot-t' }, '本地服务没有响应'),
-              h('div', { class: 'k-muted' }, ws.error ?? ''),
-              h(Button, { onClick: () => ws.bootstrap() }, '重试'),
-            ),
+          return root(
+            h('div', { className: 'boot' },
+              h('div', { className: 'boot-title' }, '没有连接到本地服务'),
+              h('div', { className: 'boot-text' }, ws.error ?? '请确认 DeepSeek Harness 仍在运行。'),
+              h(Button, { variant: 'primary', onClick: ws.bootstrap }, '重试')),
           )
         }
 
-        return shell(
-          h(
-            'div',
-            { class: 'panel' },
-            h(
-              'div',
-              { class: 'panel-head' },
-              h(VersionChip, { update, onOpen: () => update.setOpen(true) }),
-              h(
-                'div',
-                { class: 'tabs', role: 'tablist', 'aria-label': 'Kmedia' },
-                TABS.map((entry) =>
-                  h(
-                    'button',
-                    {
-                      key: entry.id,
-                      class: 'tab',
-                      type: 'button',
-                      role: 'tab',
-                      'aria-selected': String(ws.tab === entry.id),
-                      onClick: () => ws.setTab(entry.id),
-                    },
-                    h(Icon, { name: entry.icon }),
-                    entry.label,
-                  ),
-                ),
+        const views = [
+          ['work', h(WorksTab, { ws })],
+          ['bench', h(Workbench, { ws })],
+          ['insp', h(IdeasTab, { ws })],
+          ['fav', h(FavoritesTab, { ws })],
+          ['set', h(SettingsTab, { ws, update })],
+        ]
+
+        return root(
+          h('div', { className: 'shell' },
+            h('header', { className: 'topbar' },
+              h('nav', { className: 'nav', 'aria-label': 'Kmedia 导航' },
+                NAV.map((entry) => h('button', {
+                  key: entry.id, type: 'button', className: 'nav-item', 'aria-current': ws.tab === entry.id ? 'page' : undefined,
+                  onClick: () => ws.setTab(entry.id),
+                }, h(Icon, { name: entry.icon, size: 16 }), h('span', null, entry.label))),
+                h('button', { type: 'button', className: 'nav-item', 'aria-current': ws.tab === 'set' ? 'page' : undefined, onClick: () => ws.setTab('set') },
+                  h(Icon, { name: 'gear', size: 16 }), h('span', null, '设置')),
               ),
             ),
-            missingKey
-              ? h(
-                  'div',
-                  { class: 'k-banner' },
-                  h('span', null, '还没有配置 API Key'),
-                  h(
-                    'button',
-                    {
-                      class: 'btn',
-                      type: 'button',
-                      onClick: () => ws.setTab('set'),
-                    },
-                    '去设置',
-                  ),
-                )
-              : null,
-            h(
-              'div',
-              { class: 'views' },
-              h(
-                'section',
-                { class: `view${ws.tab === 'work' ? ' is-on' : ''}`, role: 'tabpanel', 'aria-hidden': String(ws.tab !== 'work') },
-                h(WorksTab, { ws }),
-              ),
-              h(
-                'section',
-                // view-bench: 工作台要占满可视高度——结果在上、输入框贴底（见 extra.css）。
-                { class: `view view-bench${ws.tab === 'bench' ? ' is-on' : ''}`, role: 'tabpanel', 'aria-hidden': String(ws.tab !== 'bench') },
-                h(BenchTab, { ws }),
-              ),
-              h(
-                'section',
-                { class: `view${ws.tab === 'insp' ? ' is-on' : ''}`, role: 'tabpanel', 'aria-hidden': String(ws.tab !== 'insp') },
-                h(IdeasTab, { ws }),
-              ),
-              h(
-                'section',
-                { class: `view${ws.tab === 'fav' ? ' is-on' : ''}`, role: 'tabpanel', 'aria-hidden': String(ws.tab !== 'fav') },
-                h(FavoritesTab, { ws }),
-              ),
-              h(
-                'section',
-                { class: `view${ws.tab === 'set' ? ' is-on' : ''}`, role: 'tabpanel', 'aria-hidden': String(ws.tab !== 'set') },
-                h(SettingsTab, { ws }),
-              ),
+            h('main', { className: 'main' },
+              missingKey && ws.tab !== 'set'
+                ? h('div', { className: 'key-banner', role: 'status' }, h('span', null, '还没有配置 API Key，暂时不能生成。'), h(Button, { variant: 'primary', onClick: () => ws.setTab('set') }, '去设置'))
+                : null,
+              views.map(([id, view]) => h('section', { key: id, className: `view view-${id}`, hidden: ws.tab !== id, 'aria-label': id === 'set' ? '设置' : undefined }, view)),
             ),
-            update.open ? h(UpdateSheet, { update, onClose: () => update.setOpen(false) }) : null,
           ),
+          update.open ? h(UpdateSheet, { update, onClose: () => update.setOpen(false) }) : null,
         )
       }
 
@@ -1892,71 +905,57 @@ window.__ModuleLoader__.load({
 
     })
     __def__("panel/store.js", function (__req__, __exports__) {
-      /**
-       * Workspace state for the React panel: bootstrap (config + caps + ffmpeg), the
-       * works index, task polling, and the actions every tab shares.
-       *
-       * One hook owns the data so tabs stay presentational; the API contract is
-       * docs/API.md and nothing here talks to the gateway directly.
-       */
-      const { useState, useEffect, useRef, useCallback } = __req__('panel/runtime.js')
-      const { api } = __req__('panel/runtime.js')
+      // Workspace state: bootstrap, shared config, works, task polling and cross-tab handoffs.
+      const { useState, useEffect, useRef, useCallback, api } = __req__('panel/runtime.js')
 
       const PAGE = 24
       const ACTIVE = new Set(['queued', 'running', 'downloading'])
+      const TERMINAL = new Set(['done', 'failed', 'cancelled', 'interrupted'])
+      const EMPTY_FILTER = { kind: '', q: '' }
 
-      function useWorkspace({ initialTab = 'work', initialMode = 'img', initialWorkId = null } = {}) {
+      function useWorkspace({ initialTab = 'bench', initialMode = 'img', initialWorkId = null } = {}) {
         const client = api()
-
         const [phase, setPhase] = useState('loading')
         const [error, setError] = useState(null)
         const [config, setConfig] = useState(null)
-        const [keyState, setKeyState] = useState({ configured: false })
+        const [key, setKey] = useState({ configured: false })
         const [caps, setCaps] = useState(null)
         const [ffmpeg, setFfmpeg] = useState(null)
-        // 服务端上报的版本（/api/config 的 `version`，读的是它自己那份 package.json）。
-        // 设置页页头右上角显示的就是它。
         const [version, setVersion] = useState(null)
-        // 输出目录的绝对路径：配置里存的是相对值（`kamente-output`），设置页要显示
-        // 它到底落在哪，所以单独留一份服务端 resolve 过的。
         const [outputPath, setOutputPath] = useState('')
-
+        const [ideas, setIdeas] = useState([])
         const [tab, setTab] = useState(initialTab)
         const [mode, setMode] = useState(initialMode)
 
-        const [workItems, setWorkItems] = useState([])
-        const [workCursor, setWorkCursor] = useState(null)
-        const [workKind, setWorkKind] = useState('')
-        const [workQuery, setWorkQuery] = useState('')
+        const [items, setItems] = useState([])
+        const [filter, setFilterState] = useState(EMPTY_FILTER)
+        const [cursor, setCursor] = useState(null)
         const [workLoading, setWorkLoading] = useState(false)
         const [workError, setWorkError] = useState(null)
-        const [folders, setFolders] = useState([])
-        const [focusId, setFocusId] = useState(initialWorkId)
+        const filterRef = useRef(EMPTY_FILTER)
+        const cursorRef = useRef(null)
+        const requestRef = useRef(0)
 
         const [tasks, setTasks] = useState([])
-        const [ideas, setIdeas] = useState([])
-        const [favorites, setFavorites] = useState({ items: [], folders: [], folder: '', kind: 'video', loading: false })
-        // Cross-tab handoffs: 作品 → 工作台 (用这张做视频 / 重新生成) and → 编排 (加入编排).
+        const [pollKey, setPollKey] = useState(0)
+        const phasesRef = useRef(new Map())
+        const polledOnceRef = useRef(false)
+        const [favTick, setFavTick] = useState(0)
+        const [dataVersion, setDataVersion] = useState(0)
         const [benchSeed, setBenchSeed] = useState(null)
         const [clipQueue, setClipQueue] = useState([])
 
-        const lastPhases = useRef(new Map())
-        const queryRef = useRef({ kind: '', q: '' })
-
         const bootstrap = useCallback(async () => {
           setPhase('loading')
+          setError(null)
           try {
-            const [configBody, capsBody, ffmpegBody] = await Promise.all([
-              client.config(),
-              client.caps(),
-              client.ffmpeg().catch(() => null),
-            ])
+            const [configBody, capsBody, ffmpegBody] = await Promise.all([client.config(), client.caps(), client.ffmpeg().catch(() => null)])
             setConfig(configBody.config)
-            setKeyState(configBody.key ?? { configured: false })
+            setKey(configBody.key ?? { configured: false })
             setCaps(capsBody)
             setFfmpeg(ffmpegBody)
             setVersion(configBody.version ?? null)
-            if (configBody.outputDir) setOutputPath(configBody.outputDir)
+            setOutputPath(configBody.outputDir ?? '')
             setPhase('ready')
           } catch (failure) {
             setError(String(failure?.message ?? failure))
@@ -1964,150 +963,140 @@ window.__ModuleLoader__.load({
           }
         }, [client])
 
-        useEffect(() => {
-          bootstrap()
-        }, [bootstrap])
+        useEffect(() => { bootstrap() }, [bootstrap])
 
         useEffect(() => {
-          client
-            .ideas()
-            .then((body) => setIdeas(body.items ?? []))
-            .catch(() => setIdeas([]))
+          let alive = true
+          client.ideas().then((body) => alive && setIdeas(body.items ?? [])).catch(() => alive && setIdeas([]))
+          return () => { alive = false }
         }, [client])
 
-        const loadWorks = useCallback(
-          async ({ kind = workKind, q = workQuery, reset = true } = {}) => {
-            queryRef.current = { kind, q }
-            setWorkLoading(true)
-            setWorkError(null)
-            try {
-              const body = await client.works({ kind, q, limit: PAGE, cursor: reset ? undefined : workCursor ?? undefined })
-              if (reset) {
-                setWorkItems(body.items ?? [])
-                setWorkCursor(body.nextCursor ?? null)
-              } else {
-                setWorkItems((current) => {
-                  const seen = new Set(current.map((item) => item.id))
-                  return [...current, ...(body.items ?? []).filter((item) => !seen.has(item.id))]
-                })
-                setWorkCursor(body.nextCursor ?? null)
-              }
-              setFolders(body.folders ?? [])
-            } catch (failure) {
-              setWorkError(String(failure?.message ?? failure))
-            } finally {
-              setWorkLoading(false)
-            }
-          },
-          [client, workKind, workQuery, workCursor],
-        )
+        const loadWorks = useCallback(async (reset = true) => {
+          const request = ++requestRef.current
+          setWorkLoading(true)
+          setWorkError(null)
+          try {
+            const params = { ...filterRef.current, limit: PAGE }
+            if (!reset && cursorRef.current) params.cursor = cursorRef.current
+            const body = await client.works(params)
+            if (request !== requestRef.current) return
+            const incoming = body.items ?? []
+            if (reset) setItems(incoming)
+            else setItems((current) => [...current, ...incoming.filter((item) => !current.some((entry) => entry.id === item.id))])
+            cursorRef.current = body.nextCursor ?? null
+            setCursor(cursorRef.current)
+          } catch (failure) {
+            if (request === requestRef.current) setWorkError(String(failure?.message ?? failure))
+          } finally {
+            if (request === requestRef.current) setWorkLoading(false)
+          }
+        }, [client])
 
         useEffect(() => {
-          if (phase === 'ready') loadWorks({ kind: '', q: '', reset: true })
-        }, [phase])
+          if (phase === 'ready') loadWorks(true)
+        }, [phase, loadWorks])
 
-        // ---- task polling: 1s while something is active, stopped otherwise --------
+        useEffect(() => {
+          const onCleared = () => {
+            setItems([])
+            cursorRef.current = null
+            setCursor(null)
+            setFavTick((value) => value + 1)
+            setDataVersion((value) => value + 1)
+          }
+          window.addEventListener('kamente:output-cleared', onCleared)
+          return () => window.removeEventListener('kamente:output-cleared', onCleared)
+        }, [])
+
+        // Poll tasks while the panel is open; a finished task refreshes the visible works once.
         useEffect(() => {
           if (phase !== 'ready') return undefined
           let alive = true
           let timer = null
-
           const tick = async () => {
             try {
               const body = await client.tasks()
               if (!alive) return
-              const items = body.items ?? []
-              setTasks(items)
-              let finished = false
-              for (const task of items) {
-                const previous = lastPhases.current.get(task.id)
-                if (previous && ACTIVE.has(previous) && !ACTIVE.has(task.phase)) finished = true
-                lastPhases.current.set(task.id, task.phase)
+              const next = body.items ?? []
+              setTasks(next)
+              let changed = false
+              for (const task of next) {
+                const previous = phasesRef.current.get(task.id)
+                if (polledOnceRef.current && ((previous && ACTIVE.has(previous) && TERMINAL.has(task.phase)) || !previous)) changed = true
+                phasesRef.current.set(task.id, task.phase)
               }
-              if (finished) {
-                const { kind, q } = queryRef.current
-                loadWorks({ kind, q, reset: true })
-              }
+              polledOnceRef.current = true
+              if (changed) await loadWorks(true)
             } catch {
-              /* the service may be restarting; the next tick retries */
+              // The service may be restarting; the next tick retries.
             }
             if (!alive) return
-            const stillActive = [...lastPhases.current.values()].some((value) => ACTIVE.has(value))
-            if (stillActive) timer = setTimeout(tick, 1000)
-            else timer = setTimeout(tick, 2500)
+            timer = setTimeout(tick, [...phasesRef.current.values()].some((value) => ACTIVE.has(value)) ? 1000 : 3500)
           }
-
           tick()
           return () => {
             alive = false
             if (timer) clearTimeout(timer)
           }
-        }, [phase, client, loadWorks])
+        }, [phase, client, loadWorks, pollKey])
 
-        const generate = useCallback(
-          async (payload) => {
-            const body = await client.generate(payload)
+        const setFilter = useCallback((patch) => {
+          filterRef.current = { ...filterRef.current, ...patch }
+          setFilterState(filterRef.current)
+          loadWorks(true)
+        }, [loadWorks])
+
+        const reloadWorks = useCallback(() => loadWorks(true), [loadWorks])
+        const loadMore = useCallback(() => loadWorks(false), [loadWorks])
+
+        const track = (task) => {
+          phasesRef.current.set(task.id, task.phase)
+          setTasks((current) => [task, ...current.filter((item) => item.id !== task.id)])
+          setPollKey((value) => value + 1)
+        }
+
+        const generate = useCallback(async (payload) => {
+          const body = await client.generate(payload)
+          if (body?.task) track(body.task)
+          return body?.task ?? null
+        }, [client])
+
+        const renderFilm = useCallback(async (payload) => {
+          const body = await client.renderFilm(payload)
+          if (body?.task) track(body.task)
+          return body?.task ?? null
+        }, [client])
+
+        const cancelTask = useCallback(async (id) => {
+          try {
+            const body = await client.cancel(id)
             if (body?.task) {
-              lastPhases.current.set(body.task.id, body.task.phase)
-              setTasks((current) => [body.task, ...current.filter((task) => task.id !== body.task.id)])
+              setTasks((current) => current.map((task) => (task.id === id ? body.task : task)))
+              setPollKey((value) => value + 1)
             }
-            return body?.task ?? null
-          },
-          [client],
-        )
+          } catch { /* already finished */ }
+        }, [client])
 
-        const renderFilm = useCallback(
-          async (payload) => {
-            const body = await client.renderFilm(payload)
-            if (body?.task) {
-              lastPhases.current.set(body.task.id, body.task.phase)
-              setTasks((current) => [body.task, ...current.filter((task) => task.id !== body.task.id)])
-            }
-            return body?.task ?? null
-          },
-          [client],
-        )
+        const saveConfig = useCallback(async (patch) => {
+          const body = await client.saveConfig(patch)
+          setConfig(body.config)
+          setKey(body.key ?? { configured: false })
+          if (body.outputDir) setOutputPath(body.outputDir)
+          return body
+        }, [client])
 
-        const cancelTask = useCallback(
-          async (id) => {
-            try {
-              const body = await client.cancel(id)
-              if (body?.task) {
-                lastPhases.current.set(id, body.task.phase)
-                setTasks((current) => current.map((task) => (task.id === id ? body.task : task)))
-              }
-            } catch {
-              /* already finished */
-            }
-          },
-          [client],
-        )
+        const clearKey = useCallback(async () => {
+          const body = await client.saveConfig({ clearApiKey: true })
+          setKey(body.key ?? { configured: false })
+          return body
+        }, [client])
 
-        const saveConfig = useCallback(
-          async (patch) => {
-            const body = await client.saveConfig(patch)
-            setConfig(body.config)
-            setKeyState(body.key ?? { configured: false })
-            if (body.outputDir) setOutputPath(body.outputDir)
-            return body
-          },
-          [client],
-        )
+        const installFfmpeg = useCallback(async (options = {}) => {
+          const body = await client.installFfmpeg(options)
+          if (body?.install) setFfmpeg((current) => ({ ...(current ?? {}), install: body.install }))
+          return body
+        }, [client])
 
-        /** 眼睛点开那一下：明文只在这次请求里出现，不落进 store。 */
-        const revealKey = useCallback(async () => client.revealKey(), [client])
-
-        /** 一键安装 / 更新 ffmpeg：立刻返回进度，真正的下载在服务端后台跑。 */
-        const installFfmpeg = useCallback(
-          async (options = {}) => {
-            const body = await client.installFfmpeg(options)
-            if (body?.install) setFfmpeg((current) => ({ ...(current ?? {}), install: body.install }))
-            return body
-          },
-          [client],
-        )
-
-        /** 重新检测 / 轮询安装进度：都是重读 /api/ffmpeg。 */
         const ffmpegStatus = useCallback(async () => {
           const body = await client.ffmpeg()
           setFfmpeg(body)
@@ -2120,87 +1109,42 @@ window.__ModuleLoader__.load({
           return body
         }, [client])
 
-        /** Re-read the capability table without poking the gateway (protocol switch). */
         const reloadCaps = useCallback(async () => {
           const body = await client.caps()
           setCaps(body)
           return body
         }, [client])
 
-        const clearKey = useCallback(async () => {
-          const body = await client.saveConfig({ clearApiKey: true })
-          setKeyState(body.key ?? { configured: false })
+        const toggleFavorite = useCallback(async (work, folder) => {
+          const body = await client.favorite(work.id, { favorite: !work.favorite, folder })
+          if (body?.work) {
+            setItems((current) => current.map((item) => (item.id === work.id ? body.work : item)))
+            setFavTick((value) => value + 1)
+          }
+          return body?.work ?? work
+        }, [client])
+
+        const removeWorks = useCallback(async (ids, modeArg = 'both') => {
+          const body = await client.deleteWorks(ids, modeArg)
+          const gone = new Set(body?.removed ?? ids)
+          setItems((current) => current.filter((item) => !gone.has(item.id)))
+          setFavTick((value) => value + 1)
+          await loadWorks(true)
+          return body
+        }, [client, loadWorks])
+
+        const deleteOutputDir = useCallback(async () => {
+          const body = await client.deleteOutputDir()
+          if (body?.ok !== false) window.dispatchEvent(new Event('kamente:output-cleared'))
           return body
         }, [client])
 
-        const loadFavorites = useCallback(
-          async ({ folder = favorites.folder, kind = favorites.kind } = {}) => {
-            setFavorites((current) => ({ ...current, loading: true }))
-            try {
-              const body = await client.favorites({ kind, folder: folder || undefined })
-              setFavorites({
-                items: body.items ?? [],
-                folders: body.folders ?? [],
-                folder,
-                kind,
-                loading: false,
-              })
-            } catch {
-              setFavorites((current) => ({ ...current, loading: false }))
-            }
-          },
-          [client, favorites.folder, favorites.kind],
-        )
-
-        const toggleFavorite = useCallback(
-          async (work, folder) => {
-            const body = await client.favorite(work.id, { favorite: !work.favorite, folder })
-            setWorkItems((current) => current.map((item) => (item.id === work.id ? body.work : item)))
-            loadFavorites()
-            return body.work
-          },
-          [client, loadFavorites],
-        )
-
-        /**
-         * 批量彻底删除。作品页的多选删除是唯一的入口：卡片上不再有单张删除，
-         * 所以这里也只有批量这一个动作。
-         *
-         * 列表先在本地摘掉（用户看得见立即生效），收藏夹因为可能还挂着这些作品，
-         * 重新拉一次。分页游标是偏移量，删掉的条目会让后面的页往前挪——所以已经
-         * 翻过页的时候干脆从头拉一遍，宁可回到第一页也不要跳几条。
-         */
-        const removeWorks = useCallback(
-          async (ids, modeArg = 'both') => {
-            const body = await client.deleteWorks(ids, modeArg)
-            const gone = new Set(body?.removed ?? ids)
-            if (modeArg === 'files') {
-              setWorkItems((current) =>
-                current.map((item) => (gone.has(item.id) ? { ...item, status: 'missing', files: [] } : item)),
-              )
-            } else {
-              setWorkItems((current) => current.filter((item) => !gone.has(item.id)))
-            }
-            loadFavorites()
-            if (workCursor) await loadWorks({ kind: workKind, q: workQuery, reset: true })
-            return body
-          },
-          [client, loadFavorites, loadWorks, workCursor, workKind, workQuery],
-        )
-
-        const openWork = useCallback((work) => {
-          setFocusId(work.id)
-          setTab('work')
-        }, [])
-
-        /** 用这张做视频 / 重新生成: hand the values to 工作台 and switch there. */
         const seedBench = useCallback((seed) => {
           setBenchSeed({ ...seed, version: Date.now() })
           if (seed.mode) setMode(seed.mode)
           setTab('bench')
         }, [])
 
-        /** 加入编排: queue the clip for the 编排 panel and switch there. */
         const addClip = useCallback((work) => {
           setClipQueue((current) => (current.some((item) => item.id === work.id) ? current : [...current, work]))
           setMode('cut')
@@ -2208,69 +1152,15 @@ window.__ModuleLoader__.load({
         }, [])
 
         const clearClipQueue = useCallback(() => setClipQueue([]), [])
-
         const activeTasks = tasks.filter((task) => ACTIVE.has(task.phase))
 
         return {
-          api: client,
-          phase,
-          error,
-          bootstrap,
-          config,
-          key: keyState,
-          caps,
-          ffmpeg,
-          version,
-          outputPath,
-          setFfmpeg,
-          revealKey,
-          installFfmpeg,
-          ffmpegStatus,
-          tab,
-          setTab,
-          mode,
-          setMode,
-          tasks,
-          activeTasks,
-          generate,
-          renderFilm,
-          cancelTask,
-          saveConfig,
-          refreshCaps,
-          reloadCaps,
-          clearKey,
-          works: {
-            items: workItems,
-            cursor: workCursor,
-            kind: workKind,
-            q: workQuery,
-            loading: workLoading,
-            error: workError,
-            folders,
-            focusId,
-            setKind: (kind) => {
-              setWorkKind(kind)
-              loadWorks({ kind, q: workQuery, reset: true })
-            },
-            setQuery: (q) => {
-              setWorkQuery(q)
-              loadWorks({ kind: workKind, q, reset: true })
-            },
-            loadMore: () => loadWorks({ kind: workKind, q: workQuery, reset: false }),
-            reload: () => loadWorks({ kind: workKind, q: workQuery, reset: true }),
-            setFocus: setFocusId,
-            openWork,
-          },
-          ideas,
-          favorites,
-          loadFavorites,
-          toggleFavorite,
-          removeWorks,
-          benchSeed,
-          seedBench,
-          clipQueue,
-          clearClipQueue,
-          addClip,
+          api: client, phase, error, bootstrap, config, key, caps, ffmpeg, version, outputPath, ideas,
+          tab, setTab, mode, setMode, tasks, activeTasks, generate, renderFilm, cancelTask,
+          saveConfig, clearKey, refreshCaps, reloadCaps, revealKey: () => client.revealKey(), installFfmpeg, ffmpegStatus,
+          favTick, dataVersion, toggleFavorite, removeWorks, deleteOutputDir,
+          works: { items, filter, cursor, loading: workLoading, error: workError, setFilter, clearFilter: () => setFilter(EMPTY_FILTER), reload: reloadWorks, loadMore },
+          benchSeed, seedBench, clipQueue, clearClipQueue, addClip,
         }
       }
 
@@ -2278,290 +1168,136 @@ window.__ModuleLoader__.load({
 
     })
     __def__("panel/ui.js", function (__req__, __exports__) {
-      /**
-       * Shared presentational primitives for the React panel.
-       *
-       * Markup follows `docs/ui/v5.html` class-for-class so `panel/theme.css` (generated
-       * from `web/styles.css`) styles it unchanged. No component here talks to the API.
-       */
+      // Shared, presentational primitives. Nothing in this file talks to the API.
       const { h, frag, useState, useEffect, useRef, layer } = __req__('panel/runtime.js')
+      const { posterUrl, mainFiles, mainFile, isPlayable } = __req__('panel/data.js')
 
       const SYMBOLS = {
-        image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-4 4 3 3-2 4 3"/>',
+        bench: '<path d="M3 9h18M6 9v11M18 9v11M6 15h12M9 9V5h6v4"/>',
+        image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 18l5-4 4 3 3-2 4 3"/>',
         film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
-        search: '<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/>',
+        stack: '<rect x="3" y="9" width="13" height="10" rx="2"/><path d="M7 9V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-1"/>',
+        star: '<path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>',
+        folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+        gear: '<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2.1-1.2L14 3h-4l-.5 2.7a7 7 0 0 0-2.1 1.2l-2.3-1-2 3.4 2 1.5a7.3 7.3 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2.1 1.2L10 21h4l.5-2.7a7 7 0 0 0 2.1-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/>',
+        search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>',
+        x: '<path d="M6 6l12 12M18 6L6 18"/>',
         play: '<path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/>',
         down: '<path d="M12 4v11M7 12l5 5 5-5M5 20h14"/>',
-        plus: '<path d="M12 5v14M5 12h14"/>',
-        star: '<path d="M12 4l2.4 5.2 5.6.7-4.1 3.9 1 5.6-4.9-2.7-4.9 2.7 1-5.6L4 9.9l5.6-.7z"/>',
-        motion: '<path d="M4 12h10M10 8l4 4-4 4M16 6l4 6-4 6"/>',
-        spark: '<path d="M12 3l1.8 4.9L19 9.7l-4.2 2.9L15.6 18 12 15.2 8.4 18l.8-5.4L5 9.7l5.2-1.8z"/>',
-        // 工作台：台面 + 两条腿 + 一块下板 + 台面上放着的料箱。名字直译成图形，而不是
-        // 用 ✨ 那种「灵感」的语义——它是一张能动手放东西的台子。料箱画得比台面窄一点、
-        // 底边压在台面线上，16px 下剩下的还是一张桌子 + 一个箱子的剪影。
-        bench:
-          '<path d="M2.8 9h18.4"/><path d="M6.4 9v10.4M17.6 9v10.4"/><path d="M6.4 14.6h11.2"/><path d="M8.8 9V6h6.4v3"/>',
-        folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-        stack: '<rect x="3" y="9" width="13" height="10" rx="2"/><path d="M7 9V6.5A1.5 1.5 0 0 1 8.5 5H19a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-1.5"/>',
-        // 齿轮：一圈齿 + 中间的轴孔。原来那一版是「小圆 + 六条散开的短线」，16px 下读起来
-        // 更像亮度/太阳图标，而不是设置；齿要贴着轮缘长出来才像齿轮。
-        gear:
-          '<circle cx="12" cy="12" r="6.2"/><circle cx="12" cy="12" r="2.6"/><path d="M18.2 12h3.1M16.38 16.38l2.2 2.2M12 18.2v3.1M7.62 16.38l-2.2 2.2M5.8 12H2.7M7.62 7.62L5.42 5.42M12 5.8V2.7M16.38 7.62l2.2-2.2"/>',
-        more: '<circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
-        empty: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 10l3 2.2L15 10v5H9z"/>',
-        x: '<path d="M6 6l12 12M18 6L6 18"/>',
-        expand: '<path d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5"/>',
-        arrow: '<path d="M9 5l7 7-7 7"/>',
         redo: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/>',
         check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-        select: '<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M8 12.4l2.9 2.9L16.5 9"/>',
-        trash: '<path d="M4 7h16M9.5 7V5.4A1.4 1.4 0 0 1 10.9 4h2.2a1.4 1.4 0 0 1 1.4 1.4V7"/><path d="M6.6 7l.7 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9L17.4 7"/><path d="M10 11v6M14 11v6"/>',
-        link: '<path d="M10.2 13.8a3.6 3.6 0 0 0 5.1 0l2.6-2.6a3.6 3.6 0 0 0-5.1-5.1L11.5 7.4"/><path d="M13.8 10.2a3.6 3.6 0 0 0-5.1 0l-2.6 2.6a3.6 3.6 0 0 0 5.1 5.1l1.3-1.3"/>',
-        eye: '<path d="M2.4 12S6.2 5.8 12 5.8 21.6 12 21.6 12 17.8 18.2 12 18.2 2.4 12 2.4 12z"/><circle cx="12" cy="12" r="2.7"/>',
-        'eye-off': '<path d="M2.4 12S6.2 5.8 12 5.8 21.6 12 21.6 12 17.8 18.2 12 18.2 2.4 12 2.4 12z"/><circle cx="12" cy="12" r="2.7"/><path d="M4.2 4.2l15.6 15.6"/>',
+        trash: '<path d="M4 7h16M9 7V5h6v2M6.5 7l.8 12h9.4l.8-12M10 11v5M14 11v5"/>',
+        eye: '<path d="M2.5 12S6.3 5.8 12 5.8 21.5 12 21.5 12 17.7 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.7"/>',
+        'eye-off': '<path d="M2.5 12S6.3 5.8 12 5.8c1.5 0 2.8.3 4 .8M21.5 12s-3.8 6.2-9.5 6.2c-1.4 0-2.7-.3-3.9-.8M4 4l16 16"/>',
+        arrow: '<path d="M9 5l7 7-7 7"/>',
+        expand: '<path d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5"/>',
+        spark: '<path d="M12 3l1.8 4.9L19 9.7l-4.2 2.9L15.6 18 12 15.2 8.4 18l.8-5.4L5 9.7l5.2-1.8z"/>',
+        bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5A6 6 0 1 0 7.5 11.5C8.3 12.3 8.8 13 9 14M9 18h6M10 21h4"/>',
+        clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
       }
 
-      /** Sprite rendered once per panel (ids prefixed so they cannot clash with DSH). */
       function IconSprite() {
         return h(
           'svg',
           { width: 0, height: 0, style: { position: 'absolute' }, 'aria-hidden': 'true' },
-          Object.entries(SYMBOLS).map(([name, body]) =>
-            h('symbol', {
-              key: name,
-              id: `kc-i-${name}`,
-              viewBox: '0 0 24 24',
-              dangerouslySetInnerHTML: { __html: body },
-            }),
-          ),
+          Object.entries(SYMBOLS).map(([name, body]) => h('symbol', { key: name, id: `kc-i-${name}`, viewBox: '0 0 24 24', dangerouslySetInnerHTML: { __html: body } })),
         )
       }
 
-      function Icon({ name, size, style }) {
-        return h(
-          'svg',
-          {
-            class: 'i',
-            style: size || style ? { ...(size ? { width: size, height: size } : {}), ...style } : undefined,
-            'aria-hidden': 'true',
-          },
-          h('use', { href: `#kc-i-${name}` }),
-        )
+      function Icon({ name, size = 16, style }) {
+        return h('svg', { className: 'i', width: size, height: size, style, 'aria-hidden': 'true' }, h('use', { href: `#kc-i-${name}` }))
       }
 
-      /** The panel root: theme attribute, sprite, and the design's token scope. */
-      function Root({ theme = 'dark', className, style, children }) {
+      const join = (...parts) => parts.filter(Boolean).join(' ')
+
+      function Button({ variant = 'secondary', icon, children, className, ...rest }) {
+        const cls = join('btn', variant !== 'secondary' ? variant : '', !children ? 'only-icon' : '', className)
+        return h('button', { type: 'button', className: cls, ...rest }, icon ? h(Icon, { name: icon, size: 15 }) : null, children)
+      }
+
+      function Pills({ label, options, value, onChange, disabled = false, compact = false }) {
         return h(
           'div',
-          { class: `kc-root${className ? ` ${className}` : ''}`, 'data-theme': theme, style },
-          h(IconSprite),
-          children,
-        )
-      }
-
-      function Button({ variant = 'plain', icon, children, className, ...rest }) {
-        const classes = [
-          'btn',
-          variant === 'next' ? 'next' : '',
-          variant === 'primary' ? 'primary' : '',
-          variant === 'danger' ? 'danger' : '',
-          variant === 'icon' ? 'icon' : '',
-          className ?? '',
-        ]
-          .filter(Boolean)
-          .join(' ')
-        return h('button', { type: 'button', class: classes, ...rest }, icon ? h(Icon, { name: icon, size: 13 }) : null, children)
-      }
-
-      function SectionHead({ children, style }) {
-        return h('div', { class: 'pg-h', style }, children)
-      }
-
-      function Row({ label, children, wide = false, off = false, block = false, className }) {
-        const classes = ['prow', wide ? 'wide' : '', off ? 'is-off' : '', block ? 'block' : '', className ?? '']
-          .filter(Boolean)
-          .join(' ')
-        return h('div', { class: classes }, wide ? null : h('span', { class: 'pk' }, label), h('div', { class: 'pv' }, children))
-      }
-
-      function Pills({ label, options, value, onChange, disabled = false, dense = false }) {
-        return h(
-          'div',
-          { class: `pills${dense ? ' dense' : ''}`, role: 'group', 'aria-label': label },
+          { className: `seg${compact ? ' compact' : ''}`, role: 'group', 'aria-label': label },
           options.map((option) =>
-            h(
-              'button',
-              {
-                key: String(option.value),
-                type: 'button',
-                'aria-pressed': String(option.value === value),
-                disabled: disabled,
-                onClick: () => {
-                  if (!disabled) onChange(option.value)
-                },
-              },
-              option.label,
-            ),
+            h('button', {
+              key: String(option.value),
+              type: 'button',
+              'aria-pressed': String(option.value === value),
+              disabled,
+              onClick: () => !disabled && onChange(option.value),
+            }, option.label),
           ),
         )
       }
 
-      /**
-       * 单选卡片 —— 一组互斥选项，每个选项是一张带标题和说明的卡。
-       *
-       * 与 `Pills` 的差别在语义而不只是样式：两个以上的「对接协议」这类一次性选择，
-       * 用户要读说明才能选对，用radio（role=radiogroup / aria-checked）表达互斥；
-       * Pills 留给开/关这种一眼可定的切换。键盘上四个方向键即可在卡间移动，
-       * Tab/Shift+Tab 出入整组。
-       */
-      function RadioCards({ label, options, value, onChange, disabled = false, name }) {
-        const groupName = name ?? `radio-${String(label ?? 'group')}`
-        return h(
-          'div',
-          { class: 'k-radio', role: 'radiogroup', 'aria-label': label },
-          options.map((option) => {
-            const on = option.value === value
-            return h(
-              'button',
-              {
-                key: String(option.value),
-                type: 'button',
-                role: 'radio',
-                name: groupName,
-                'aria-checked': String(on),
-                class: `k-radio-opt${on ? ' on' : ''}`,
-                disabled,
-                onClick: () => {
-                  if (!disabled && !on) onChange(option.value)
-                },
-              },
-              h('span', { class: 'k-radio-dot', 'aria-hidden': 'true' }),
-              h(
-                'span',
-                { class: 'k-radio-tx' },
-                h('span', { class: 'k-radio-t' }, option.label),
-                option.desc ? h('span', { class: 'k-radio-d' }, option.desc) : null,
-              ),
-            )
-          }),
-        )
-      }
-
-      function Value({ children }) {
-        return h('span', { class: 'pval' }, children)
-      }
-
-      function SizeGrid({ label, sizes, value, count, onChange }) {
-        const columns = count === 6 ? 'c3' : 'c2'
-        return h(
-          'div',
-          { class: `sizes ${columns}`, role: 'group', 'aria-label': label || '尺寸' },
-          sizes.map(([width, height]) =>
-            h(
-              'button',
-              {
-                key: `${width}x${height}`,
-                type: 'button',
-                'aria-pressed': String(Number(value.width) === width && Number(value.height) === height),
-                onClick: () => onChange(width, height),
-              },
-              `${width}×${height}`,
-            ),
-          ),
-        )
-      }
-
-      function Select({ label, value, options, onChange, wide = false, disabled = false, style }) {
+      function Select({ label, value, options, onChange, disabled = false, ...rest }) {
         return h(
           'select',
-          {
-            class: 'sel',
-            'aria-label': label,
-            value,
-            disabled,
-            style: wide ? { width: '100%', ...style } : style,
-            onChange: (event) => onChange(event.target.value),
-          },
-          options.map((option) => h('option', { key: option.value, value: option.value }, option.label)),
+          { className: 'sel', 'aria-label': label, value: value ?? '', disabled, onChange: (event) => onChange(event.target.value), ...rest },
+          options.map((option) => h('option', { key: String(option.value), value: option.value }, option.label)),
         )
       }
 
-      function TextInput({ value, onChange, placeholder, numeric = false, mono = false, label, style, disabled, title }) {
+      function Input({ label, value, onChange, disabled = false, mono = false, ...rest }) {
         return h('input', {
-          class: `inp${numeric ? ' num' : ''}${mono ? ' mono' : ''}`,
+          className: `inp${mono ? ' mono' : ''}`,
           value: value ?? '',
-          placeholder,
-          title,
-          spellcheck: 'false',
           'aria-label': label,
           disabled,
-          style,
+          spellCheck: 'false',
           onChange: (event) => onChange(event.target.value),
+          ...rest,
         })
       }
 
-      function Slot({ text, url, onClick, onClear, filled, ariaLabel, style }) {
+      function SearchInput({ value, onChange, placeholder, label }) {
         return h(
-          'div',
+          'label',
+          { className: 'search' },
+          h(Icon, { name: 'search', size: 15 }),
+          h('input', { value, placeholder, 'aria-label': label ?? placeholder, onChange: (event) => onChange(event.target.value) }),
+        )
+      }
+
+      function Switch({ checked, onChange, label, ariaLabel, title, disabled = false }) {
+        return h(
+          'button',
           {
-            class: `slot${url ? ' filled' : ''}`,
-            role: 'button',
-            tabIndex: 0,
-            'aria-label': ariaLabel ?? text,
-            style: url ? { backgroundImage: `url("${url}")`, ...style } : style,
-            onClick,
-            onKeyDown: (event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault()
-                onClick?.()
-              }
-            },
-            title: url && onClear ? '再次点击可移除' : undefined,
+            type: 'button',
+            role: 'switch',
+            'aria-checked': String(Boolean(checked)),
+            'aria-label': ariaLabel ?? label,
+            title: title ?? ariaLabel ?? label,
+            disabled,
+            className: `switch${checked ? ' on' : ''}`,
+            onClick: () => !disabled && onChange(!checked),
           },
-          url ? null : h(Icon, { name: 'plus', size: 14 }),
-          url ? null : h('span', null, text),
-          url && onClear
-            ? h(
-                'button',
-                {
-                  type: 'button',
-                  class: 'slot-x',
-                  'aria-label': `${text} 清除`,
-                  onClick: (event) => {
-                    event.stopPropagation()
-                    onClear()
-                  },
-                },
-                '×',
-              )
-            : null,
+          h('span', { className: 'switch-track', 'aria-hidden': 'true' }, h('span', { className: 'switch-knob' })),
+          h('span', { className: 'switch-text' }, label),
         )
       }
 
-      function Empty({ icon = 'empty', title, hint, action }) {
-        return h(
-          'div',
-          { class: 'empty' },
-          h(Icon, { name: icon, size: 24 }),
-          title ? h('div', { class: 'big' }, title) : null,
-          hint ? h('div', null, hint) : null,
-          action ?? null,
-        )
+      function Field({ label, children, hint, className }) {
+        return h('div', { className: join('field', className) }, h('div', { className: 'field-label' }, label), h('div', { className: 'field-body' }, children, hint ? h('div', { className: 'field-hint' }, hint) : null))
       }
 
-      const FOCUSABLE =
-        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), video[controls], [tabindex]:not([tabindex="-1"])'
+      function Spinner({ label = '处理中' }) {
+        return h('span', { className: 'spinner', role: 'status', 'aria-label': label })
+      }
 
-      /**
-       * The sheet frame, without deciding where it hangs.
-       *
-       * `Modal` portals it to `<body>`; the confirm dialog in overlay.js puts the very
-       * same frame in the host's frame-wide layer. The keyboard contract lives here so
-       * both get it: focus goes in, Tab cycles inside, Esc closes, and closing hands
-       * focus back to whatever opened it.
-       */
-      function Sheet({ title, children, footer, onClose, bodyClass, className }) {
-        const ref = useRef(null)
+      function Notice({ tone = 'info', children }) {
+        return h('div', { className: `notice ${tone}`, role: tone === 'error' ? 'alert' : 'status' }, children)
+      }
+
+      function EmptyState({ icon = 'image', title, hint, action }) {
+        return h('div', { className: 'empty' }, h('span', { className: 'empty-icon' }, h(Icon, { name: icon, size: 26 })), h('div', { className: 'empty-title' }, title), hint ? h('div', { className: 'empty-hint' }, hint) : null, action)
+      }
+
+      const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),video[controls],[tabindex]:not([tabindex="-1"])'
+
+      function useDialog(ref, onClose) {
         const closeRef = useRef(onClose)
         closeRef.current = onClose
         useEffect(() => {
@@ -2570,8 +1306,6 @@ window.__ModuleLoader__.load({
           node?.focus?.({ preventScroll: true })
           const onKey = (event) => {
             if (event.key === 'Escape') {
-              // Capture phase, like the preview: the host also listens for Esc, and a
-              // sheet must close instead of letting the same keystroke reach the page.
               event.preventDefault()
               event.stopPropagation()
               closeRef.current?.()
@@ -2579,22 +1313,16 @@ window.__ModuleLoader__.load({
             }
             if (event.key !== 'Tab' || !node) return
             const items = [...node.querySelectorAll(FOCUSABLE)].filter((item) => item.tabIndex >= 0)
-            if (items.length === 0) {
-              event.preventDefault()
-              return
-            }
+            if (!items.length) return event.preventDefault()
             const first = items[0]
             const last = items[items.length - 1]
-            const active = document.activeElement
-            if (!items.includes(active)) {
+            if (!items.includes(document.activeElement)) {
               event.preventDefault()
               ;(event.shiftKey ? last : first).focus()
-              return
-            }
-            if (event.shiftKey && active === first) {
+            } else if (event.shiftKey && document.activeElement === first) {
               event.preventDefault()
               last.focus()
-            } else if (!event.shiftKey && active === last) {
+            } else if (!event.shiftKey && document.activeElement === last) {
               event.preventDefault()
               first.focus()
             }
@@ -2602,113 +1330,890 @@ window.__ModuleLoader__.load({
           document.addEventListener('keydown', onKey, true)
           return () => {
             document.removeEventListener('keydown', onKey, true)
-            try {
-              previous?.focus?.({ preventScroll: true })
-            } catch {
-              /* the trigger may be gone; nothing to restore */
-            }
+            try { previous?.focus?.({ preventScroll: true }) } catch { /* the trigger is gone */ }
           }
         }, [])
+      }
+
+      function Sheet({ title, children, footer, onClose, className }) {
+        const ref = useRef(null)
+        useDialog(ref, onClose)
         return h(
           'div',
-          {
-            class: 'k-sheet-bg',
-            onClick: (event) => {
-              if (event.target === event.currentTarget) closeRef.current?.()
-            },
-          },
+          { className: 'sheet-bg', onMouseDown: (event) => event.target === event.currentTarget && onClose?.() },
           h(
             'div',
-            {
-              class: `k-sheet${className ? ` ${className}` : ''}`,
-              role: 'dialog',
-              'aria-modal': 'true',
-              'aria-label': title,
-              tabIndex: -1,
-              ref,
-            },
-            h(
-              'div',
-              { class: 'k-sheet-h' },
-              h('span', { class: 'k-sheet-t' }, title),
-              h(Button, { variant: 'icon', 'aria-label': '关闭', onClick: () => closeRef.current?.(), icon: 'x' }),
-            ),
-            h('div', { class: `k-sheet-b${bodyClass ? ` ${bodyClass}` : ''}` }, children),
-            footer ? h('div', { class: 'k-sheet-f' }, footer) : null,
+            { className: join('sheet', className), role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabIndex: -1, ref },
+            h('div', { className: 'sheet-head' }, h('h2', null, title), h(Button, { variant: 'quiet only-icon', icon: 'x', 'aria-label': '关闭', onClick: onClose })),
+            h('div', { className: 'sheet-body' }, children),
+            footer ? h('div', { className: 'sheet-foot' }, footer) : null,
           ),
         )
       }
 
-      function Modal({ title, children, onClose, footer }) {
-        // Sheets get the same treatment as the preview: portalled to <body> so they
-        // float above the host chrome instead of being clipped to the chat pane.
-        return layer(h(Sheet, { title, onClose, footer }, children))
+      function Modal(props) {
+        return layer(h(Sheet, props))
       }
 
-      function Spinner({ label }) {
-        return h('span', { class: 'k-spin', role: 'status', 'aria-label': label ?? '处理中' })
-      }
-
-      function StatusLine({ status }) {
-        if (!status) return null
-        return h('div', { class: `k-status ${status.ok ? 'ok' : 'err'}` }, status.ok ? h('span', { class: 'dotok' }) : null, status.message)
+      function Lightbox({ work, files: given, index = 0, onClose }) {
+        const ref = useRef(null)
+        useDialog(ref, onClose)
+        const list = given?.length ? given : mainFiles(work)
+        const [at, setAt] = useState(Math.min(index, Math.max(0, list.length - 1)))
+        const file = list[at]
+        useEffect(() => setAt(Math.min(index, Math.max(0, list.length - 1))), [work, given, index])
+        useEffect(() => {
+          const onKey = (event) => {
+            if (event.defaultPrevented || !list.length) return
+            if (event.key === 'ArrowLeft') setAt((current) => (current - 1 + list.length) % list.length)
+            if (event.key === 'ArrowRight') setAt((current) => (current + 1) % list.length)
+          }
+          window.addEventListener('keydown', onKey, true)
+          return () => window.removeEventListener('keydown', onKey, true)
+        }, [list.length])
+        if (!file) return null
+        const count = list.length > 1 ? `${at + 1} / ${list.length}` : ''
+        const move = (delta) => setAt((current) => (current + delta + list.length) % list.length)
+        return h(
+          'div',
+          { className: 'lb', onMouseDown: (event) => event.target === event.currentTarget && onClose?.() },
+          h(
+            'div',
+            { className: 'lb-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': work.prompt || '作品预览', tabIndex: -1, ref },
+            h('button', { className: 'lb-close', type: 'button', 'aria-label': '关闭预览（Esc）', title: '关闭预览（Esc）', onClick: onClose }, h(Icon, { name: 'x', size: 18 })),
+            h(
+              'div',
+              { className: 'lb-stage' },
+              isPlayable(work)
+                ? h('video', { className: 'lb-media', src: file.url, poster: posterUrl(work), controls: true, playsInline: true })
+                : h('img', { className: 'lb-media', src: file.url, alt: work.prompt || '' }),
+            ),
+            h(
+              'div',
+              { className: 'lb-bar' },
+              h('div', { className: 'lb-info' }, h('div', { className: 'lb-prompt', title: work.prompt }, work.prompt || '无提示词'), h('div', { className: 'lb-meta' }, [work.params?.width && work.params?.height ? `${work.params.width}×${work.params.height}` : '', count].filter(Boolean).join(' · '))),
+              list.length > 1 ? h(Button, { icon: 'arrow', variant: 'quiet only-icon', 'aria-label': '上一张', style: { transform: 'rotate(180deg)' }, onClick: () => move(-1) }) : null,
+              list.length > 1 ? h(Button, { icon: 'arrow', variant: 'quiet only-icon', 'aria-label': '下一张', onClick: () => move(1) }) : null,
+              h('a', { className: 'btn', href: file.downloadUrl, download: true }, h(Icon, { name: 'down', size: 15 }), '下载'),
+            ),
+          ),
+        )
       }
 
       __exports__.IconSprite = IconSprite
       __exports__.Icon = Icon
-      __exports__.Root = Root
       __exports__.Button = Button
-      __exports__.SectionHead = SectionHead
-      __exports__.Row = Row
       __exports__.Pills = Pills
-      __exports__.RadioCards = RadioCards
-      __exports__.Value = Value
-      __exports__.SizeGrid = SizeGrid
       __exports__.Select = Select
-      __exports__.TextInput = TextInput
-      __exports__.Slot = Slot
-      __exports__.Empty = Empty
+      __exports__.Input = Input
+      __exports__.SearchInput = SearchInput
+      __exports__.Switch = Switch
+      __exports__.Field = Field
+      __exports__.Spinner = Spinner
+      __exports__.Notice = Notice
+      __exports__.EmptyState = EmptyState
       __exports__.Sheet = Sheet
       __exports__.Modal = Modal
-      __exports__.Spinner = Spinner
-      __exports__.StatusLine = StatusLine
+      __exports__.Lightbox = Lightbox
+
+    })
+    __def__("panel/workbench.js", function (__req__, __exports__) {
+      // Workbench: image / video generation, with a dedicated cut studio when composing films.
+      const { h, frag, useState, useEffect, useRef } = __req__('panel/runtime.js')
+      const { Icon, Button, Pills, Select, Input, Spinner, Notice, EmptyState, Switch } = __req__('panel/ui.js')
+      const { PreviewPortal } = __req__('panel/overlay.js')
+      const { servedIds, modelsOf, pixelsFor, defaultPair, durationRange, sizeText, durationText, secondsLeft, mainFiles, mainFile, posterUrl } = __req__('panel/data.js')
+      const { pickLocalImage, LOCAL_LIMIT_MB } = __req__('panel/local-file.js')
+      const { Thumb, AssetPicker } = __req__('panel/works.js')
+
+      const MODES = [
+        { id: 'img', label: '图片', icon: 'image' },
+        { id: 'vid', label: '视频', icon: 'film' },
+        { id: 'cut', label: '编排', icon: 'stack' },
+      ]
+      const ACTIVE = new Set(['queued', 'running', 'downloading'])
+      const FAILED = new Set(['failed', 'cancelled', 'interrupted'])
+      const CHIPS = {
+        img: [{ label: '产品白底图', text: '纯白背景，产品居中，柔和顶光，干净边缘。' }, { label: '人像写真', text: '半身人像，柔光，浅景深，皮肤质感清晰。' }, { label: '海报底图', text: '大面积留白，主体在左，右侧留文字空间。' }, { label: '电影感', text: '宽银幕构图，低调布光，颗粒细腻。' }],
+        vid: [{ label: '产品特写', text: '产品特写，镜头缓慢推近，背景虚化。' }, { label: '人物出镜', text: '人物正面出镜，自然走动，半身构图。' }, { label: '街景空镜', text: '街景空镜，行人稀疏，光线偏冷。' }, { label: '一镜到底', text: '不切镜头，一次跟随走完整个场景。' }],
+      }
+
+      const range = (min, max) => Array.from({ length: Math.max(0, max - min + 1) }, (_, index) => min + index)
+      const appendText = (prompt, text) => {
+        const current = String(prompt ?? '').trim()
+        return current ? `${current}${/[，。；]$/.test(current) ? '' : '，'}${text}` : text
+      }
+      const removeText = (prompt, text) => {
+        const current = String(prompt ?? '')
+        const index = current.lastIndexOf(text)
+        return index === -1 ? current : current.slice(0, index).replace(/[，,\s]+$/, '').trim()
+      }
+      const promptAfter = (prompt, seed) => seed.prompt !== undefined ? seed.prompt : seed.appendText ? appendText(prompt, seed.appendText) : seed.removeText ? removeText(prompt, seed.removeText) : prompt
+      const validPixels = (width, height) => Number.isFinite(width) && Number.isFinite(height) && width >= 64 && height >= 64 && width <= 8192 && height <= 8192
+      const imageIssue = (state) => validPixels(state.width, state.height) && state.width % 2 === 0 && state.height % 2 === 0 ? '' : '尺寸需为 64–8192 之间的偶数'
+
+      function availableModel(kind, caps, config, served) {
+        const options = modelsOf(caps, kind).filter((entry) => !served || served.includes(entry.id))
+        const wanted = kind === 'image' ? config.imageModel : config.videoModel
+        return options.find((entry) => entry.id === wanted) ?? options[0] ?? null
+      }
+
+      function newImageState(spec, model) {
+        const tier = spec.defaults.resolution ?? null
+        const ratio = spec.defaults.ratio ?? null
+        const [width, height] = defaultPair(spec, tier, ratio)
+        return { model, prompt: '', tier, ratio, custom: false, width, height, format: spec.defaults.format ?? spec.formats?.[0] ?? 'png', count: spec.defaults.count ?? spec.count?.min ?? 1, watermark: Boolean(spec.defaults.watermark), seed: '', refs: [] }
+      }
+
+      function newVideoState(spec, model) {
+        const tier = spec.defaults.resolution ?? null
+        const ratio = spec.defaults.ratio ?? null
+        const [width, height] = defaultPair(spec, tier, ratio)
+        return { model, prompt: '', tier, ratio, width, height, duration: spec.defaults.duration ?? spec.duration?.min ?? 5, count: spec.defaults.count ?? spec.count?.min ?? 1, watermark: Boolean(spec.defaults.watermark), seed: '', firstFrame: null, lastFrame: null }
+      }
+
+      function initialImage(caps, config, served) {
+        const entry = availableModel('image', caps, config, served)
+        return entry ? newImageState(entry, entry.id) : null
+      }
+      function initialVideo(caps, config, served) {
+        const entry = availableModel('video', caps, config, served)
+        return entry ? newVideoState(entry, entry.id) : null
+      }
+
+      function applyImageParams(spec, base, params = {}) {
+        const next = { ...base }
+        if (Number.isFinite(Number(params.width)) && Number.isFinite(Number(params.height))) {
+          const width = Math.round(Number(params.width))
+          const height = Math.round(Number(params.height))
+          if (validPixels(width, height)) {
+            next.width = width
+            next.height = height
+            if (spec.resolutions?.length) {
+              const tier = spec.resolutions.some((entry) => entry.id === params.resolution) ? params.resolution : next.tier ?? spec.defaults.resolution
+              const ratio = spec.ratios?.includes(params.ratio) ? params.ratio : next.ratio ?? spec.defaults.ratio
+              next.tier = tier
+              next.ratio = ratio
+              const pair = defaultPair(spec, tier, ratio)
+              next.custom = pair[0] !== width || pair[1] !== height
+            }
+          }
+        }
+        if (spec.formats?.includes(params.format)) next.format = params.format
+        if (Number.isInteger(Number(params.count)) && Number(params.count) >= spec.count.min && Number(params.count) <= spec.count.max) next.count = Number(params.count)
+        if (typeof params.watermark === 'boolean') next.watermark = params.watermark
+        return next
+      }
+
+      function applyVideoParams(spec, base, params = {}) {
+        const next = { ...base }
+        if (spec.resolutions?.some((entry) => entry.id === params.resolution)) next.tier = params.resolution
+        if (spec.ratios?.includes(params.ratio)) next.ratio = params.ratio
+        const pair = pixelsFor(spec, next.tier, next.ratio)
+        if (pair) [next.width, next.height] = pair
+        const duration = Number(params.duration)
+        const limits = durationRange(spec)
+        if (limits && Number.isFinite(duration)) next.duration = Math.min(limits.max, Math.max(limits.min, duration))
+        if (Number.isInteger(Number(params.count)) && Number(params.count) >= spec.count.min && Number(params.count) <= spec.count.max) next.count = Number(params.count)
+        if (typeof params.watermark === 'boolean') next.watermark = params.watermark
+        return next
+      }
+
+      function imagePayload(state) {
+        return {
+          kind: 'image', model: state.model, prompt: state.prompt.trim(), width: state.width, height: state.height,
+          format: state.format, count: state.count, watermark: state.watermark,
+          ...(state.seed !== '' && state.seed !== null && state.seed !== undefined ? { seed: state.seed } : {}),
+          refs: (state.refs ?? []).map((ref) => ref.value), source: 'bench',
+        }
+      }
+      function videoPayload(state) {
+        return {
+          kind: 'video', model: state.model, prompt: state.prompt.trim(), resolution: state.tier, ratio: state.ratio,
+          width: state.width, height: state.height, duration: state.duration, count: state.count, watermark: state.watermark,
+          ...(state.seed !== '' && state.seed !== null && state.seed !== undefined ? { seed: state.seed } : {}),
+          ...(state.firstFrame ? { firstFrame: state.firstFrame.value } : {}), ...(state.lastFrame ? { lastFrame: state.lastFrame.value } : {}), source: 'bench',
+        }
+      }
+      function filmPayload(state) {
+        return {
+          clips: state.clips.map((clip) => ({ workId: clip.id, ...(clip.in ? { in: clip.in } : {}), ...(clip.out ? { out: clip.out } : {}) })),
+          transition: state.transition, transitionSec: state.transitionSec,
+          subtitle: { enabled: state.subtitle.enabled, fontSize: state.subtitle.fontSize, texts: state.clips.map((clip) => state.subtitle.texts[clip.id] ?? '') },
+          audio: state.audio, size: state.size,
+        }
+      }
+
+      function FieldRow({ label, children, hint }) {
+        return h('div', { className: 'param-row' }, h('div', { className: 'param-label' }, label), h('div', { className: 'param-value' }, children, hint ? h('div', { className: 'field-hint' }, hint) : null))
+      }
+
+      function SizeGrid({ sizes, value, onChange }) {
+        return h('div', { className: 'size-grid', role: 'group', 'aria-label': '尺寸' },
+          sizes.map(([width, height]) => h('button', { key: `${width}x${height}`, type: 'button', 'aria-pressed': String(Number(value.width) === width && Number(value.height) === height), onClick: () => onChange(width, height) }, sizeText(width, height))))
+      }
+
+      function ImageParams({ caps, served, state, setState }) {
+        const spec = caps[state.model]
+        const [advanced, setAdvanced] = useState(false)
+        const set = (patch) => setState((current) => ({ ...current, ...patch }))
+        if (!spec) return null
+        const models = modelsOf(caps, 'image').filter((entry) => !served || served.includes(entry.id) || entry.id === state.model)
+        const hasTiers = (spec.resolutions ?? []).length > 0
+        const setTier = (tier) => {
+          const [width, height] = defaultPair(spec, tier, state.ratio)
+          set({ tier, width, height, custom: false })
+        }
+        const setRatio = (ratio) => {
+          const [width, height] = defaultPair(spec, state.tier ?? spec.defaults.resolution, ratio)
+          set({ ratio, width, height })
+        }
+        const changeModel = (model) => setState((current) => {
+          if (model === current.model) return current
+          const next = newImageState(caps[model], model)
+          return { ...next, prompt: current.prompt, refs: (current.refs ?? []).slice(0, caps[model]?.refMax ?? 0) }
+        })
+        const setPixels = (field, raw) => {
+          const value = Math.max(0, Math.min(8192, Math.round(Number(String(raw).replace(/[^\d]/g, '')) || 0)))
+          set({ [field]: value, custom: true })
+        }
+        const hasAdvanced = spec.watermark || spec.seed
+
+        return frag([
+          h('div', { className: 'rail-card' },
+            h('div', { className: 'rail-head' }, h('h2', null, '生成设置'), h('span', null, '图片')),
+            h(FieldRow, { label: '模型' }, h(Select, { label: '图片模型', value: state.model, options: models.map((entry) => ({ value: entry.id, label: entry.label ?? entry.id })), onChange: changeModel })),
+            h(FieldRow, { label: '尺寸' },
+              hasTiers && !state.custom
+                ? frag([
+                    h(Pills, { label: '清晰度', compact: true, value: state.tier, options: spec.resolutions.map((entry) => ({ value: entry.id, label: entry.id })), onChange: setTier }),
+                    h(Select, { label: '画幅', value: state.ratio, options: (spec.ratios ?? []).map((ratio) => ({ value: ratio, label: `画幅 ${ratio}` })), onChange: setRatio }),
+                    h('div', { className: 'size-readout' }, sizeText(state.width, state.height)),
+                  ])
+                : hasTiers
+                  ? frag([
+                      h('div', { className: 'size-edit' }, h(Input, { label: '宽度（像素）', type: 'number', value: state.width, onChange: (raw) => setPixels('width', raw) }), h('span', null, '×'), h(Input, { label: '高度（像素）', type: 'number', value: state.height, onChange: (raw) => setPixels('height', raw) })),
+                      h('div', { className: 'field-hint' }, '64–8192 px，宽高取偶数'),
+                    ])
+                  : h(SizeGrid, { sizes: spec.sizes, value: state, onChange: (width, height) => set({ width, height }) }),
+              hasTiers && spec.customSize ? h('button', { type: 'button', className: 'text-link', onClick: () => {
+                if (state.custom) {
+                  const [width, height] = defaultPair(spec, state.tier ?? spec.defaults.resolution, state.ratio ?? spec.defaults.ratio)
+                  set({ custom: false, width, height })
+                } else set({ custom: true })
+              } }, state.custom ? '用回官方档位' : '自定义像素') : null),
+            (spec.formats ?? []).length > 1
+              ? h(FieldRow, { label: '格式' }, h(Pills, { label: '格式', compact: true, value: state.format, options: spec.formats.map((format) => ({ value: format, label: format })), onChange: (format) => set({ format }) }))
+              : h(FieldRow, { label: '格式' }, h('span', { className: 'value-text' }, spec.formats?.[0] ?? 'png')),
+            h(FieldRow, { label: '数量' }, h('div', { className: 'inline-unit' }, h(Pills, { label: '数量', compact: true, value: state.count, options: range(spec.count.min, spec.count.max).map((n) => ({ value: n, label: String(n) })), onChange: (count) => set({ count }) }), h('span', { className: 'unit' }, '张'))),
+            hasAdvanced ? h('div', { className: 'advanced' },
+              h('button', { type: 'button', className: 'advanced-toggle', 'aria-expanded': String(advanced), onClick: () => setAdvanced(!advanced) }, h(Icon, { name: advanced ? 'x' : 'plus', size: 13 }), advanced ? '收起高级选项' : '高级选项', h('span', null, advanced ? '' : `水印${state.watermark ? '开' : '关'}${spec.seed ? ` · 种子${state.seed || '自动'}` : ''}`)),
+              advanced ? h('div', { className: 'advanced-body' },
+                spec.watermark ? h(FieldRow, { label: '水印' }, h(Switch, { label: state.watermark ? '已开启' : '已关闭', ariaLabel: '水印', checked: state.watermark, onChange: (watermark) => set({ watermark }) })) : null,
+                spec.seed ? h(FieldRow, { label: '种子' }, h('div', { className: 'seed-line' }, h(Input, { label: '种子', value: state.seed, placeholder: '留空自动生成', onChange: (seed) => set({ seed: String(seed).replace(/[^\d]/g, '') }) }), h(Button, { variant: 'quiet', onClick: () => set({ seed: String(Math.floor(100000 + Math.random() * 900000)) }) }, '随机'))) : null) : null) : null,
+          ),
+        ])
+      }
+
+      function VideoParams({ caps, served, state, setState }) {
+        const spec = caps[state.model]
+        const [advanced, setAdvanced] = useState(false)
+        const set = (patch) => setState((current) => ({ ...current, ...patch }))
+        if (!spec) return null
+        const models = modelsOf(caps, 'video').filter((entry) => !served || served.includes(entry.id) || entry.id === state.model)
+        const limits = durationRange(spec)
+        const changeModel = (model) => setState((current) => {
+          if (model === current.model) return current
+          const next = newVideoState(caps[model], model)
+          return { ...next, prompt: current.prompt, firstFrame: caps[model]?.firstFrame ? current.firstFrame : null, lastFrame: caps[model]?.lastFrame ? current.lastFrame : null }
+        })
+        const setTier = (tier) => { const [width, height] = defaultPair(spec, tier, state.ratio); set({ tier, width, height }) }
+        const setRatio = (ratio) => { const [width, height] = defaultPair(spec, state.tier ?? spec.defaults.resolution, ratio); set({ ratio, width, height }) }
+        const hasAdvanced = spec.watermark || spec.seed
+
+        return h('div', { className: 'rail-card' },
+          h('div', { className: 'rail-head' }, h('h2', null, '生成设置'), h('span', null, '视频')),
+          h(FieldRow, { label: '模型' }, h(Select, { label: '视频模型', value: state.model, options: models.map((entry) => ({ value: entry.id, label: entry.label ?? entry.id })), onChange: changeModel })),
+          (spec.resolutions ?? []).length
+            ? h(FieldRow, { label: '清晰度' }, h(Pills, { label: '清晰度', compact: true, value: state.tier, options: spec.resolutions.map((entry) => ({ value: entry.id, label: entry.id })), onChange: setTier }))
+            : h(FieldRow, { label: '尺寸' }, h(SizeGrid, { sizes: spec.sizes, value: state, onChange: (width, height) => set({ width, height }) })),
+          (spec.ratios ?? []).length ? h(FieldRow, { label: '画幅' }, h(Select, { label: '画幅', value: state.ratio, options: spec.ratios.map((ratio) => ({ value: ratio, label: ratio })), onChange: setRatio }), h('div', { className: 'size-readout' }, sizeText(state.width, state.height))) : null,
+          limits ? (limits.min === limits.max
+            ? h(FieldRow, { label: '时长' }, h('span', { className: 'value-text' }, `${limits.min} 秒`))
+            : h(FieldRow, { label: '时长' }, h('div', { className: 'range-line' }, h('input', { type: 'range', className: 'range', min: limits.min, max: limits.max, step: limits.step, value: state.duration, 'aria-label': '时长（秒）', onChange: (event) => set({ duration: Number(event.target.value) }) }), h('span', { className: 'range-value' }, `${state.duration} 秒`)), h('div', { className: 'range-bounds' }, h('span', null, `${limits.min} 秒`), h('span', null, `${limits.max} 秒`)))) : null,
+          h(FieldRow, { label: '数量' }, h('div', { className: 'inline-unit' }, h(Pills, { label: '数量', compact: true, value: state.count, options: range(spec.count.min, spec.count.max).map((n) => ({ value: n, label: String(n) })), onChange: (count) => set({ count }) }), h('span', { className: 'unit' }, '条'))),
+          hasAdvanced ? h('div', { className: 'advanced' },
+            h('button', { type: 'button', className: 'advanced-toggle', 'aria-expanded': String(advanced), onClick: () => setAdvanced(!advanced) }, h(Icon, { name: advanced ? 'x' : 'plus', size: 13 }), advanced ? '收起高级选项' : '高级选项', h('span', null, advanced ? '' : `水印${state.watermark ? '开' : '关'}${spec.seed ? ` · 种子${state.seed || '自动'}` : ''}`)),
+            advanced ? h('div', { className: 'advanced-body' },
+              spec.watermark ? h(FieldRow, { label: '水印' }, h(Switch, { label: state.watermark ? '已开启' : '已关闭', ariaLabel: '水印', checked: state.watermark, onChange: (watermark) => set({ watermark }) })) : null,
+              spec.seed ? h(FieldRow, { label: '种子' }, h('div', { className: 'seed-line' }, h(Input, { label: '种子', value: state.seed, placeholder: '留空自动生成', onChange: (seed) => set({ seed: String(seed).replace(/[^\d]/g, '') }) }), h(Button, { variant: 'quiet', onClick: () => set({ seed: String(Math.floor(100000 + Math.random() * 900000)) }) }, '随机'))) : null) : null) : null,
+        )
+      }
+
+      function RefSlot({ label, url, onPick, onClear }) {
+        if (!url) return h('button', { type: 'button', className: 'ref-slot empty', onClick: onPick, 'aria-label': `添加${label}` }, h(Icon, { name: 'plus', size: 16 }), h('span', null, label))
+        return h('div', { className: 'ref-slot filled' },
+          h('button', { type: 'button', className: 'ref-main', onClick: onPick, 'aria-label': `${label}，点击更换`, title: '点击更换' }, h('img', { src: url, alt: '' })),
+          h('button', { type: 'button', className: 'ref-x', 'aria-label': `移除${label}`, title: `移除${label}`, onClick: onClear }, h(Icon, { name: 'x', size: 12 })))
+      }
+
+      function Composer({ kind, value, onChange, onSubmit, busy, issue = '', refs = [], addRef = null, note = '', chips = [] }) {
+        const [need, setNeed] = useState(false)
+        const input = useRef(null)
+        const fire = () => {
+          if (busy || issue) return
+          if (!value.trim()) {
+            setNeed(true)
+            input.current?.focus?.()
+            return
+          }
+          setNeed(false)
+          onSubmit()
+        }
+        const type = (next) => { setNeed(false); onChange(next) }
+        return h('section', { className: `composer${need ? ' invalid' : ''}`, 'aria-label': '提示词' },
+          refs.length || addRef ? h('div', { className: 'composer-refs' }, refs, addRef) : null,
+          h('textarea', {
+            className: 'prompt-input', ref: input, value, 'aria-label': '提示词', 'aria-invalid': need ? 'true' : undefined,
+            placeholder: kind === 'img' ? '描述你想要的图片：主体、光线、构图、风格…' : '描述你想要的视频：场景、动作、镜头运动…',
+            onInput: (event) => type(event.target.value),
+            onKeyDown: (event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); fire() } },
+          }),
+          h('div', { className: 'composer-foot' },
+            h('div', { className: 'prompt-chips' }, chips.map((chip) => h('button', { key: chip.label, type: 'button', className: 'chip', title: chip.text, onClick: () => type(appendText(value, chip.text)) }, chip.label))),
+            h('span', { className: 'shortcut' }, 'Ctrl + Enter'),
+            h(Button, { variant: 'primary', icon: 'spark', className: 'generate-button', disabled: busy || Boolean(issue), onClick: fire }, busy ? '提交中…' : kind === 'img' ? '生成图片' : '生成视频')),
+          need ? h('div', { className: 'composer-message error', role: 'alert' }, '先写一句画面描述。') : null,
+          issue ? h('div', { className: 'composer-message error', role: 'alert' }, issue) : null,
+          note ? h('div', { className: 'composer-message error', role: 'alert' }, note) : null,
+        )
+      }
+
+      function phaseText(task) {
+        if (task.kind === 'film') return task.phase === 'downloading' ? '正在收尾' : '正在合成'
+        if (task.phase === 'queued') return '排队中'
+        if (task.phase === 'downloading') return '下载结果中'
+        return '正在生成'
+      }
+
+      function ResultStage({ kind, task, work, error, requesting, onCancel, onRetry, onOpen, ws }) {
+        const activeTask = Boolean(task && ACTIVE.has(task.phase))
+        const active = requesting || activeTask
+        const failed = task && FAILED.has(task.phase)
+        const done = task?.phase === 'done' && work && !requesting
+        const title = kind === 'img' ? '图片' : kind === 'vid' ? '视频' : '成片'
+        const summary = active ? phaseText(task ?? { kind, phase: 'running' }) : done ? work.kind === 'image' ? `${mainFiles(work).length} 张 · ${sizeText(work.params?.width, work.params?.height)}` : `${durationText(work.durationSec ?? work.params?.duration)} · ${sizeText(work.params?.width, work.params?.height)}` : '尚未生成'
+        let body
+        if (active) {
+          const percent = Math.max(0, Math.min(100, Math.round((task?.progress ?? 0) * 100)))
+          body = h('div', { className: 'stage-loading' },
+            h('div', { className: 'stage-loading-title' }, h(Spinner, { label: task ? phaseText(task) : '提交任务' }), h('strong', null, task ? `${phaseText(task)} ${percent}%` : '正在提交任务…')),
+            h('div', { className: 'progress-bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': percent }, h('span', { style: { width: `${Math.max(percent, requesting ? 8 : 0)}%` } })),
+            h('div', { className: 'progress-meta' }, h('span', null, secondsLeft(task?.etaMs) || (kind === 'img' ? '通常几十秒内完成' : '完成后会自动下载到本地')), task ? h(Button, { variant: 'quiet', onClick: onCancel }, '取消任务') : null))
+        } else if (failed || error) {
+          body = h('div', { className: 'stage-error' }, h('span', { className: 'stage-error-icon' }, h(Icon, { name: 'x', size: 22 })), h('strong', null, '这次没有生成成功'), h('p', null, error ?? task?.error ?? task?.message ?? '生成失败'), h(Button, { onClick: onRetry }, '重试'))
+        } else if (done) {
+          body = h(ResultWork, { work, kind, onOpen, ws })
+        } else {
+          body = h('div', { className: 'stage-empty' }, h('span', { className: 'stage-empty-icon' }, h(Icon, { name: kind === 'cut' ? 'stack' : kind === 'vid' ? 'film' : 'image', size: 30 })),
+            h('strong', null, kind === 'cut' ? '把片段编成一部片子' : `这里会出现你的${title}`),
+            h('p', null, kind === 'cut' ? '添加视频片段，调整接缝、字幕和导出尺寸，然后开始合成。' : '写下画面描述，调整生成设置，然后开始生成。'))
+        }
+        return h('section', { className: 'stage-card', 'aria-label': '输出预览' },
+          h('div', { className: 'stage-head' }, h('div', { className: 'stage-title' }, h(Icon, { name: kind === 'cut' ? 'stack' : kind === 'vid' ? 'film' : 'image', size: 16 }), h('span', null, '输出预览')), h('span', { className: 'stage-meta' }, summary)),
+          h('div', { className: 'stage-body' }, body),
+        )
+      }
+
+      function ResultWork({ work, kind, onOpen, ws }) {
+        if (work.kind === 'image') {
+          const files = mainFiles(work)
+          return frag([
+            h('div', { className: `result-images${files.length === 1 ? ' single' : ''}`, role: 'group', 'aria-label': '生成结果' },
+              files.map((file, index) => h('button', { key: file.rel ?? index, type: 'button', className: 'result-tile', title: '打开大图', onClick: () => onOpen({ work, files, index }) }, h('img', { src: file.url, alt: `第 ${index + 1} 张生成结果` }), h('span', { className: 'result-tile-zoom' }, h(Icon, { name: 'expand', size: 14 }))))),
+            h('div', { className: 'result-actions' },
+              files[0]?.downloadUrl ? h('a', { className: 'btn', href: files[0].downloadUrl, download: true }, h(Icon, { name: 'down', size: 15 }), '下载') : null,
+              ws.caps?.models && Object.values(ws.caps.models).some((entry) => entry.kind === 'video') ? h(Button, { icon: 'film', onClick: () => ws.seedBench({ mode: 'vid', prompt: work.prompt, firstFrame: { value: work.id, url: posterUrl(work), name: work.prompt } }) }, '用这张做视频') : null,
+              h(Button, { icon: 'redo', onClick: () => ws.seedBench({ mode: 'img', model: work.model, prompt: work.prompt, params: { ...work.params } }) }, '再生成一张')),
+          ])
+        }
+        const file = mainFile(work)
+        if (!file) return h('div', { className: 'stage-empty' }, h('strong', null, '文件已不在'), h('p', null, '这个作品的本地文件已经被移动或删除。'))
+        return frag([
+          h('div', { className: 'result-video' },
+            h('video', { src: file.url, poster: posterUrl(work), controls: true, playsInline: true, preload: 'metadata' }),
+            h('button', { type: 'button', className: 'video-expand', 'aria-label': '放大查看', title: '放大查看', onClick: () => onOpen({ work, files: [file], index: 0 }) }, h(Icon, { name: 'expand', size: 14 }))),
+          h('div', { className: 'result-actions' },
+            h('a', { className: 'btn', href: file.downloadUrl, download: true }, h(Icon, { name: 'down', size: 15 }), work.kind === 'film' ? '下载成片' : '下载'),
+            work.kind === 'film' ? h(Button, { icon: 'image', onClick: () => ws.setTab('work') }, '在作品里查看') : h(Button, { icon: 'plus', onClick: () => ws.addClip(work) }, '加入编排'),
+            work.kind === 'film' ? null : h(Button, { icon: 'redo', onClick: () => ws.seedBench({ mode: 'vid', model: work.model, prompt: work.prompt, params: { ...work.params } }) }, '再生成一条')),
+        ])
+      }
+
+      function clipSeconds(clip) { return Number(clip.durationSec ?? clip.params?.duration ?? 0) || 0 }
+      function trimOf(clip) {
+        const start = clip.in === null || clip.in === undefined || clip.in === '' ? null : Number(clip.in)
+        const end = clip.out === null || clip.out === undefined || clip.out === '' ? null : Number(clip.out)
+        return { start: Number.isFinite(start) ? start : null, end: Number.isFinite(end) ? end : null }
+      }
+      function trimProblem(clip) {
+        const { start, end } = trimOf(clip)
+        const total = clipSeconds(clip)
+        if (start !== null && start < 0) return '起点不能为负数'
+        if (start !== null && end !== null && end <= start) return '终点必须大于起点'
+        if (end !== null && total && end > total + 0.05) return `终点不能超过 ${total.toFixed(1)} 秒`
+        if (start !== null && total && start >= total) return `起点必须小于 ${total.toFixed(1)} 秒`
+        return ''
+      }
+
+      function CutWorkspace({ state, setState, works, task, work, error, requesting, onSubmit, onRetry, onCancel, onOpen, ws }) {
+        const [picking, setPicking] = useState(false)
+        const clips = state.clips
+        const problems = clips.map(trimProblem)
+        const busy = requesting || Boolean(task && ACTIVE.has(task.phase))
+        const anyProblem = problems.some(Boolean)
+        const set = (patch) => setState((current) => ({ ...current, ...patch }))
+        const setClip = (id, patch) => setState((current) => ({ ...current, clips: current.clips.map((clip) => clip.id === id ? { ...clip, ...patch } : clip) }))
+        const removeClip = (id) => setState((current) => ({ ...current, clips: current.clips.filter((clip) => clip.id !== id), subtitle: { ...current.subtitle, texts: Object.fromEntries(Object.entries(current.subtitle.texts).filter(([key]) => key !== id)) } }))
+        const addClip = (clip) => {
+          if (clips.length >= 10) return
+          setState((current) => current.clips.some((entry) => entry.id === clip.id) ? current : { ...current, clips: [...current.clips, { ...clip, in: null, out: null }] })
+          setPicking(false)
+        }
+        const inputNumber = (value) => {
+          if (value === '') return null
+          const number = Number(value)
+          return Number.isFinite(number) ? Math.max(0, number) : null
+        }
+        const totalSeconds = clips.reduce((sum, clip) => sum + (clipSeconds(clip) || 0), 0)
+
+        return frag([
+          h('div', { className: 'workbench cut-layout' },
+            h('div', { className: 'stage-column' },
+              h(ResultStage, { kind: 'cut', task, work, error, requesting, onCancel, onRetry, onOpen, ws }),
+              h('section', { className: 'clip-card', 'aria-label': '片段列表' },
+                h('div', { className: 'clip-head' }, h('h2', null, '片段', clips.length ? h('span', { className: 'count-badge' }, `${clips.length} / 10`) : null), h('span', { className: 'clip-meta' }, clips.length ? `${durationText(Math.round(totalSeconds * 10) / 10)} 素材` : '还没有片段'), clips.length ? h(Button, { variant: 'secondary', icon: 'plus', disabled: clips.length >= 10, onClick: () => setPicking(true) }, '添加片段') : null),
+                clips.length ? h('div', { className: 'clip-list' }, clips.map((clip, index) => h('div', { key: clip.id, className: `clip-row${problems[index] ? ' invalid' : ''}` },
+                  h('span', { className: 'clip-index' }, String(index + 1).padStart(2, '0')),
+                  h('div', { className: 'clip-thumb' }, h(Thumb, { work: clip })),
+                  h('div', { className: 'clip-main' },
+                    h('div', { className: 'clip-title', title: clip.prompt }, clip.prompt || '无提示词'),
+                    h('div', { className: 'clip-meta' }, [durationText(clip.durationSec ?? clip.params?.duration), sizeText(clip.params?.width, clip.params?.height)].filter(Boolean).join(' · ')),
+                    h('div', { className: 'clip-fields' },
+                      h('label', { className: 'mini-field' }, h('span', null, '起点'), h('input', { type: 'number', min: 0, step: 0.1, placeholder: '0.0', value: trimOf(clip).start ?? '', 'aria-label': `第 ${index + 1} 段起点（秒）`, onChange: (event) => setClip(clip.id, { in: inputNumber(event.target.value) }) }), h('span', null, '秒')),
+                      h('span', { className: 'clip-arrow', 'aria-hidden': 'true' }, '→'),
+                      h('label', { className: 'mini-field' }, h('span', null, '终点'), h('input', { type: 'number', min: 0, step: 0.1, placeholder: clipSeconds(clip) ? clipSeconds(clip).toFixed(1) : '结尾', value: trimOf(clip).end ?? '', 'aria-label': `第 ${index + 1} 段终点（秒）`, onChange: (event) => setClip(clip.id, { out: inputNumber(event.target.value) }) }), h('span', null, '秒'))),
+                    state.subtitle.enabled ? h('input', { className: 'inp sub-input', placeholder: '这一段不写字幕', value: state.subtitle.texts[clip.id] ?? '', 'aria-label': `第 ${index + 1} 段字幕`, onChange: (event) => setState((current) => ({ ...current, subtitle: { ...current.subtitle, texts: { ...current.subtitle.texts, [clip.id]: event.target.value } } })) }) : null,
+                    problems[index] ? h('div', { className: 'field-error' }, problems[index]) : null),
+                  h(Button, { variant: 'quiet only-icon', icon: 'x', 'aria-label': `移出第 ${index + 1} 段`, title: '移出片段', onClick: () => removeClip(clip.id) }))))
+                : h(EmptyState, { icon: 'film', title: '还没有片段', hint: '从作品库里挑几段已经生成的视频，开始编排。', action: h(Button, { variant: 'primary', icon: 'plus', onClick: () => setPicking(true) }, '添加片段') }))),
+            h('aside', { className: 'rail' },
+              h('div', { className: 'rail-card' },
+                h('div', { className: 'rail-head' }, h('h2', null, '成片设置'), h('span', null, clips.length ? `${clips.length} 段` : '')),
+                h(FieldRow, { label: '接缝' }, h(Pills, { label: '接缝过渡', compact: true, value: state.transition, options: [{ value: 'cut', label: '直接切' }, { value: 'fade', label: '淡入淡出' }], onChange: (transition) => set({ transition }) })),
+                h(FieldRow, { label: '过渡时长' }, h(Pills, { label: '过渡时长', compact: true, value: state.transitionSec, disabled: state.transition !== 'fade', options: [{ value: 0.3, label: '0.3 秒' }, { value: 0.5, label: '0.5 秒' }, { value: 1, label: '1 秒' }], onChange: (transitionSec) => set({ transitionSec }) })),
+                h(FieldRow, { label: '字幕' }, h(Switch, { label: state.subtitle.enabled ? '添加逐段字幕' : '不添加字幕', ariaLabel: '字幕', checked: state.subtitle.enabled, onChange: (enabled) => setState((current) => ({ ...current, subtitle: { ...current.subtitle, enabled } })) })),
+                h(FieldRow, { label: '字幕字号' }, h(Pills, { label: '字幕字号', compact: true, value: state.subtitle.fontSize, disabled: !state.subtitle.enabled, options: [{ value: 'small', label: '小' }, { value: 'medium', label: '中' }, { value: 'large', label: '大' }], onChange: (fontSize) => setState((current) => ({ ...current, subtitle: { ...current.subtitle, fontSize } })) })),
+                h(FieldRow, { label: '原声' }, h(Pills, { label: '原声', compact: true, value: state.audio.keepOriginal, options: [{ value: true, label: '保留' }, { value: false, label: '静音' }], onChange: (keepOriginal) => setState((current) => ({ ...current, audio: { ...current.audio, keepOriginal } })) })),
+                h(FieldRow, { label: '导出尺寸' }, h(Select, { label: '导出尺寸', value: state.size, options: [{ value: 'source', label: '跟原片' }, { value: '1920x1080', label: '1920×1080' }, { value: '1280x720', label: '1280×720' }], onChange: (size) => set({ size }) })),
+                anyProblem ? h(Notice, { tone: 'error' }, '裁剪时间有误，先调整上面的起点或终点。') : null,
+                h(Button, { variant: 'primary', icon: 'stack', className: 'generate-button full', disabled: busy || !clips.length || anyProblem, onClick: onSubmit }, busy ? (clips.length > 1 ? '合成中…' : '处理中…') : clips.length > 1 ? '合成成片' : '剪这条视频'),
+                h('p', { className: 'rail-note' }, clips.length === 1 ? '只有一段时，会按你设置的裁剪、字幕和尺寸直接处理。' : '片段按片段列表的顺序拼接。背景音乐暂未开放。'),
+              )),
+          ),
+          picking ? h(AssetPicker, { works: works.filter((entry) => (entry.kind === 'video' || entry.kind === 'film') && entry.status === 'succeeded' && !clips.some((clip) => clip.id === entry.id)), onPick: addClip, onClose: () => setPicking(false) }) : null,
+        ])
+      }
+
+      function Workbench({ ws }) {
+        const caps = ws.caps?.models ?? {}
+        const config = ws.config ?? {}
+        const served = { image: servedIds(ws.caps, 'image'), video: servedIds(ws.caps, 'video') }
+        const servedKey = `${(served.image ?? []).join(',')}|${(served.video ?? []).join(',')}`
+        const capsKey = Object.keys(caps).sort().join('|')
+        const [img, setImg] = useState(() => initialImage(caps, config, served.image))
+        const [vid, setVid] = useState(() => initialVideo(caps, config, served.video))
+        const [cut, setCut] = useState({ clips: [], transition: 'cut', transitionSec: 0.5, subtitle: { enabled: false, fontSize: 'medium', texts: {} }, audio: { music: null, keepOriginal: true }, size: 'source' })
+        const [jobs, setJobs] = useState({ img: null, vid: null, cut: null })
+        const [payloads, setPayloads] = useState({ img: null, vid: null, cut: null })
+        const [errors, setErrors] = useState({ img: null, vid: null, cut: null })
+        const [requesting, setRequesting] = useState({ img: false, vid: false, cut: false })
+        const [results, setResults] = useState({ img: null, vid: null, cut: null })
+        const [viewing, setViewing] = useState(null)
+        const [refNote, setRefNote] = useState('')
+
+        useEffect(() => {
+          if (!ws.dataVersion) return
+          setResults({ img: null, vid: null, cut: null })
+          setJobs({ img: null, vid: null, cut: null })
+          setPayloads({ img: null, vid: null, cut: null })
+          setErrors({ img: null, vid: null, cut: null })
+          setCut((current) => ({ ...current, clips: [], subtitle: { ...current.subtitle, texts: {} } }))
+          setViewing(null)
+        }, [ws.dataVersion])
+
+        useEffect(() => {
+          setImg((current) => current && caps[current.model] && (!served.image || served.image.includes(current.model)) ? current : initialImage(caps, config, served.image))
+          setVid((current) => current && caps[current.model] && (!served.video || served.video.includes(current.model)) ? current : initialVideo(caps, config, served.video))
+        }, [capsKey, servedKey])
+
+        useEffect(() => {
+          const seed = ws.benchSeed
+          if (!seed) return
+          if (seed.mode === 'img' && img) {
+            const model = seed.model && caps[seed.model] ? seed.model : img.model
+            const spec = caps[model]
+            setImg((current) => {
+              if (!current || !spec) return current
+              let next = model === current.model ? current : { ...newImageState(spec, model), prompt: current.prompt, refs: (current.refs ?? []).slice(0, spec.refMax ?? 0) }
+              next = applyImageParams(spec, next, seed.params ?? {})
+              next = { ...next, prompt: promptAfter(next.prompt, seed), refs: seed.refs ?? next.refs }
+              return next
+            })
+          } else if (seed.mode === 'vid' && vid) {
+            const model = seed.model && caps[seed.model] ? seed.model : vid.model
+            const spec = caps[model]
+            setVid((current) => {
+              if (!current || !spec) return current
+              let next = model === current.model ? current : { ...newVideoState(spec, model), prompt: current.prompt, firstFrame: spec.firstFrame ? current.firstFrame : null, lastFrame: spec.lastFrame ? current.lastFrame : null }
+              next = applyVideoParams(spec, next, seed.params ?? {})
+              next = { ...next, prompt: promptAfter(next.prompt, seed), firstFrame: seed.firstFrame ?? next.firstFrame }
+              return next
+            })
+          } else if (seed.mode !== 'img' && seed.mode !== 'vid' && seed.mode !== 'cut') {
+            setImg((current) => current ? { ...current, prompt: promptAfter(current.prompt, seed) } : current)
+            setVid((current) => current ? { ...current, prompt: promptAfter(current.prompt, seed) } : current)
+          }
+        }, [ws.benchSeed])
+
+        useEffect(() => {
+          if (!ws.clipQueue.length) return
+          setCut((current) => {
+            const known = new Set(current.clips.map((clip) => clip.id))
+            const add = ws.clipQueue.filter((work) => !known.has(work.id)).map((work) => ({ ...work, in: null, out: null })).slice(0, Math.max(0, 10 - current.clips.length))
+            return { ...current, clips: [...current.clips, ...add] }
+          })
+          ws.clearClipQueue()
+        }, [ws.clipQueue])
+
+        useEffect(() => {
+          for (const key of ['img', 'vid', 'cut']) {
+            const task = ws.tasks.find((entry) => entry.id === jobs[key])
+            const id = task?.phase === 'done' ? task.result?.workId : null
+            if (id && results[key]?.id !== id) {
+              ws.api.work(id).then((body) => { if (body?.work) setResults((current) => ({ ...current, [key]: body.work })) }).catch(() => {})
+            }
+          }
+        }, [ws.tasks, jobs])
+
+        const pick = async (apply) => {
+          const picked = await pickLocalImage()
+          if (!picked) return
+          if (picked.error) { setRefNote(picked.error); return }
+          setRefNote('')
+          apply(picked.asset)
+        }
+        const submit = async (key, payload) => {
+          setErrors((current) => ({ ...current, [key]: null }))
+          setRequesting((current) => ({ ...current, [key]: true }))
+          setPayloads((current) => ({ ...current, [key]: payload }))
+          try {
+            const task = key === 'cut' ? await ws.renderFilm(payload) : await ws.generate(payload)
+            setJobs((current) => ({ ...current, [key]: task?.id ?? null }))
+          } catch (failure) {
+            setErrors((current) => ({ ...current, [key]: String(failure?.message ?? failure) }))
+          } finally {
+            setRequesting((current) => ({ ...current, [key]: false }))
+          }
+        }
+        const retry = (key) => { if (payloads[key]) submit(key, payloads[key]) }
+        const taskOf = (key) => ws.tasks.find((task) => task.id === jobs[key]) ?? null
+        const hasVideo = Boolean(vid)
+
+        const activeMode = !hasVideo && ws.mode === 'vid' ? 'img' : ws.mode
+        const mode = activeMode === 'cut' || activeMode === 'vid' ? activeMode : 'img'
+        const task = taskOf(mode)
+        const work = task?.phase === 'done' ? results[mode] : null
+        const busy = requesting[mode] || Boolean(task && ACTIVE.has(task.phase))
+        const imgProblem = img ? imageIssue(img) : ''
+        const onOpen = (view) => setViewing(view)
+
+        const header = h('header', { className: 'page-head workbench-head' },
+          h('div', null, h('h1', null, '工作台'), h('p', null, '把一句描述变成图片或视频，或把已经生成的片段编成一部片子。')),
+          h('div', { className: 'modes', role: 'group', 'aria-label': '创作类型' },
+            MODES.map((entry) => h('button', { key: entry.id, type: 'button', className: 'mode', disabled: entry.id === 'vid' && !hasVideo, title: entry.id === 'vid' && !hasVideo ? '当前接口协议没有视频模型' : undefined, 'aria-pressed': String(mode === entry.id), onClick: () => { if (!(entry.id === 'vid' && !hasVideo)) ws.setMode(entry.id) } }, h(Icon, { name: entry.icon, size: 16 }), entry.label))))
+
+        if (!img) {
+          return h('div', { className: 'page workbench-page' }, header, h(EmptyState, { icon: 'image', title: '当前协议没有可用的图片模型', hint: '到设置里检查接口协议或重新查询可用模型。', action: h(Button, { variant: 'primary', onClick: () => ws.setTab('set') }, '打开设置') }))
+        }
+
+        if (mode === 'cut') {
+          return h('div', { className: 'page workbench-page' }, header,
+            h(CutWorkspace, { state: cut, setState: setCut, works: ws.works.items, task, work, error: errors.cut, requesting: requesting.cut, onSubmit: () => submit('cut', filmPayload(cut)), onRetry: () => retry('cut'), onCancel: () => ws.cancelTask(task?.id), onOpen, ws }),
+            viewing ? h(PreviewPortal, { work: viewing.work, files: viewing.files, index: viewing.index, onClose: () => setViewing(null) }) : null)
+        }
+
+        const spec = mode === 'vid' ? (vid ? caps[vid.model] : null) : caps[img.model]
+        const summary = mode === 'img' ? [sizeText(img.width, img.height), `${img.count} 张`, img.format.toUpperCase()].join(' · ') : vid ? [`${vid.tier ?? ''}`, vid.ratio ?? '', `${vid.duration} 秒`, `${vid.count} 条`].filter(Boolean).join(' · ') : ''
+        const refMax = caps[img.model]?.refMax ?? 0
+        const imageRefs = (img.refs ?? []).map((ref, index) => h(RefSlot, { key: `${ref.value}-${index}`, label: `参考图 ${index + 1}`, url: ref.url, onPick: () => pick((asset) => setImg((current) => ({ ...current, refs: current.refs.map((entry, at) => at === index ? asset : entry) }))), onClear: () => setImg((current) => ({ ...current, refs: current.refs.filter((_, at) => at !== index) })) }))
+        const addRef = mode === 'img' && imageRefs.length < refMax ? h(RefSlot, { label: '参考图', url: '', onPick: () => pick((asset) => setImg((current) => ({ ...current, refs: [...(current.refs ?? []), asset].slice(0, refMax) }))) }) : null
+        const videoRefs = vid ? [
+          h(RefSlot, { key: 'first', label: '首帧', url: vid.firstFrame?.url, onPick: () => pick((asset) => setVid((current) => ({ ...current, firstFrame: asset }))), onClear: () => setVid((current) => ({ ...current, firstFrame: null })) }),
+          spec?.lastFrame ? h(RefSlot, { key: 'last', label: '尾帧', url: vid.lastFrame?.url, onPick: () => pick((asset) => setVid((current) => ({ ...current, lastFrame: asset }))), onClear: () => setVid((current) => ({ ...current, lastFrame: null })) }) : null,
+        ].filter(Boolean) : []
+        const composer = mode === 'img'
+          ? h(Composer, { kind: 'img', value: img.prompt, onChange: (prompt) => setImg((current) => ({ ...current, prompt })), onSubmit: () => submit('img', imagePayload(img)), busy: busy, issue: imgProblem, refs: imageRefs, addRef, note: refNote, chips: CHIPS.img })
+          : vid ? h(Composer, { kind: 'vid', value: vid.prompt, onChange: (prompt) => setVid((current) => ({ ...current, prompt })), onSubmit: () => submit('vid', videoPayload(vid)), busy: busy, refs: videoRefs, note: refNote, chips: CHIPS.vid }) : null
+
+        return h('div', { className: 'page workbench-page' }, header,
+          h('div', { className: 'workbench' },
+            h('div', { className: 'stage-column' },
+              h(ResultStage, { kind: mode, task, work, error: errors[mode], requesting: requesting[mode], onCancel: () => ws.cancelTask(task?.id), onRetry: () => retry(mode), onOpen, ws }),
+              composer),
+            h('aside', { className: 'rail' }, mode === 'img'
+              ? h(ImageParams, { caps, served: served.image, state: img, setState: setImg })
+              : vid ? h(VideoParams, { caps, served: served.video, state: vid, setState: setVid }) : null,
+              h('p', { className: 'rail-summary' }, summary))),
+          viewing ? h(PreviewPortal, { work: viewing.work, files: viewing.files, index: viewing.index, onClose: () => setViewing(null) }) : null,
+        )
+      }
+
+      __exports__.newImageState = newImageState
+      __exports__.newVideoState = newVideoState
+      __exports__.applyImageParams = applyImageParams
+      __exports__.applyVideoParams = applyVideoParams
+      __exports__.imagePayload = imagePayload
+      __exports__.videoPayload = videoPayload
+      __exports__.Workbench = Workbench
+
+    })
+    __def__("panel/overlay.js", function (__req__, __exports__) {
+      // The frame-wide overlay used by DSH's `shell.overlay` slot: previews and confirmations.
+      const { h, useState, useEffect, useRef, panelTheme } = __req__('panel/runtime.js')
+      const { Lightbox, Sheet, Button } = __req__('panel/ui.js')
+
+      const preview = { value: null, listeners: new Set() }
+      const ask = { value: null, listeners: new Set() }
+
+      function emit(store) {
+        for (const listener of store.listeners) listener(store.value)
+      }
+
+      function useStore(store) {
+        const [value, setValue] = useState(store.value)
+        useEffect(() => {
+          store.listeners.add(setValue)
+          setValue(store.value)
+          return () => store.listeners.delete(setValue)
+        }, [])
+        return value
+      }
+
+      function usePreview() {
+        return useStore(preview)
+      }
+
+      /** Publishes a preview to the overlay while mounted; the owning view keeps the state. */
+      function PreviewPortal({ work, files = null, index = 0, onClose }) {
+        const dismiss = useRef(onClose)
+        dismiss.current = onClose
+        useEffect(() => {
+          preview.value = { work, files, index, dismiss: () => dismiss.current?.() }
+          emit(preview)
+          return () => {
+            preview.value = null
+            emit(preview)
+          }
+        }, [work, files, index])
+        return null
+      }
+
+      function useAsk() {
+        return useStore(ask)
+      }
+
+      /** Ask a yes/no question in the frame-wide layer. Resolves only after a real answer. */
+      function confirmAction(spec) {
+        if (!ask.listeners.size) return Promise.resolve(false)
+        if (ask.value) return Promise.resolve(false)
+        return new Promise((resolve) => {
+          const item = {
+            title: spec?.title ?? '确认',
+            message: spec?.message ?? '',
+            confirmLabel: spec?.confirmLabel ?? '确定',
+            cancelLabel: spec?.cancelLabel ?? '取消',
+            danger: Boolean(spec?.danger),
+            settle: (value) => {
+              if (!ask.value) return
+              ask.value = null
+              emit(ask)
+              resolve(value)
+            },
+          }
+          ask.value = item
+          emit(ask)
+        })
+      }
+
+      function ConfirmSheet({ spec }) {
+        return h(
+          Sheet,
+          {
+            title: spec.title,
+            className: 'sheet-narrow',
+            onClose: () => spec.settle(false),
+            footer: fragButtons(spec),
+          },
+          h('p', { className: 'confirm-text' }, spec.message),
+        )
+      }
+
+      function fragButtons(spec) {
+        return [
+          h(Button, { key: 'no', onClick: () => spec.settle(false) }, spec.cancelLabel),
+          h(Button, { key: 'yes', variant: spec.danger ? 'danger' : 'primary', onClick: () => spec.settle(true) }, spec.confirmLabel),
+        ]
+      }
+
+      function PreviewLayer({ theme }) {
+        const current = usePreview()
+        const question = useAsk()
+        if (!current && !question) return null
+        return h(
+          'div',
+          { className: 'kc-root k-layer', 'data-theme': theme ?? panelTheme() },
+          current ? h(Lightbox, { work: current.work, files: current.files, index: current.index, onClose: current.dismiss }) : null,
+          question ? h(ConfirmSheet, { spec: question }) : null,
+        )
+      }
+
+      __exports__.usePreview = usePreview
+      __exports__.PreviewPortal = PreviewPortal
+      __exports__.useAsk = useAsk
+      __exports__.confirmAction = confirmAction
+      __exports__.PreviewLayer = PreviewLayer
+
+    })
+    __def__("panel/local-file.js", function (__req__, __exports__) {
+      // Native file dialog for reference images. Assets travel as data URLs in the JSON body.
+      const LOCAL_LIMIT_MB = 10
+
+      function pickLocalImage({ accept = 'image/*' } = {}) {
+        return new Promise((resolve) => {
+          const input = document.createElement('input')
+          let settled = false
+          const finish = (value) => {
+            if (settled) return
+            settled = true
+            input.remove()
+            resolve(value)
+          }
+          input.type = 'file'
+          input.accept = accept
+          input.setAttribute('aria-hidden', 'true')
+          input.style.cssText = 'position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none'
+          input.addEventListener('change', () => {
+            const file = input.files?.[0]
+            if (!file) return finish(null)
+            if (file.size > LOCAL_LIMIT_MB * 1024 * 1024) {
+              return finish({ error: `${file.name} 是 ${(file.size / 1024 / 1024).toFixed(1)} MB，超过 ${LOCAL_LIMIT_MB} MB 上限；请压缩后再选` })
+            }
+            const reader = new FileReader()
+            reader.onload = () => finish(String(reader.result ?? '') ? { asset: { value: String(reader.result), url: String(reader.result), name: file.name } } : { error: `读取 ${file.name} 失败，换一张试试` })
+            reader.onerror = () => finish({ error: `读取 ${file.name} 失败，换一张试试` })
+            reader.readAsDataURL(file)
+          })
+          input.addEventListener('cancel', () => finish(null))
+          document.body.appendChild(input)
+          input.click()
+        })
+      }
+
+      __exports__.pickLocalImage = pickLocalImage
+      __exports__.LOCAL_LIMIT_MB = LOCAL_LIMIT_MB
 
     })
     __def__("panel/works.js", function (__req__, __exports__) {
-      /**
-       * 作品 — every produced file plus images that came from the chat.
-       *
-       * 0.2.23: deletion moved off the cards and into a selection mode. Every card now
-       * has one way to leave the library — select one or more, press 彻底删除, answer
-       * the dialog — instead of the card menu's two near-identical entries, one of
-       * which only marked the work as missing.
-       */
+      // Library: works, favorites, ideas and dialogs shared by the library and the cut studio.
       const { h, frag, useState, useEffect, useRef } = __req__('panel/runtime.js')
-      const { Icon, Empty, Button, Modal, Pills, Spinner } = __req__('panel/ui.js')
-      const { WorkCard } = __req__('panel/cards.js')
+      const { Icon, Button, Pills, SearchInput, Modal, EmptyState, Notice, Spinner, Input } = __req__('panel/ui.js')
       const { PreviewPortal, confirmAction } = __req__('panel/overlay.js')
-      const { dayText, sizeText, bytesText } = __req__('panel/data.js')
+      const { RegenerateDialog, regeneratePayload } = __req__('panel/regenerate.js')
+      const { badgeText, bytesText, dayText, mainFile, posterUrl, isPlayable, sizeText, durationText } = __req__('panel/data.js')
 
       const KINDS = [
         { value: '', label: '全部' },
-        { value: 'video', label: '视频' },
         { value: 'image', label: '图片' },
+        { value: 'video', label: '视频' },
       ]
+      const STATE_LABEL = { missing: '文件已不在', failed: '生成失败', interrupted: '已中断', cancelled: '已取消', partial: '部分失败' }
 
-      const IMPORT_WINDOWS = [
-        { value: 6, label: '6 小时' },
-        { value: 24, label: '24 小时' },
-        { value: 72, label: '3 天' },
-      ]
+      function Thumb({ work, className = '' }) {
+        const poster = posterUrl(work)
+        return h(
+          'div',
+          { className: `thumb ${className}`.trim() },
+          poster ? h('img', { src: poster, alt: '', loading: 'lazy' }) : h(Icon, { name: isPlayable(work) ? 'film' : 'image', size: 24 }),
+          isPlayable(work) ? h('span', { className: 'thumb-play', 'aria-hidden': 'true' }, h(Icon, { name: 'play', size: 15 })) : null,
+        )
+      }
 
-      /**
-       * 从对话导入 — pick images out of DSH's attachment store.
-       *
-       * The chat's built-in image tool writes into that store and never touches
-       * `works.json`, so those pictures are invisible here. This dialog lists them
-       * (newest first, within a time window), previews them, and copies the chosen
-       * ones into the output directory; the originals are left alone.
-       */
+      function WorkCard({ work, focus = false, onPlay, onAddClip, onMakeVideo, onRegen, onFavorite, onOpen, selectable = false, selected = false, onSelect }) {
+        const dead = ['missing', 'failed', 'interrupted', 'cancelled', 'partial'].includes(work.status)
+        const file = mainFile(work)
+        const label = STATE_LABEL[work.status]
+        const Playable = isPlayable(work)
+
+        if (selectable) {
+          return h(
+            'article',
+            {
+              className: `work-card pickable${selected ? ' selected' : ''}${dead ? ' dead' : ''}`,
+              role: 'checkbox', 'aria-checked': String(selected), 'aria-label': work.prompt || '选择这个作品', tabIndex: 0,
+              onClick: () => onSelect?.(work),
+              onKeyDown: (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  onSelect?.(work)
+                }
+              },
+            },
+            h('div', { className: 'work-media' }, h(Thumb, { work }),
+              h('span', { className: 'pick-mark', 'aria-hidden': 'true' }, selected ? h(Icon, { name: 'check', size: 16 }) : null),
+              h('span', { className: 'work-badge' }, badgeText(work))),
+          )
+        }
+
+        return h(
+          'article',
+          { className: `work-card${focus ? ' focus' : ''}${dead ? ' dead' : ''}` },
+          h(
+            'div',
+            { className: 'work-media' },
+            h('button', { type: 'button', className: 'work-open', 'aria-label': work.prompt ? `查看：${work.prompt}` : '查看作品', title: '打开预览', onClick: () => onOpen?.(work) },
+              h(Thumb, { work })),
+            label ? h('span', { className: 'work-tag error' }, label) : work.kind === 'film' ? h('span', { className: 'work-tag' }, '成片') : work.source === 'chat' ? h('span', { className: 'work-tag' }, '来自对话') : null,
+            h('span', { className: 'work-badge' }, badgeText(work)),
+          ),
+          h(
+            'div',
+            { className: 'work-foot' },
+            h('div', { className: 'work-row' },
+              !dead && Playable && onAddClip ? h(Button, { className: 'work-act', icon: 'plus', 'aria-label': '加入编排', title: '加入编排', onClick: () => onAddClip(work) }) : null,
+              !dead && work.kind === 'image' && onMakeVideo ? h(Button, { className: 'work-act', icon: 'film', 'aria-label': '做视频', title: '用这张图生成视频', onClick: () => onMakeVideo(work) }) : null,
+              h('span', { className: 'push' }),
+              work.kind !== 'film' && onRegen ? h(Button, {
+                variant: dead ? 'secondary' : 'quiet', className: `work-regen${dead ? ' work-act' : ''}`, icon: 'redo',
+                'aria-label': `重新生成：${work.prompt || '这个作品'}`, title: '重新生成', onClick: () => onRegen(work),
+              }) : null,
+              file && !dead ? h('a', { className: 'btn quiet only-icon', href: file.downloadUrl, download: true, 'aria-label': '下载', title: '下载' }, h(Icon, { name: 'down', size: 15 })) : null,
+              h(Button, { variant: 'quiet only-icon', icon: 'star', className: work.favorite ? 'active' : '', 'aria-label': work.favorite ? '取消收藏' : '收藏', title: work.favorite ? '取消收藏' : '收藏', 'aria-pressed': String(!!work.favorite), onClick: () => onFavorite?.(work) }),
+            ),
+          ),
+        )
+      }
+
       function ImportDialog({ ws, onClose }) {
         const [hours, setHours] = useState(6)
         const [phase, setPhase] = useState('loading')
@@ -2721,135 +2226,74 @@ window.__ModuleLoader__.load({
           let alive = true
           setPhase('loading')
           setNote('')
-          ws.api
-            .importCandidates({ hours })
-            .then((body) => {
-              if (!alive) return
-              setItems(body.items ?? [])
-              setPicked([])
-              setPhase('ready')
-            })
-            .catch((failure) => {
-              if (!alive) return
-              setNote(String(failure?.message ?? failure))
-              setPhase('error')
-            })
-          return () => {
-            alive = false
-          }
+          ws.api.importCandidates({ hours }).then((body) => {
+            if (!alive) return
+            setItems(body.items ?? [])
+            setPicked([])
+            setPhase('ready')
+          }).catch((failure) => {
+            if (!alive) return
+            setNote(String(failure?.message ?? failure))
+            setPhase('error')
+          })
+          return () => { alive = false }
         }, [hours, ws.api])
 
         const fresh = items.filter((item) => !item.imported)
-        const toggle = (sha) =>
-          setPicked((current) => (current.includes(sha) ? current.filter((value) => value !== sha) : [...current, sha]))
-
-        const pickAll = () => setPicked(picked.length === fresh.length ? [] : fresh.map((item) => item.sha))
-
+        const toggle = (sha) => setPicked((current) => current.includes(sha) ? current.filter((value) => value !== sha) : [...current, sha])
         const runImport = async () => {
           if (!picked.length || busy) return
           setBusy(true)
-          setNote('')
           try {
             const body = await ws.api.importShas(picked)
             const done = body?.imported?.length ?? 0
             const skipped = body?.skipped?.length ?? 0
-            ws.works.reload()
+            await ws.works.reload()
             setPicked([])
             setPhase('done')
-            setNote(`已导入 ${done} 张${skipped ? `，${skipped} 张已经在作品里` : ''}；作品里从最新一张开始。`)
+            setNote(`已导入 ${done} 张${skipped ? `，${skipped} 张已经在作品里` : ''}。`)
           } catch (failure) {
             setNote(String(failure?.message ?? failure))
+            setPhase('error')
           } finally {
             setBusy(false)
           }
         }
 
-        const head = h(
-          'div',
-          { class: 'k-imp-head' },
-          h(Pills, { label: '时间范围', options: IMPORT_WINDOWS, value: hours, onChange: setHours, dense: true }),
-          h(
-            'div',
-            { class: 'k-imp-note' },
-            '这里列出 DSH 对话附件库里的图（含贴进对话的截图），默认只看最近 6 小时。导入只是复制一份进作品，原图不会被移动或删除。',
-          ),
-        )
-
-        let body
-        if (phase === 'loading') {
-          body = h('div', { class: 'k-imp-empty' }, h(Spinner, { label: '正在扫描附件' }), '正在扫描对话里的图片…')
-        } else if (phase === 'error') {
-          body = h('div', { class: 'k-imp-empty' }, note)
-        } else if (phase === 'done') {
-          body = h('div', { class: 'k-imp-empty' }, note)
-        } else if (items.length === 0) {
-          body = h(Empty, { icon: 'empty', title: '这段时间没有对话生成的图', hint: '换一个时间范围再试' })
-        } else {
-          body = items.map((item) => {
+        let content
+        if (phase === 'loading') content = h('div', { className: 'modal-state' }, h(Spinner, { label: '扫描对话图片' }), '正在查看最近的对话图片…')
+        else if (phase === 'error' || phase === 'done') content = h('div', { className: 'modal-state' }, phase === 'done' ? h(Icon, { name: 'check', size: 22 }) : null, note)
+        else if (!items.length) content = h(EmptyState, { icon: 'image', title: '这段时间没有对话图片', hint: '换一个时间范围再试' })
+        else {
+          content = h('div', { className: 'import-grid' }, items.map((item) => {
             const on = picked.includes(item.sha)
-            return h(
-              'div',
-              {
-                key: item.sha,
-                // A div, not a button: Chromium lays button children out as inline
-                // content, so an aspect-ratio thumbnail inside one collapses to 0px.
-                role: 'button',
-                tabIndex: item.imported ? -1 : 0,
-                'aria-pressed': String(on),
-                'aria-disabled': item.imported ? 'true' : undefined,
-                class: `k-imp${on ? ' on' : ''}${item.imported ? ' off' : ''}`,
-                title: item.imported ? '这张已经在作品里' : on ? '点一下取消' : '点一下选中',
-                onClick: () => !item.imported && toggle(item.sha),
-                onKeyDown: (event) => {
-                  if (item.imported) return
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    toggle(item.sha)
-                  }
-                },
-              },
-              h('img', { class: 'k-imp-img', src: item.url, alt: '', loading: 'lazy' }),
-              h('span', { class: 'k-imp-tt' }, `${item.width ? sizeText(item.width, item.height) : item.mime.replace('image/', '')} · ${dayText(item.at)}`),
-              item.imported
-                ? h('span', { class: 'k-imp-tag' }, '已在作品里')
-                : on
-                  ? h('span', { class: 'k-imp-tick' }, '✓')
-                  : null,
-            )
-          })
+            return h('button', {
+              key: item.sha, type: 'button', className: `import-item${on ? ' selected' : ''}`, 'aria-pressed': String(on), disabled: item.imported,
+              title: item.imported ? '这张已经在作品里' : on ? '点一下取消' : '点一下选中', onClick: () => toggle(item.sha),
+            }, h('img', { src: item.url, alt: '', loading: 'lazy' }), h('span', { className: 'import-meta' }, item.imported ? '已导入' : on ? '已选中' : item.width ? sizeText(item.width, item.height) : dayText(item.at)))
+          }))
         }
 
-        return h(
-          Modal,
-          {
-            title: '从对话导入',
-            onClose,
-            footer: [
-              phase === 'ready' && fresh.length
-                ? h(Button, { key: 'all', onClick: pickAll }, picked.length === fresh.length ? '取消全选' : `全选 ${fresh.length} 张`)
-                : null,
-              phase === 'ready'
-                ? h(
-                    Button,
-                    { key: 'go', variant: 'primary', disabled: !picked.length || busy, onClick: runImport },
-                    busy ? '导入中…' : `导入 ${picked.length} 张`,
-                  )
-                : null,
-              h(Button, { key: 'close', onClick: onClose }, phase === 'done' ? '完成' : '关闭'),
-            ],
-          },
-          head,
-          body,
+        return h(Modal, {
+          title: '从对话导入', onClose, className: 'sheet-import',
+          footer: [
+            phase === 'ready' && fresh.length ? h(Button, { key: 'all', onClick: () => setPicked(picked.length === fresh.length ? [] : fresh.map((item) => item.sha)) }, picked.length === fresh.length ? '取消全选' : `全选 ${fresh.length} 张`) : null,
+            phase === 'ready' ? h(Button, { key: 'go', variant: 'primary', disabled: !picked.length || busy, onClick: runImport }, busy ? '导入中…' : `导入 ${picked.length} 张`) : null,
+            phase === 'error' ? h(Button, { key: 'retry', variant: 'primary', disabled: busy, onClick: runImport }, busy ? '导入中…' : '重试导入') : null,
+            h(Button, { key: 'close', onClick: onClose }, phase === 'done' ? '完成' : '关闭'),
+          ],
+        },
+          h('p', { className: 'sheet-lead' }, '把 DeepSeek Harness 对话附件里的图片复制一份进作品库，原图不会移动或删除。'),
+          h('div', { className: 'import-tools' }, h(Pills, { label: '时间范围', value: hours, compact: true, disabled: phase === 'loading' || busy, options: [{ value: 6, label: '近 6 小时' }, { value: 24, label: '近 24 小时' }, { value: 72, label: '近 3 天' }], onChange: setHours })),
+          content,
         )
       }
 
-      function worksToBench(ws, work) {
-        ws.seedBench({
-          mode: 'img',
-          prompt: work.prompt,
-          params: { ...work.params },
-          refs: [],
-        })
+      function EmptyLibrary({ filtered, ws, onClear }) {
+        if (filtered) {
+          return h(EmptyState, { icon: 'search', title: '没有匹配的作品', hint: '换一个关键词，或清除筛选。', action: h(Button, { onClick: onClear }, '清除筛选') })
+        }
+        return h(EmptyState, { icon: 'image', title: '作品库还是空的', hint: '写一句描述，在工作台生成第一张图片或第一段视频。', action: h(Button, { variant: 'primary', icon: 'spark', onClick: () => ws.setTab('bench') }, '去工作台') })
       }
 
       function WorksTab({ ws }) {
@@ -2859,2750 +2303,563 @@ window.__ModuleLoader__.load({
         const [picked, setPicked] = useState([])
         const [busy, setBusy] = useState(false)
         const [flash, setFlash] = useState(null)
-        const [query, setQuery] = useState(ws.works.q ?? '')
-        const sentinel = useRef(null)
+        const [regen, setRegen] = useState(null)
+        const [query, setQuery] = useState(ws.works.filter.q ?? '')
         const timer = useRef(null)
+        const items = ws.works.items
+        const filtered = Boolean(ws.works.filter.kind || ws.works.filter.q)
 
         useEffect(() => {
-          if (query === (ws.works.q ?? '')) return undefined
-          if (timer.current) clearTimeout(timer.current)
-          timer.current = setTimeout(() => ws.works.setQuery(query), 250)
-          return () => {
-            if (timer.current) clearTimeout(timer.current)
-          }
+          if (query === (ws.works.filter.q ?? '')) return undefined
+          timer.current = setTimeout(() => ws.works.setFilter({ q: query }), 250)
+          return () => clearTimeout(timer.current)
         }, [query])
 
         useEffect(() => {
-          const node = sentinel.current
-          if (!node || !ws.works.cursor) return undefined
-          const observer = new IntersectionObserver(
-            (entries) => {
-              if (entries.some((entry) => entry.isIntersecting) && !ws.works.loading) ws.works.loadMore()
-            },
-            { root: node.closest('.views') ?? null, rootMargin: '160px' },
-          )
-          observer.observe(node)
-          return () => observer.disconnect()
-        }, [ws.works.cursor, ws.works.loading, ws.works.items.length])
-
-        const items = ws.works.items
-
-        // 列表被别处刷新（生成完成、换筛选）时，已经不在的条目不该还挂在选择里。
-        useEffect(() => {
-          if (!selecting) return
-          setPicked((current) => {
-            const alive = new Set(items.map((item) => item.id))
-            const next = current.filter((id) => alive.has(id))
-            return next.length === current.length ? current : next
-          })
-        }, [items, selecting])
-
-        const endSelect = () => {
-          setSelecting(false)
-          setPicked([])
-        }
-
-        // Esc 退出选择。确认框的 Esc 在捕获阶段并且 stopPropagation，所以它开着的时候
-        // 这里（冒泡阶段）收不到那次按键，不会被一起关掉。
-        useEffect(() => {
           if (!selecting) return undefined
           const onKey = (event) => {
-            if (event.key === 'Escape') endSelect()
+            if (event.key === 'Escape') { setSelecting(false); setPicked([]) }
           }
           document.addEventListener('keydown', onKey)
           return () => document.removeEventListener('keydown', onKey)
         }, [selecting])
 
-        const regen = (work) => {
-          const model = work.model
-          ws.seedBench({
-            mode: work.kind === 'image' ? 'img' : 'vid',
-            prompt: work.prompt,
-            params: { ...work.params },
-            refs: [],
-            model,
-          })
-        }
+        useEffect(() => {
+          if (selecting) setPicked((current) => current.filter((id) => items.some((item) => item.id === id)))
+        }, [items, selecting])
 
-        const makeVideo = (work) => {
-          ws.seedBench({
-            mode: 'vid',
-            prompt: work.prompt,
-            firstFrame: { value: work.id, url: work.poster?.url ?? work.files?.[0]?.url ?? '', name: work.prompt },
-          })
-        }
-
-        const togglePick = (work) =>
-          setPicked((current) => (current.includes(work.id) ? current.filter((id) => id !== work.id) : [...current, work.id]))
-
-        const pickAll = () => setPicked(picked.length === items.length ? [] : items.map((work) => work.id))
+        const endSelect = () => { setSelecting(false); setPicked([]) }
+        const makeVideo = (work) => ws.seedBench({ mode: 'vid', prompt: work.prompt, firstFrame: { value: work.id, url: posterUrl(work), name: work.prompt } })
+        const favorite = (work) => ws.toggleFavorite(work).then(() => setFlash(null)).catch((error) => setFlash({ ok: false, text: `收藏失败：${error.message ?? error}` }))
 
         const remove = async () => {
           if (!picked.length || busy) return
-          const count = picked.length
-          const yes = await confirmAction({
-            title: '彻底删除',
-            message: `将删除选中的 ${count} 个作品，连同磁盘上的文件，不经过回收站，删除后无法恢复。`,
-            confirmLabel: `彻底删除 ${count} 个`,
-            danger: true,
-          })
+          const yes = await confirmAction({ title: '彻底删除', message: `将删除选中的 ${picked.length} 个作品，连同磁盘上的文件，不经过回收站，删除后无法恢复。`, confirmLabel: `彻底删除 ${picked.length} 个`, danger: true })
           if (!yes) return
           setBusy(true)
           try {
             const body = await ws.removeWorks(picked, 'both')
-            const done = body?.removed?.length ?? count
             const freed = bytesText(body?.bytes)
-            setFlash({ ok: true, text: `已彻底删除 ${done} 个作品${freed ? `，释放 ${freed}` : ''}` })
+            setFlash({ ok: true, text: `已删除 ${body?.removed?.length ?? picked.length} 个作品${freed ? `，释放 ${freed}` : ''}。` })
             endSelect()
-          } catch (failure) {
-            setFlash({ ok: false, text: `删除失败：${String(failure?.message ?? failure)}` })
+          } catch (error) {
+            setFlash({ ok: false, text: `删除失败：${error.message ?? error}` })
           } finally {
             setBusy(false)
           }
         }
 
-        const bar = selecting
-          ? h(
-              'div',
-              { class: 'filterbar k-selbar' },
-              h('span', { class: 'k-selc' }, picked.length ? `已选 ${picked.length} 个` : '点卡片多选，Esc 退出'),
-              h(Button, { onClick: pickAll, disabled: !items.length || busy }, picked.length === items.length ? '取消全选' : `全选 ${items.length}`),
-              h('span', { class: 'push' }),
+        const toolbar = selecting
+          ? h('div', { className: 'toolbar selection-bar' },
+              h('span', { className: 'selection-count' }, picked.length ? `已选 ${picked.length} 个` : '点卡片选择，Esc 退出'),
+              h(Button, { onClick: () => setPicked(picked.length === items.length ? [] : items.map((item) => item.id)), disabled: !items.length || busy }, picked.length === items.length ? '取消全选' : `全选 ${items.length}`),
+              h('span', { className: 'push' }),
               h(Button, { onClick: endSelect, disabled: busy }, '完成'),
-              h(
-                Button,
-                { variant: 'danger', icon: 'trash', disabled: !picked.length || busy, onClick: remove },
-                busy ? '删除中…' : `彻底删除${picked.length ? ` ${picked.length}` : ''}`,
-              ),
-            )
-          : h(
-              'div',
-              { class: 'filterbar' },
-              h(
-                'label',
-                { class: 'search' },
-                h(Icon, { name: 'search' }),
-                h('input', {
-                  value: query,
-                  placeholder: '搜提示词',
-                  'aria-label': '搜提示词',
-                  onChange: (event) => setQuery(event.target.value),
-                }),
-              ),
-              h(
-                'div',
-                { class: 'seg', role: 'group', 'aria-label': '类型' },
-                KINDS.map((kind) =>
-                  h(
-                    'button',
-                    {
-                      key: kind.value || 'all',
-                      type: 'button',
-                      'aria-pressed': String((ws.works.kind ?? '') === kind.value),
-                      onClick: () => ws.works.setKind(kind.value),
-                    },
-                    kind.label,
-                  ),
-                ),
-              ),
-              h('span', { class: 'push' }),
-              h(Button, { onClick: () => setImporting(true) }, '从对话导入'),
-              h(
-                Button,
-                {
-                  icon: 'select',
-                  disabled: !items.length,
-                  onClick: () => {
-                    setFlash(null)
-                    setPicked([])
-                    setSelecting(true)
-                  },
-                },
-                '选择',
-              ),
-            )
+              h(Button, { variant: 'danger', icon: 'trash', disabled: !picked.length || busy, onClick: remove }, busy ? '删除中…' : `彻底删除${picked.length ? ` ${picked.length}` : ''}`))
+          : h('div', { className: 'toolbar' },
+              h(SearchInput, { value: query, onChange: setQuery, placeholder: '搜索提示词或模型' }),
+              h(Pills, { label: '作品类型', value: ws.works.filter.kind, compact: true, options: KINDS, onChange: (kind) => ws.works.setFilter({ kind }) }),
+              h('span', { className: 'push' }),
+              h(Button, { icon: 'folder', onClick: () => setImporting(true) }, '从对话导入'),
+              h(Button, { icon: 'check', disabled: !items.length, onClick: () => { setFlash(null); setPicked([]); setSelecting(true) } }, '选择'))
 
-        return frag([
-          bar,
-          ws.works.error ? h('div', { class: 'k-status err' }, ws.works.error) : null,
-          flash ? h('div', { class: `k-status ${flash.ok ? 'ok' : 'err'}` }, flash.text) : null,
-          items.length === 0 && !ws.works.loading
-            ? h(Empty, {
-                icon: 'empty',
-                title: '还没有产出',
-                hint: '在工作台生成后会出现在这里',
-                action: h(Button, { class: 'btn', onClick: () => ws.setTab('bench') }, '去工作台'),
-              })
-            : h(
-                'div',
-                { class: 'grid' },
-                items.map((work) =>
-                  h(WorkCard, {
-                    key: work.id,
-                    work,
-                    focus: ws.works.focusId === work.id,
-                    onPlay: setPlaying,
-                    onOpen: setPlaying,
-                    onAddClip: ws.addClip,
-                    onMakeVideo: makeVideo,
-                    onRegen: regen,
-                    onFavorite: (target) => ws.toggleFavorite(target),
-                    selectable: selecting,
-                    selected: picked.includes(work.id),
-                    onSelect: togglePick,
-                  }),
-                ),
-              ),
-          ws.works.cursor
-            ? h(
-                'div',
-                { class: 'row k-more', ref: sentinel },
-                h(
-                  'button',
-                  {
-                    class: 'btn',
-                    type: 'button',
-                    disabled: ws.works.loading,
-                    onClick: () => ws.works.loadMore(),
-                  },
-                  ws.works.loading ? '加载中…' : '加载更多',
-                ),
-              )
-            : null,
+        return h('div', { className: 'page library-page' },
+          h('header', { className: 'page-head' }, h('div', null, h('h1', null, '作品'), h('p', null, '所有生成结果都在本地。点击画面预览，或把作品继续用于视频和编排。'))),
+          toolbar,
+          ws.works.error ? h(Notice, { tone: 'error' }, ws.works.error) : null,
+          flash ? h(Notice, { tone: flash.ok ? 'success' : 'error' }, flash.text) : null,
+          !items.length && !ws.works.loading ? h(EmptyLibrary, { filtered, ws, onClear: () => { setQuery(''); ws.works.clearFilter() } }) : null,
+          items.length ? h('div', { className: 'work-grid' }, items.map((work) => h(WorkCard, {
+            key: work.id, work, focus: false,
+            onPlay: setPlaying, onOpen: setPlaying, onAddClip: ws.addClip, onMakeVideo: makeVideo, onRegen: (work) => { setFlash(null); setRegen(work) }, onFavorite: favorite,
+            selectable: selecting, selected: picked.includes(work.id), onSelect: (target) => setPicked((current) => current.includes(target.id) ? current.filter((id) => id !== target.id) : [...current, target.id]),
+          }))) : null,
+          ws.works.loading && items.length ? h('div', { className: 'list-foot' }, h(Spinner, { label: '读取作品' }), '正在加载…') : null,
+          ws.works.cursor && !ws.works.loading ? h('div', { className: 'list-foot' }, h(Button, { onClick: ws.works.loadMore }, '加载更多')) : null,
           playing ? h(PreviewPortal, { work: playing, onClose: () => setPlaying(null) }) : null,
           importing ? h(ImportDialog, { ws, onClose: () => setImporting(false) }) : null,
-        ])
-      }
-
-      __exports__.worksToBench = worksToBench
-      __exports__.WorksTab = WorksTab
-
-    })
-    __def__("panel/cards.js", function (__req__, __exports__) {
-      /**
-       * Work card, thumbnail and player shared by 作品 / 收藏 / 编排.
-       *
-       * The thumbnail rule is strict: a video's `.mp4` is never put in an `<img>`.
-       * Poster first, then an image work's first file, otherwise the gradient
-       * placeholder with a play glyph (UI-SPEC §8, works card states).
-       */
-      const { h, useState, useRef, useEffect } = __req__('panel/runtime.js')
-      const { Icon } = __req__('panel/ui.js')
-      const { badgeText, dayText, sizeText, durationText } = __req__('panel/data.js')
-
-      function posterUrl(work) {
-        if (!work) return ''
-        if (work.poster?.url) return work.poster.url
-        const file = (work.files ?? []).find((entry) => entry.role === 'poster' && String(entry.mime ?? '').startsWith('image/'))
-        if (file?.url) return file.url
-        if (work.kind === 'image') {
-          const main = (work.files ?? []).find((entry) => entry.role === 'main') ?? (work.files ?? [])[0]
-          return main?.url ?? ''
-        }
-        return ''
-      }
-
-      function mainFile(work) {
-        return (work.files ?? []).find((entry) => entry.role === 'main') ?? (work.files ?? [])[0] ?? null
-      }
-
-      function isPlayable(work) {
-        return work?.kind === 'video' || work?.kind === 'film'
-      }
-
-      /** Thumbnail block used by cards, clip rows and the picker. */
-      function Thumb({ work, className = 'thumb', onOpen, children }) {
-        const poster = posterUrl(work)
-        const playable = isPlayable(work)
-        // 0.2.27: a picture is never cropped to fill the frame. cover cut the sides off
-        // every 1:1 / 3:4 image, which is what "图片显示不全" was; contain hands the
-        // whole image back and the frame's own mat takes the difference.
-        const body = [
-          poster
-            ? h('img', { class: 'k-thumb-fg', src: poster, alt: '', loading: 'lazy' })
-            : playable
-              ? h('span', { class: 'k-thumbplay', 'aria-hidden': 'true' }, h(Icon, { name: 'play', size: 18 }))
-              : null,
-          children,
-        ]
-        // A real button, not a div: the whole thumbnail is clickable and reachable
-        // from the keyboard, and the tags underneath still read through it.
-        return h(
-          'div',
-          { class: className },
-          body,
-          onOpen
-            ? h(
-                'button',
-                { class: 'k-thumb-open', type: 'button', 'aria-label': '放大查看', title: '放大查看', onClick: () => onOpen(work) },
-                h(Icon, { name: 'expand', size: 14 }),
-              )
-            : null,
-        )
-      }
-
-      /**
-       * The enlarged view: image at its own pixels, video with real controls.
-       *
-       * `files`/`index` let a four-image result be walked with ←/→ instead of opened
-       * one at a time; a video always opens alone.
-       */
-      function Lightbox({ work, files, index = 0, onClose }) {
-        const mains = (files?.length ? files : (work.files ?? []).filter((entry) => entry.role === 'main')).slice()
-        const list = mains.length ? mains : [mainFile(work)].filter(Boolean)
-        const [at, setAt] = useState(Math.min(index, Math.max(0, list.length - 1)))
-        const video = useRef(null)
-        const box = useRef(null)
-        const file = list[at] ?? null
-
-        useEffect(() => {
-          const onKey = (event) => {
-            if (event.key === 'Escape') {
-              // The preview owns Escape while it is open. Capture phase + stop there:
-              // the host's own Esc handling sits on document/window in the bubble
-              // phase, so a bubble-phase listener of ours would still let Harness act
-              // on the same keystroke.
-              event.preventDefault()
-              event.stopPropagation()
-              onClose()
-            }
-            if (event.key === 'ArrowLeft' && list.length > 1) setAt((current) => (current - 1 + list.length) % list.length)
-            if (event.key === 'ArrowRight' && list.length > 1) setAt((current) => (current + 1) % list.length)
-          }
-          document.addEventListener('keydown', onKey, true)
-          return () => document.removeEventListener('keydown', onKey, true)
-        }, [onClose, list.length])
-
-        // Autoplay after the click that opened it, and stop the sound on close.
-        useEffect(() => {
-          const node = video.current
-          if (!node) return undefined
-          node.play?.().catch(() => {})
-          return () => node.pause?.()
-        }, [file?.url])
-
-        // A layer on top of the page is not a modal until the keyboard agrees: focus
-        // goes in, Tab cycles inside, and closing puts focus back on the thumbnail.
-        useEffect(() => {
-          const node = box.current
-          const previous = document.activeElement
-          node?.focus?.({ preventScroll: true })
-          const FOCUSABLE = 'a[href], button:not([disabled]), video[controls], [tabindex]:not([tabindex="-1"])'
-          const onTab = (event) => {
-            if (event.key !== 'Tab' || !node) return
-            const items = [...node.querySelectorAll(FOCUSABLE)].filter((item) => item.tabIndex >= 0)
-            if (items.length === 0) {
-              event.preventDefault()
-              return
-            }
-            const first = items[0]
-            const last = items[items.length - 1]
-            const active = document.activeElement
-            // Focus starts on the dialog itself (tabIndex -1), which is not in the
-            // list: send it to the edge it came from instead of letting the browser
-            // walk out of the dialog.
-            if (!items.includes(active)) {
-              event.preventDefault()
-              ;(event.shiftKey ? last : first).focus()
-              return
-            }
-            if (event.shiftKey && active === first) {
-              event.preventDefault()
-              last.focus()
-            } else if (!event.shiftKey && active === last) {
-              event.preventDefault()
-              first.focus()
-            }
-          }
-          document.addEventListener('keydown', onTab, true)
-          return () => {
-            document.removeEventListener('keydown', onTab, true)
-            try {
-              previous?.focus?.({ preventScroll: true })
-            } catch {
-              /* the trigger may be gone (regenerated list); nothing to restore */
-            }
-          }
-        }, [])
-
-        if (!file) return null
-
-        const toggle = () => {
-          const node = video.current
-          if (!node) return
-          if (node.paused) node.play?.().catch(() => {})
-          else node.pause?.()
-        }
-
-        // The dialog itself is a plain fixed layer; where it is *hosted* is what makes
-        // it a modal — panel/overlay.js renders it through the host's frame-wide
-        // overlay slot, above every column and outside the panel's stacking context.
-        return h(
-          'div',
-          {
-            class: 'k-lb',
-            onClick: (event) => {
-              if (event.target === event.currentTarget) onClose()
+          regen ? h(RegenerateDialog, {
+            key: regen.id, work: regen, caps: ws.caps?.models ?? {}, onClose: () => setRegen(null),
+            onSubmit: async (work, prompt) => {
+              await ws.generate(regeneratePayload(work, prompt))
+              setFlash({ ok: true, text: '已提交重新生成任务，完成后会出现在作品里。' })
             },
-          },
-          h(
-            'div',
-            { class: 'k-lb-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': work.prompt || '放大查看', tabIndex: -1, ref: box },
-            h(
-              'div',
-              { class: 'k-lb-stage' },
-              isPlayable(work)
-                ? h('video', {
-                    ref: video,
-                    class: 'k-lb-media',
-                    src: file.url,
-                    poster: posterUrl(work),
-                    controls: true,
-                    playsInline: true,
-                    onClick: toggle,
-                  })
-                : h('img', { class: 'k-lb-media', src: file.url, alt: work.prompt || '' }),
-            ),
-            h(
-              'div',
-              { class: 'k-lb-bar' },
-              h(
-                'div',
-                { class: 'k-lb-meta' },
-                h('div', { class: 't', title: work.prompt }, work.prompt || '（无提示词）'),
-                h(
-                  'div',
-                  { class: 's' },
-                  [
-                    sizeLine(work),
-                    durationLine(work),
-                    list.length > 1 ? `${at + 1} / ${list.length}，←→ 切换` : '',
-                    isPlayable(work) ? '点画面播放 / 暂停' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · '),
-                ),
-              ),
-              h('span', { class: 'push' }),
-              list.length > 1
-                ? h(
-                    'button',
-                    {
-                      class: 'btn icon',
-                      type: 'button',
-                      'aria-label': '上一张',
-                      onClick: () => setAt((current) => (current - 1 + list.length) % list.length),
-                    },
-                    h(Icon, { name: 'arrow', size: 14, style: { transform: 'rotate(180deg)' } }),
-                  )
-                : null,
-              list.length > 1
-                ? h(
-                    'button',
-                    {
-                      class: 'btn icon',
-                      type: 'button',
-                      'aria-label': '下一张',
-                      onClick: () => setAt((current) => (current + 1) % list.length),
-                    },
-                    h(Icon, { name: 'arrow', size: 14 }),
-                  )
-                : null,
-              h('a', { class: 'btn', href: file.downloadUrl, download: true }, h(Icon, { name: 'down', size: 13 }), '下载'),
-            ),
-            // One close affordance, inside the box: the bar used to carry a 关闭
-            // button too, which read as a second, differently coloured way to do the
-            // same thing.
-            h(
-              'button',
-              {
-                class: 'k-lb-x',
-                type: 'button',
-                'aria-label': '关闭预览',
-                title: '关闭预览（Esc）',
-                onClick: onClose,
-              },
-              h(Icon, { name: 'x', size: 16 }),
-            ),
-          ),
+          }) : null,
         )
       }
 
-      const STATE_LABEL = {
-        missing: '文件已不在',
-        failed: '生成失败',
-        interrupted: '已中断',
-        cancelled: '已取消',
-        partial: '部分失败',
-      }
-
-      function WorkCard({
-        work,
-        focus = false,
-        onPlay,
-        onAddClip,
-        onMakeVideo,
-        onRegen,
-        onFavorite,
-        onOpen,
-        selectable = false,
-        selected = false,
-        onSelect,
-      }) {
-        const dead = work.status === 'missing' || work.status === 'failed' || work.status === 'interrupted' || work.status === 'cancelled'
-        const file = mainFile(work)
-        const label = STATE_LABEL[work.status]
-
-        // 0.2.20: every action is an icon, so the row can share the meta line with the
-        // timestamp — a text button ("用这张做视频") needed a second line and left the
-        // bottom of every card looking half-empty. The label moved to title/aria-label.
-        const iconAction = (name, label, onClick) =>
-          h(
-            'button',
-            { class: 'next', type: 'button', title: label, 'aria-label': label, onClick },
-            h(Icon, { name, size: 13 }),
-          )
-
-        // 0.2.23: 选择模式。整张卡就是复选框——缩略图上不再有放大按钮、底部操作行也不
-        // 出现，免得点"下载"顺手把选择取消了。删除只走批量这一条路：卡片上的 ⋯
-        // 菜单（移出作品库 / 删除文件）在 0.2.23 去掉了。
-        if (selectable) {
-          return h(
-            'article',
-            {
-              class: `card k-pickable${selected ? ' on' : ''}${dead ? ' k-dead' : ''}`,
-              role: 'checkbox',
-              'aria-checked': String(selected),
-              'aria-label': work.prompt || '选择这个作品',
-              tabIndex: 0,
-              onClick: () => onSelect?.(work),
-              onKeyDown: (event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  onSelect?.(work)
-                }
-              },
-            },
-            h(
-              Thumb,
-              { work, onOpen: null },
-              h('span', { class: 'k-selm', 'aria-hidden': 'true' }, selected ? h(Icon, { name: 'check', size: 13 }) : null),
-              label ? h('span', { class: 'tag k-tag-dead' }, label) : null,
-              h('span', { class: 'pill' }, badgeText(work)),
-            ),
-            h(
-              'div',
-              { class: 'body' },
-              // 0.2.27: 提示词不再上卡——网格里一排截断的句子既读不完也帮不上挑选，
-              // 卡片只留时间与操作；提示词仍在放大查看和搜索（搜提示词）里。
-              h('div', { class: 'm' }, h('span', { class: 'k-when' }, dayText(work.createdAt))),
-            ),
-          )
-        }
-
-        const primary = dead
-          ? iconAction('redo', '重新生成', () => onRegen?.(work))
-          : isPlayable(work)
-            ? iconAction('play', '播放', () => onPlay?.(work))
-            : iconAction('motion', '用这张做视频', () => onMakeVideo?.(work))
-
-        const canClip = !dead && isPlayable(work)
-
-        return h(
-          'article',
-          {
-            class: `card${focus ? ' k-focus' : ''}${dead ? ' k-dead' : ''}`,
-          },
-          h(
-            Thumb,
-            { work, onOpen },
-            label
-              ? h('span', { class: 'tag k-tag-dead' }, label)
-              : work.source === 'chat'
-                ? h('span', { class: 'tag chat' }, work.kind === 'image' ? '图片' : '来自对话')
-                : work.kind === 'film'
-                  ? h('span', { class: 'tag' }, '成片')
-                  : null,
-            h('span', { class: 'pill' }, badgeText(work)),
-          ),
-          h(
-            'div',
-            { class: 'body' },
-            h(
-              'div',
-              { class: 'm' },
-              h(
-                'span',
-                { class: 'k-when' },
-                [dayText(work.createdAt), work.kind === 'film' && work.clips?.length ? `${work.clips.length} 段` : '']
-                  .filter(Boolean)
-                  .join(' · '),
-              ),
-              h(
-                'div',
-                { class: 'acts' },
-                canClip && !dead ? iconAction('plus', '加入编排', () => onAddClip?.(work)) : primary,
-                file
-                  ? h(
-                      'a',
-                      {
-                        class: 'k-act',
-                        href: file.downloadUrl,
-                        download: true,
-                        'aria-label': '下载',
-                        title: '下载',
-                        onClick: (event) => event.stopPropagation(),
-                      },
-                      h(Icon, { name: 'down', size: 13 }),
-                    )
-                  : null,
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    'aria-label': work.favorite ? '取消收藏' : '收藏',
-                    'aria-pressed': String(!!work.favorite),
-                    title: work.favorite ? '取消收藏' : '收藏',
-                    class: work.favorite ? 'k-fav' : undefined,
-                    onClick: () => onFavorite?.(work),
-                  },
-                  h(Icon, { name: 'star', size: 13 }),
-                ),
-              ),
-            ),
-          ),
-        )
-      }
-
-      function sizeLine(work) {
-        return sizeText(work?.params?.width ?? 0, work?.params?.height ?? 0)
-      }
-
-      function durationLine(work) {
-        return durationText(work?.durationSec ?? work?.params?.duration)
-      }
-
-      __exports__.posterUrl = posterUrl
-      __exports__.mainFile = mainFile
-      __exports__.isPlayable = isPlayable
-      __exports__.Thumb = Thumb
-      __exports__.Lightbox = Lightbox
-      __exports__.WorkCard = WorkCard
-      __exports__.sizeLine = sizeLine
-      __exports__.durationLine = durationLine
-
-    })
-    __def__("panel/overlay.js", function (__req__, __exports__) {
-      /**
-       * Frame-wide overlay host for the enlarged view and for confirmations.
-       *
-       * Rendered inside the panel, the lightbox is only as "on top" as the panel's own
-       * stacking context: the host toolbar and its menus sit in a different one, so
-       * the dimmed layer never owns the clicks next to it. DSH gives plugins exactly
-       * one frame-wide layer for this — `shell.overlay`, documented as "above every
-       * column and outside their scroll containers" — and that is where the shipped
-       * context menus and dialogs live, so the preview lives there too.
-       *
-       * The views keep their own `viewing` state; `PreviewPortal` publishes it to the
-       * layer while it is mounted, and the layer withdraws it on unmount. The confirm
-       * dialog uses the same layer for the same reason: a "彻底删除" question that the
-       * host chrome can cover is a question the user cannot answer.
-       */
-      const { h, useState, useEffect, useRef, panelTheme } = __req__('panel/runtime.js')
-      const { Lightbox } = __req__('panel/cards.js')
-      const { Sheet, Button } = __req__('panel/ui.js')
-
-      let current = null
-      const listeners = new Set()
-
-      function emit() {
-        for (const listener of listeners) listener(current)
-      }
-
-      function usePreview() {
-        const [value, setValue] = useState(current)
-        useEffect(() => {
-          listeners.add(setValue)
-          setValue(current)
-          return () => {
-            listeners.delete(setValue)
-          }
-        }, [])
-        return value
-      }
-
-      /**
-       * Renders nothing: it publishes `{ work, files, index }` to the overlay and
-       * takes it back when the owning view closes or unmounts.
-       */
-      function PreviewPortal({ work, files = null, index = 0, onClose }) {
-        const dismiss = useRef(onClose)
-        dismiss.current = onClose
-        useEffect(() => {
-          current = { work, files, index, dismiss: () => dismiss.current?.() }
-          emit()
-          return () => {
-            current = null
-            emit()
-          }
-        }, [work, files, index])
-        return null
-      }
-
-      // ---------------------------------------------------------------- 确认弹窗
-      //
-      // Only one question at a time: the answer decides a destructive action, so a
-      // queue of them would be worse than refusing the second one.
-
-      let ask = null
-      const askListeners = new Set()
-
-      function emitAsk() {
-        for (const listener of askListeners) listener(ask)
-      }
-
-      function useAsk() {
-        const [value, setValue] = useState(ask)
-        useEffect(() => {
-          askListeners.add(setValue)
-          setValue(ask)
-          return () => {
-            askListeners.delete(setValue)
-          }
-        }, [])
-        return value
-      }
-
-      /**
-       * Ask a yes/no question in the frame-wide layer. Resolves `true` on confirm,
-       * `false` on cancel, Esc or a click beside the sheet.
-       *
-       * It is data, not children: the caller lives in the panel's React tree and the
-       * sheet lives in the host's, so passing a spec across keeps the two trees from
-       * having to share state.
-       */
-      function confirmAction(spec) {
-        if (askListeners.size === 0) {
-          // No layer, nowhere to draw it. Refuse instead of pretending to have asked.
-          console.warn('[kamente] the frame-wide layer is not mounted; the confirmation was not shown')
-          return Promise.resolve(false)
-        }
-        if (ask) return Promise.resolve(false)
-        return new Promise((resolve) => {
-          ask = {
-            title: spec?.title ?? '确认',
-            message: spec?.message ?? '',
-            confirmLabel: spec?.confirmLabel ?? '确定',
-            cancelLabel: spec?.cancelLabel ?? '取消',
-            danger: Boolean(spec?.danger),
-            settle: (value) => {
-              if (!ask) return
-              ask = null
-              emitAsk()
-              resolve(value)
-            },
-          }
-          emitAsk()
-        })
-      }
-
-      function ConfirmSheet({ spec }) {
-        return h(
-          Sheet,
-          {
-            title: spec.title,
-            className: 'k-sheet-narrow',
-            bodyClass: 'k-confirm-b',
-            onClose: () => spec.settle?.(false),
-            footer: [
-              h(Button, { key: 'no', onClick: () => spec.settle?.(false) }, spec.cancelLabel),
-              h(
-                Button,
-                {
-                  key: 'yes',
-                  variant: spec.danger ? 'danger' : 'primary',
-                  onClick: () => spec.settle?.(true),
-                },
-                spec.confirmLabel,
-              ),
-            ],
-          },
-          h('p', { class: 'k-confirm' }, spec.message),
-        )
-      }
-
-      /**
-       * The layer itself. In DSH this is what `shell.overlay` renders; the browser
-       * harness mounts it beside the panel, which is the same relationship.
-       */
-      function PreviewLayer({ theme }) {
-        const preview = usePreview()
-        const question = useAsk()
-        if (!preview && !question) return null
-        return h(
-          'div',
-          { className: 'kc-root k-layer', 'data-theme': theme ?? panelTheme() },
-          preview
-            ? h(Lightbox, {
-                work: preview.work,
-                files: preview.files,
-                index: preview.index,
-                onClose: () => preview.dismiss?.(),
-              })
-            : null,
-          question ? h(ConfirmSheet, { spec: question }) : null,
-        )
-      }
-
-      __exports__.usePreview = usePreview
-      __exports__.PreviewPortal = PreviewPortal
-      __exports__.useAsk = useAsk
-      __exports__.confirmAction = confirmAction
-      __exports__.PreviewLayer = PreviewLayer
-
-    })
-    __def__("panel/bench.js", function (__req__, __exports__) {
-      /**
-       * 工作台 — 图片 / 视频 / 编排 in one screen.
-       *
-       * Layout: the result on the left, the only parameter form on the right (56px
-       * label column + controls, one filled primary button, prompt last). Everything
-       * selectable comes from the capability table; switching a model keeps what still
-       * fits, falls back for what does not, and removes rows the model lacks.
-       *
-       * 0.2.28 表单顺序改成「先参数、后描述」：模型 → 画面 → 参考图 → 生成 → 生成按钮 →
-       * 提示词。提示词原来是整张表的第一块，把 88px 的输入框顶在最上面，尺寸和按钮被
-       * 挤到折线以下；它又是写完基本不动的字段，放在按钮正下方更顺手。代价是「按钮在
-       * 它依赖的字段之前」——所以按钮不再灰着等人猜：提示词空着时点它，焦点直接进输入框，
-       * 分组标题上写一句「先写一句描述」。
-       */
-      const { h, frag, useState, useEffect, useRef, useCallback } = __req__('panel/runtime.js')
-      const { Icon, Pills, SizeGrid, Select, Row, Value, TextInput, Button, Empty } = __req__('panel/ui.js')
-      const { durationRange, modelsOf, pixelsFor, reconcile, resetForModel, secondsLeft, servedIds, sizeText } = __req__('panel/data.js')
-      const { PreviewPortal } = __req__('panel/overlay.js')
-      const { AssetPicker } = __req__('panel/picker.js')
-      const { pickLocalImage } = __req__('panel/local-file.js')
-      const { CutPanel } = __req__('panel/cut.js')
-
-      const CHIPS = {
-        img: [
-          { label: '产品白底图', text: '纯白背景，产品居中，柔和顶光，干净边缘。' },
-          { label: '人像写真', text: '半身人像，柔光，浅景深，皮肤质感清晰。' },
-          { label: '海报底图', text: '大面积留白，左侧放主体，右侧留文字空间。' },
-          { label: '电影感', text: '宽银幕构图，低调布光，颗粒细腻。' },
-        ],
-        vid: [
-          { label: '产品特写', text: '产品特写，镜头缓慢推近，背景虚化。' },
-          { label: '人物出镜', text: '人物正面出镜，自然走动，半身构图。' },
-          { label: '街景空镜', text: '街景空镜，行人稀疏，光线偏冷。' },
-          { label: '一镜到底', text: '不切镜头，一次跟随走完整个场景。' },
-        ],
-      }
-
-      function makeImageState(caps, config, served) {
-        const options = modelsOf(caps, 'image').filter((entry) => !served || served.includes(entry.id))
-        const model = options.some((entry) => entry.id === config?.imageModel) ? config.imageModel : options[0]?.id
-        const spec = caps?.[model]
-        if (!spec) return null
-        const resolution = spec.defaults.resolution
-        const ratio = spec.defaults.ratio
-        const pair = resolution && ratio ? pixelsFor(spec, resolution, ratio) : null
-        const size = pair ?? spec.defaults.size
-        // 最低档起步：数量 1、官方最低分辨率、水印关。不读设置里的“上次尺寸/数量”，
-        // 否则昨天用过 4K 会让今天第一次打开就按 4K 计费。
-        return {
-          model,
-          prompt: '',
-          width: size[0],
-          height: size[1],
-          ...(resolution ? { resolution } : {}),
-          ...(ratio ? { ratio } : {}),
-          count: spec.defaults.count,
-          format: spec.defaults.format,
-          watermark: spec.defaults.watermark,
-          seed: '',
-          refs: [],
-        }
-      }
-
-      function makeVideoState(caps, config, served) {
-        const options = modelsOf(caps, 'video').filter((entry) => !served || served.includes(entry.id))
-        const model = options.some((entry) => entry.id === config?.videoModel) ? config.videoModel : options[0]?.id
-        const spec = caps?.[model]
-        if (!spec) return null
-        const resolution = spec.defaults.resolution
-        const ratio = spec.defaults.ratio
-        const pair = resolution && ratio ? pixelsFor(spec, resolution, ratio) : null
-        const size = pair ?? spec.defaults.size
-        return {
-          model,
-          prompt: '',
-          width: size[0],
-          height: size[1],
-          ...(resolution ? { resolution } : {}),
-          ...(ratio ? { ratio } : {}),
-          duration: spec.defaults.duration,
-          count: spec.defaults.count,
-          watermark: spec.defaults.watermark,
-          seed: '',
-          firstFrame: null,
-          lastFrame: null,
-        }
-      }
-
-      function BenchTab({ ws }) {
-        const caps = ws.caps?.models ?? {}
-        // What the endpoint reported in the last 拉取模型; a model outside it is not
-        // offered here either, so the bench cannot ask for something it will reject.
-        const served = { image: servedIds(ws.caps, 'image'), video: servedIds(ws.caps, 'video') }
-        const servedKey = `${(served.image ?? []).join(',')}|${(served.video ?? []).join(',')}`
-        const config = ws.config ?? {}
-        const [img, setImg] = useState(() => makeImageState(caps, config, served.image))
-        const [vid, setVid] = useState(() => makeVideoState(caps, config, served.video))
-        const [cut, setCut] = useState({ clips: [], transition: 'cut', transitionSec: 0.5, subtitle: { enabled: false, fontSize: 'medium', texts: {} }, audio: { music: null, keepOriginal: true }, size: 'source' })
-        const [jobs, setJobs] = useState({ img: null, vid: null, cut: null })
-        const [payloads, setPayloads] = useState({ img: null, vid: null, cut: null })
-        const [errors, setErrors] = useState({ img: null, vid: null, cut: null })
-        const [busy, setBusy] = useState({ img: false, vid: false, cut: false })
-        const [cache, setCache] = useState({})
-        const [picker, setPicker] = useState(null)
-        const [refNote, setRefNote] = useState('')
-        const [selected, setSelected] = useState(0)
-        const [viewing, setViewing] = useState(null)
-
-        const mode = ws.mode
-        const setMode = ws.setMode
-
-        // A protocol switch replaces the whole capability table. The form state was
-        // seeded from the previous table, so its model id may no longer exist — then
-        // both forms find no spec and the bench renders as an empty result column.
-        const capsKey = Object.keys(caps).sort().join('|')
-        useEffect(() => {
-          setImg((current) => {
-            if (!current || !caps[current.model] || (served.image && !served.image.includes(current.model))) {
-              return makeImageState(caps, config, served.image)
-            }
-            return { ...reconcile(current.model, current, caps), prompt: current.prompt, seed: current.seed }
-          })
-          setVid((current) => {
-            if (!current || !caps[current.model] || (served.video && !served.video.includes(current.model))) {
-              return makeVideoState(caps, config, served.video)
-            }
-            return { ...reconcile(current.model, current, caps), prompt: current.prompt, seed: current.seed }
-          })
-        }, [capsKey, servedKey])
-
-        // ---- one-shot seed from 作品 / 灵感 -------------------------------------
-        useEffect(() => {
-          const seed = ws.benchSeed
-          if (!seed) return
-          if (seed.mode === 'img' && img) {
-            setImg((current) => ({
-              ...reconcile(seed.model ?? current.model, { ...current, ...(seed.params ?? {}) }, caps),
-              prompt:
-                seed.prompt !== undefined
-                  ? seed.prompt
-                  : seed.appendText
-                    ? appendText(current.prompt, seed.appendText)
-                    : seed.removeText
-                      ? removeText(current.prompt, seed.removeText)
-                      : current.prompt,
-              refs: seed.refs ?? current.refs,
-            }))
-          }
-          if (seed.mode === 'vid' && vid) {
-            setVid((current) => ({
-              ...reconcile(seed.model ?? current.model, { ...current, ...(seed.params ?? {}) }, caps),
-              prompt:
-                seed.prompt !== undefined
-                  ? seed.prompt
-                  : seed.appendText
-                    ? appendText(current.prompt, seed.appendText)
-                    : seed.removeText
-                      ? removeText(current.prompt, seed.removeText)
-                      : current.prompt,
-              firstFrame: seed.firstFrame ?? current.firstFrame,
-            }))
-          }
-          if (!seed.mode && img) {
-            setImg((current) => ({
-              ...current,
-              prompt: seed.appendText ? appendText(current.prompt, seed.appendText) : seed.removeText ? removeText(current.prompt, seed.removeText) : current.prompt,
-            }))
-            setVid((current) => current && ({
-              ...current,
-              prompt: seed.appendText ? appendText(current.prompt, seed.appendText) : seed.removeText ? removeText(current.prompt, seed.removeText) : current.prompt,
-            }))
-          }
-        }, [ws.benchSeed])
-
-        // ---- clips queued from 作品 ---------------------------------------------
-        useEffect(() => {
-          if (!ws.clipQueue.length) return
-          setCut((current) => {
-            const known = new Set(current.clips.map((clip) => clip.id))
-            const add = ws.clipQueue.filter((work) => !known.has(work.id)).map((work) => ({ ...work, in: null, out: null }))
-            return { ...current, clips: [...current.clips, ...add] }
-          })
-          ws.clearClipQueue()
-        }, [ws.clipQueue])
-
-        const taskOf = useCallback((key) => ws.tasks.find((task) => task.id === jobs[key]) ?? null, [ws.tasks, jobs])
-
-        useEffect(() => {
-          for (const key of ['img', 'vid', 'cut']) {
-            const task = ws.tasks.find((entry) => entry.id === jobs[key])
-            const id = task?.phase === 'done' ? task.result?.workId : null
-            if (id && !cache[id]) {
-              ws.api
-                .work(id)
-                .then((body) => setCache((current) => ({ ...current, [id]: body.work })))
-                .catch(() => {})
-            }
-          }
-        }, [ws.tasks])
-
-        const submit = async (key, payload) => {
-          setErrors((current) => ({ ...current, [key]: null }))
-          setBusy((current) => ({ ...current, [key]: true }))
-          setPayloads((current) => ({ ...current, [key]: payload }))
-          try {
-            const task = key === 'cut' ? await ws.renderFilm(payload) : await ws.generate(payload)
-            setJobs((current) => ({ ...current, [key]: task?.id ?? null }))
-          } catch (error) {
-            setErrors((current) => ({ ...current, [key]: String(error?.message ?? error) }))
-          } finally {
-            setBusy((current) => ({ ...current, [key]: false }))
-          }
-        }
-
-        const retry = (key) => {
-          const payload = payloads[key]
-          if (payload) submit(key, payload)
-        }
-
-        // 0.2.30: 输入框搬到了左边主栏（结果下方），所以「点了生成但还没写描述」这件事
-        // 也归这里管：两个模式的 gate 都在这一层，不能再藏在表单组件里。
-        const imgGate = usePromptGate(img, setImg, () => submit('img', imagePayload(img)))
-        const vidGate = usePromptGate(vid, setVid, () => submit('vid', videoPayload(vid)))
-
-        /**
-         * 参考图 / 首帧 / 尾帧：点下去就是操作系统的「打开文件」对话框，选完把 data URL
-         * 交给调用方放进表单。取消 = 什么都不发生；选不了（太大 / 读不出来）就在输入框
-         * 里那句话下面留一行说明，而不是弹一个 alert 打断。
-         */
-        const pickInto = async (apply) => {
-          const picked = await pickLocalImage()
-          if (!picked) return
-          if (picked.error) {
-            setRefNote(picked.error)
-            return
-          }
-          setRefNote('')
-          apply(picked.asset)
-        }
-
-        /** 图片模式的参考图：有 index 就替换那一张，没有就往后排，上限仍由能力表决定。 */
-        const setRefAt = (index, asset) =>
-          setImg((current) => {
-            const max = caps[current.model]?.refMax ?? 1
-            const refs = [...(current.refs ?? [])]
-            if (typeof index === 'number') refs[index] = asset
-            else refs.push(asset)
-            return { ...current, refs: refs.slice(0, max) }
-          })
-
-        if (!img) {
-          return h('div', { class: 'hint' }, '能力表还没有加载')
-        }
-        // A protocol can ship images only (OpenAI Images): keep 图片 usable and say
-        // why the other tabs are gone instead of blanking the whole bench.
-        const hasVideo = Boolean(vid)
-        const activeMode = !hasVideo && mode === 'vid' ? 'img' : mode
-        const task = taskOf(activeMode === 'img' ? 'img' : activeMode === 'vid' ? 'vid' : 'cut')
-        const work = task?.phase === 'done' && task.result?.workId ? cache[task.result.workId] : null
-
-        const resultProps = (key, kind, title) => ({
-          title,
-          state: task,
-          work,
-          error: errors[key],
-          onRetry: () => retry(key),
-          onCancel: () => ws.cancelTask(task?.id),
-          kind,
-          selected: kind === 'img' ? selected : 0,
-          onSelect: kind === 'img' ? setSelected : () => {},
-          onOpen: setViewing,
-          workApi: ws,
-        })
-
-        // 参考图上限决定了左侧槽位和占位文案：模型不吃参考图时，槽位和「添加参考图」都不出现。
-        const refMax = caps[img.model]?.refMax ?? 0
-        const imageRefs = img.refs ?? []
-        const imageComposer = h(Composer, {
-          refs: imageRefs.map((ref, index) =>
-            h(RefChip, {
-              key: `${ref.value}-${index}`,
-              label: `参考图 ${index + 1}`,
-              url: ref.url,
-              ariaLabel: `参考图 ${index + 1}，点击更换`,
-              onClick: () => pickInto((asset) => setRefAt(index, asset)),
-              onClear: () => setImg((current) => ({ ...current, refs: (current.refs ?? []).filter((_, i) => i !== index) })),
-            }),
-          ),
-          add: (() => {
-            if (refMax <= 0 || imageRefs.length >= refMax) return null
-            const label = refMax > 1 ? `添加参考图（最多 ${refMax} 张）` : '添加参考图'
-            return h(RefChip, { label, ariaLabel: '添加参考图', onClick: () => pickInto((asset) => setRefAt(undefined, asset)) })
-          })(),
-          value: img.prompt,
-          onChange: imgGate.type,
-          hint:
-            refMax > 0 ? '选择参考图、输入文字，描述你想生成的图片。' : '输入文字，描述你想生成的图片。',
-          chips: CHIPS.img,
-          inputRef: imgGate.promptRef,
-          need: imgGate.need,
-          note: refNote,
-          busy: busy.img,
-          onGenerate: imgGate.fire,
-        })
-
-        const videoComposer = vid
-          ? h(Composer, {
-              refs: [
-                h(RefChip, {
-                  key: 'firstFrame',
-                  label: vid.firstFrame ? '首帧' : '添加首帧',
-                  caption: '首帧',
-                  url: vid.firstFrame?.url,
-                  ariaLabel: vid.firstFrame ? '首帧，点击更换' : '添加首帧',
-                  onClick: () => pickInto((asset) => setVid((current) => ({ ...current, firstFrame: asset }))),
-                  onClear: vid.firstFrame ? () => setVid((current) => ({ ...current, firstFrame: null })) : null,
-                }),
-                caps[vid.model]?.lastFrame
-                  ? h(RefChip, {
-                      key: 'lastFrame',
-                      label: vid.lastFrame ? '尾帧' : '添加尾帧',
-                      caption: '尾帧',
-                      url: vid.lastFrame?.url,
-                      ariaLabel: vid.lastFrame ? '尾帧，点击更换' : '添加尾帧',
-                      onClick: () => pickInto((asset) => setVid((current) => ({ ...current, lastFrame: asset }))),
-                      onClear: vid.lastFrame ? () => setVid((current) => ({ ...current, lastFrame: null })) : null,
-                    })
-                  : null,
-              ].filter(Boolean),
-              add: null,
-              value: vid.prompt,
-              onChange: vidGate.type,
-              hint: '选择首帧、输入文字，描述你想生成的视频。',
-              chips: CHIPS.vid,
-              inputRef: vidGate.promptRef,
-              need: vidGate.need,
-              note: refNote,
-              busy: busy.vid,
-              onGenerate: vidGate.fire,
-            })
-          : null
-
-        return frag([
-          h(
-            'div',
-            { class: 'modes', role: 'tablist', 'aria-label': '做什么' },
-            [
-              { id: 'img', label: '图片', icon: 'image' },
-              { id: 'vid', label: '视频', icon: 'film', disabled: !hasVideo },
-              { id: 'cut', label: '编排', icon: 'stack' },
-            ].map((entry) =>
-              h(
-                'button',
-                {
-                  key: entry.id,
-                  class: 'mode',
-                  type: 'button',
-                  role: 'tab',
-                  disabled: Boolean(entry.disabled),
-                  title: entry.disabled ? '当前协议没有视频模型' : undefined,
-                  'aria-selected': String(activeMode === entry.id),
-                  onClick: () => {
-                    if (!entry.disabled) setMode(entry.id)
-                  },
-                },
-                h(Icon, { name: entry.icon }),
-                entry.label,
-              ),
-            ),
-          ),
-          activeMode === 'cut'
-            ? h(
-                'div',
-                { class: 'bencols' },
-                h('div', { class: 'k-stage' }, h(ResultColumn, resultProps('cut', 'cut', '成片'))),
-                h(CutPanel, {
-                  state: cut,
-                  setState: setCut,
-                  caps,
-                  onSubmit: () => submit('cut', filmPayload(cut)),
-                  busy: busy.cut,
-                  onPickClip: () => setPicker(true),
-                  works: ws.works.items,
-                }),
-              )
-            : h(
-                'div',
-                { class: 'bencols' },
-                // 主栏：结果在上、输入框在下。参数是配角，站右边一窄列。
-                h(
-                  'div',
-                  { class: 'k-stage' },
-                  h(ResultColumn, resultProps(activeMode, activeMode, '结果')),
-                  activeMode === 'img' ? imageComposer : videoComposer,
-                ),
-                activeMode === 'img'
-                  ? h(ImageForm, { caps, served: served.image, state: img, setState: setImg })
-                  : h(VideoForm, { caps, served: served.video, state: vid, setState: setVid }),
-              ),
-          picker
-            ? h(AssetPicker, {
-                title: '从「作品」里再挑一段',
-                works: ws.works.items.filter(
-                  (work) => (work.kind === 'video' || work.kind === 'film') && work.status === 'succeeded',
-                ),
-                onPick: (clip) => {
-                  setCut((current) =>
-                    current.clips.some((entry) => entry.id === clip.id)
-                      ? current
-                      : { ...current, clips: [...current.clips, { ...clip, in: null, out: null }] },
-                  )
-                  setPicker(null)
-                },
-                onClose: () => setPicker(null),
-              })
-            : null,
-          viewing ? h(PreviewPortal, { work: viewing.work, files: viewing.files, index: viewing.index, onClose: () => setViewing(null) }) : null,
-        ])
-      }
-
-      function imagePayload(state) {
-        return {
-          kind: 'image',
-          model: state.model,
-          prompt: state.prompt,
-          ...(state.resolution ? { resolution: state.resolution } : {}),
-          ...(state.ratio ? { ratio: state.ratio } : {}),
-          width: state.width,
-          height: state.height,
-          format: state.format,
-          count: state.count,
-          watermark: state.watermark,
-          ...(state.seed !== '' && state.seed !== null ? { seed: state.seed } : {}),
-          refs: state.refs.map((ref) => ref.value),
-          source: 'bench',
-        }
-      }
-
-      function videoPayload(state) {
-        return {
-          kind: 'video',
-          model: state.model,
-          prompt: state.prompt,
-          ...(state.resolution ? { resolution: state.resolution } : {}),
-          ...(state.ratio ? { ratio: state.ratio } : {}),
-          width: state.width,
-          height: state.height,
-          duration: state.duration,
-          count: state.count,
-          watermark: state.watermark,
-          ...(state.seed !== '' && state.seed !== null ? { seed: state.seed } : {}),
-          ...(state.firstFrame ? { firstFrame: state.firstFrame.value } : {}),
-          ...(state.lastFrame ? { lastFrame: state.lastFrame.value } : {}),
-          source: 'bench',
-        }
-      }
-
-      function filmPayload(state) {
-        return {
-          clips: state.clips.map((clip) => ({ workId: clip.id, ...(clip.in ? { in: clip.in } : {}), ...(clip.out ? { out: clip.out } : {}) })),
-          transition: state.transition,
-          transitionSec: state.transitionSec,
-          subtitle: {
-            enabled: state.subtitle.enabled,
-            fontSize: state.subtitle.fontSize,
-            texts: state.clips.map((clip) => state.subtitle.texts[clip.id] ?? ''),
-          },
-          audio: state.audio,
-          size: state.size,
-        }
-      }
-
-      function appendText(prompt, text) {
-        const current = String(prompt ?? '').trim()
-        return current ? `${current}${/[，。；]$/.test(current) ? '' : '，'}${text}` : text
-      }
-
-      function removeText(prompt, text) {
-        const current = String(prompt ?? '')
-        const index = current.lastIndexOf(text)
-        if (index === -1) return current
-        return current
-          .slice(0, index)
-          .replace(/[，,\s]+$/, '')
-          .trim()
-      }
-
-      // ---------------------------------------------------------------- forms
-
-      function ModelRow({ caps, model, kind, onChange, served }) {
-        const options = modelsOf(caps, kind)
-          .filter((entry) => !served || served.includes(entry.id) || entry.id === model)
-          .map((entry) => ({ value: entry.id, label: entry.label ?? entry.id }))
-        return h(
-          'div',
-          { class: 'prow head' },
-          h('span', { class: 'pk' }, '模型'),
-          h('div', { class: 'pv' }, h(Select, { label: kind === 'image' ? '图片模型' : '视频模型', value: model, options, onChange })),
-        )
-      }
-
-      /**
-       * 提示词 —— 表单最后一块，紧跟在生成按钮下方。
-       *
-       * 0.2.29：「提示词 + 参考图 + 生成」合成一个输入框（composer）。参考图从原来的
-       * 独立分组搬进框内左上角，变成一个「＋ 添加参考图」的占位；主按钮挪到框内右下角，
-       * 文字收成「生成」。这样三件事在一处：给什么料、写什么话、按下去。
-       */
-
-      /**
-       * 参考图槽位：空着是一个方形 ＋，有图就是缩略图。
-       *
-       * 0.2.32：从「虚线小胶囊 + 一行说明文字」收成方形槽位。说明文字不再挤在槽位里——
-       * 它搬到输入框的占位文案（「选择参考图、输入文字…」），槽位只留一个 ＋，
-       * 高度和一行字对齐，不再把输入框往下压一行。
-       *
-       * 0.2.40：取消 0.2.33 的「相片摞」（旋转、错位、负边距互相压住）。一摞歪着的照片
-       * 在输入框里读起来像随手摊开的一堆素材，而不是「这次要生成的输入」。现在就是
-       * 一排等大的方格，边对齐输入框顶边；点方格换图，角上的 × 移除。
-       */
-      function RefChip({ label, caption, url, onClick, onClear, ariaLabel }) {
-        const key = (event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            onClick?.()
-          }
-        }
-        if (!url) {
-          return h(
-            'button',
-            {
-              class: 'k-ref k-ref-add',
-              type: 'button',
-              'aria-label': ariaLabel ?? label,
-              title: label,
-              onClick,
-            },
-            h(Icon, { name: 'plus', size: 14 }),
-            // 图片模式只有一个槽位，写着「参考图」是废话；视频模式有两个（首帧/尾帧），
-            // 光凭两个 ＋ 分不出哪个是开头，才给一行小字。
-            caption ? h('span', { class: 'k-ref-cap' }, caption) : null,
-          )
-        }
-        return h(
-          'div',
-          {
-            class: 'k-ref filled',
-            role: 'button',
-            tabIndex: 0,
-            style: { backgroundImage: `url("${url}")` },
-            'aria-label': ariaLabel ?? label,
-            title: '点击更换',
-            onClick,
-            onKeyDown: key,
-          },
-          onClear
-            ? h(
-                'button',
-                {
-                  class: 'k-ref-x',
-                  type: 'button',
-                  'aria-label': `${label} 移除`,
-                  onClick: (event) => {
-                    event.stopPropagation()
-                    onClear()
-                  },
-                },
-                '×',
-              )
-            : null,
-        )
-      }
-
-      /**
-       * composer：左边一列参考图槽位，右边提示词，底下（换个写法 | 生成）。
-       *
-       * 按钮在框内右下角：它读起来是「这段话的执行键」，而不是表尾的一条通栏。空提示词
-       * 时点它仍然走 gate —— 焦点进输入框、框内补一句「先写一句描述」。
-       *
-       * 占位文案里的「@」画成一枚键帽：纯文字的 @ 在占位里读过去像标点。textarea 的
-       * placeholder 不能只给一个字符上样式，所以占位不交给浏览器，自己画一层（value 一有
-       * 内容就撤掉）。
-       *
-       * 0.2.54：三条占位都不再写 `@主体`（那个写法当时并没有真的实现），这条分支留着兜底——
-       * 以后哪个 hint 里带 @，仍然画成键帽而不是一个光秃秃的符号。
-       */
-      function Composer({ refs, add, value, onChange, hint, chips, inputRef, need, note, busy, onGenerate }) {
-        const hintNodes = []
-        const at = hint.indexOf('@')
-        if (at < 0) hintNodes.push(hint)
-        else hintNodes.push(hint.slice(0, at), h('kbd', { key: 'at' }, '@'), hint.slice(at + 1))
-        return h(
-          'div',
-          { class: `k-compose${need ? ' is-req' : ''}` },
-          h(
-            'div',
-            { class: 'k-compose-main' },
-            refs.length || add ? h('div', { class: 'k-compose-refs' }, refs, add) : null,
-            h(
-              'div',
-              { class: 'k-compose-input' },
-              h('textarea', {
-                class: 'promptbox k-compose-box',
-                ref: inputRef,
-                value,
-                'aria-invalid': need ? 'true' : undefined,
-                'aria-label': '提示词',
-                'aria-describedby': value ? undefined : 'k-compose-hint',
-                onInput: (event) => onChange(event.target.value),
-              }),
-              value ? null : h('div', { class: 'k-compose-ph', id: 'k-compose-hint' }, hintNodes),
-              // 提示挂在文字列下面，而不是框的左边缘：它说的是这里要写东西。
-              note
-                ? h('div', { class: 'k-compose-note is-err', role: 'alert' }, note)
-                : need
-                  ? h('div', { class: 'k-compose-note' }, '先写一句描述')
-                  : null,
-            ),
-          ),
-          h(
-            'div',
-            { class: 'k-compose-foot' },
-            h(
-              'div',
-              { class: 'chipsrow' },
-              h('span', { class: 'hint' }, '换个写法'),
-              chips.map((chip) =>
-                h(
-                  'button',
-                  {
-                    key: chip.label,
-                    class: 'chip',
-                    type: 'button',
-                    onClick: () => onChange(appendText(value, chip.text)),
-                  },
-                  chip.label,
-                ),
-              ),
-            ),
-            h(
-              'button',
-              { class: 'btn primary gen', type: 'button', disabled: busy, onClick: onGenerate },
-              h(Icon, { name: 'spark', size: 13 }),
-              busy ? '生成中…' : '生成',
-            ),
-          ),
-        )
-      }
-
-      /**
-       * 空提示词时的统一处理：焦点进输入框、框内补一句提示，而不是让主按钮灰着。
-       */
-      function usePromptGate(state, setState, onSubmit) {
-        const promptRef = useRef(null)
-        const [need, setNeed] = useState(false)
-        const type = (prompt) => {
-          setNeed(false)
-          setState((current) => ({ ...current, prompt }))
-        }
-        const fire = () => {
-          // state 可能还没加载（能力表没到），这里不假设它存在。
-          if (!String(state?.prompt ?? '').trim()) {
-            setNeed(true)
-            promptRef.current?.focus?.()
-            return
-          }
-          setNeed(false)
-          onSubmit()
-        }
-        return { promptRef, need, type, fire }
-      }
-
-      function ResolutionRow({ spec, state, onChange }) {
-        return h(
-          Row,
-          { label: '分辨率', className: 'k-res-row' },
-          h(
-            'div',
-            { class: `k-res-grid${spec.resolutions.length === 3 ? ' c3' : ''}`, role: 'group', 'aria-label': '分辨率' },
-            spec.resolutions.map((entry) => {
-              const pair = pixelsFor(spec, entry.id, state.ratio)
-              return h(
-                'button',
-                {
-                  key: entry.id,
-                  type: 'button',
-                  class: 'k-res-opt',
-                  'aria-pressed': String(state.resolution === entry.id),
-                  onClick: () => onChange(entry.id),
-                },
-                h('span', { class: 'k-res-t' }, entry.id),
-                pair ? h('span', { class: 'k-res-d' }, sizeText(pair[0], pair[1])) : null,
-              )
-            }),
-          ),
-        )
-      }
-
-      function RatioRow({ spec, state, onChange }) {
-        return h(
-          Row,
-          { label: '画幅' },
-          h(
-            'div',
-            { class: `k-ratio-grid${spec.kind === 'image' ? ' c4' : ' c6'}`, role: 'group', 'aria-label': '画幅' },
-            spec.ratios.map((ratio) => {
-              const [rw, rh] = ratio.split(':').map(Number)
-              const maxW = 12
-              const maxH = 9
-              let gw = maxW
-              let gh = (maxW * rh) / rw
-              if (gh > maxH) {
-                gh = maxH
-                gw = (maxH * rw) / rh
-              }
-              return h(
-                'button',
-                {
-                  key: ratio,
-                  type: 'button',
-                  class: 'k-ratio-chip',
-                  'aria-pressed': String(state.ratio === ratio),
-                  onClick: () => onChange(ratio),
-                },
-                h('span', {
-                  class: 'k-ratio-g',
-                  style: { width: `${gw.toFixed(1)}px`, height: `${gh.toFixed(1)}px` },
-                }),
-                ratio,
-              )
-            }),
-          ),
-        )
-      }
-
-      function DurationRow({ spec, state, onChange }) {
-        const range = durationRange(spec)
-        if (!range) return null
-        if (range.min === range.max) return h(Row, { label: '时长' }, h(Value, null, `${range.min} 秒`))
-        const pct = ((state.duration - range.min) / (range.max - range.min)) * 100
-        return h(
-          Row,
-          { label: '时长' },
-          h(
-            'div',
-            { class: 'k-range-wrap' },
-            h('span', { class: 'k-range-cap' }, `${range.min}s`),
-            h('input', {
-              class: 'k-range',
-              type: 'range',
-              min: range.min,
-              max: range.max,
-              step: range.step,
-              value: state.duration,
-              'aria-label': '时长（秒）',
-              style: {
-                background: `linear-gradient(to right, var(--brand) 0 ${pct}%, var(--surface-3) ${pct}% 100%)`,
-              },
-              onInput: (event) => onChange(Number(event.target.value)),
-            }),
-            h('span', { class: 'k-range-cap' }, `${range.max}s`),
-            h('span', { class: 'k-range-val' }, `${state.duration} 秒`),
-          ),
-        )
-      }
-
-      function AdvancedRows({ spec, state, set, adv, setAdv }) {
-        const summary = [
-          `水印 ${state.watermark ? '开' : '关'}`,
-          spec.seed ? (state.seed ? `种子 ${state.seed}` : '种子 自动') : null,
-        ]
-          .filter(Boolean)
-          .join(' · ')
-        return [
-          h(
-            Row,
-            { key: 'adv', label: '高级' },
-            h(
-              'button',
-              {
-                class: 'k-adv',
-                type: 'button',
-                'aria-expanded': String(adv),
-                onClick: () => setAdv(!adv),
-              },
-              h(Icon, { name: 'arrow', size: 12, style: { transform: adv ? 'rotate(90deg)' : 'none' } }),
-              adv ? '收起' : '展开',
-            ),
-            adv ? null : h('span', { class: 'k-adv-note' }, summary),
-          ),
-          adv && spec.watermark
-            ? h(
-                Row,
-                { key: 'watermark', label: '水印' },
-                h(Pills, {
-                  label: '水印',
-                  value: state.watermark,
-                  options: [
-                    { value: false, label: '关' },
-                    { value: true, label: '开' },
-                  ],
-                  onChange: (watermark) => set({ watermark }),
-                }),
-              )
-            : null,
-          adv && spec.seed
-            ? h(
-                Row,
-                { key: 'seed', label: '种子' },
-                h(TextInput, {
-                  numeric: true,
-                  value: state.seed,
-                  label: '种子',
-                  placeholder: '留空由服务端生成',
-                  onChange: (seed) => set({ seed }),
-                }),
-                h(
-                  'button',
-                  {
-                    class: 'btn',
-                    type: 'button',
-                    style: { height: '30px' },
-                    onClick: () => set({ seed: String(Math.floor(Math.random() * 900000) + 100000) }),
-                  },
-                  '随机',
-                ),
-              )
-            : null,
-        ].filter(Boolean)
-      }
-
-      function ParamPreview({ kind, state }) {
-        const list = []
-        if (kind === 'video') {
-          if (state.resolution) list.push(['resolution', state.resolution])
-          if (state.ratio) list.push(['ratio', state.ratio])
-          list.push(['duration', `${state.duration}s`])
-        } else {
-          list.push(['size', sizeText(state.width, state.height)])
-          if (state.ratio) list.push(['ratio', state.ratio])
-          list.push(['format', state.format])
-        }
-        list.push(['n', state.count])
-        return h(
-          'div',
-          { class: 'k-param-preview' },
-          h('div', { class: 'k-param-preview-h' }, h('span', { class: 'd' }), '本次请求'),
-          h(
-            'div',
-            { class: 'k-param-preview-code' },
-            list.map(([key, value]) => h('span', { key, class: 'k-kv' }, key, ' ', h('b', null, String(value)))),
-          ),
-        )
-      }
-
-      function ImageForm({ caps, served, state, setState }) {
-        const spec = caps[state.model]
-        if (!spec) return null
-        const [adv, setAdv] = useState(false)
-        const set = (patch) => setState((current) => ({ ...current, ...patch }))
-        const setResolution = (resolution) => {
-          const pair = pixelsFor(spec, resolution, state.ratio)
-          set({ resolution, ...(pair ? { width: pair[0], height: pair[1] } : {}) })
-        }
-        const setRatio = (ratio) => {
-          const pair = pixelsFor(spec, state.resolution, ratio)
-          set({ ratio, ...(pair ? { width: pair[0], height: pair[1] } : {}) })
-        }
-        return h(
-          'div',
-          { class: 'pform k-flat' },
-          h(ModelRow, {
-            caps,
-            served,
-            model: state.model,
-            kind: 'image',
-            onChange: (model) => setState((current) => resetForModel(model, current, caps)),
-          }),
-          spec.resolutions
-            ? h(ResolutionRow, { spec, state, onChange: setResolution })
-            : h(
-                Row,
-                { label: '尺寸' },
-                h(SizeGrid, {
-                  label: '尺寸',
-                  sizes: spec.sizes,
-                  count: spec.sizes.length,
-                  value: state,
-                  onChange: (width, height) => set({ width, height }),
-                }),
-              ),
-          spec.ratios ? h(RatioRow, { spec, state, onChange: setRatio }) : null,
-          spec.formats.length > 1
-            ? h(
-                Row,
-                { label: '格式' },
-                h(Pills, {
-                  label: '格式',
-                  value: state.format,
-                  options: spec.formats.map((format) => ({ value: format, label: format })),
-                  onChange: (format) => set({ format }),
-                }),
-              )
-            : h(Row, { label: '格式' }, h(Value, null, spec.formats[0])),
-          h(
-            Row,
-            { label: '数量', className: 'k-group' },
-            h(Pills, {
-              label: '数量',
-              dense: true,
-              value: state.count,
-              options: range(spec.count.min, spec.count.max).map((n) => ({ value: n, label: String(n) })),
-              onChange: (count) => set({ count }),
-            }),
-            h(Value, null, '张'),
-          ),
-          ...AdvancedRows({ spec, state, set, adv, setAdv }),
-          h(ParamPreview, { kind: 'image', state }),
-        )
-      }
-
-      function VideoForm({ caps, served, state, setState }) {
-        const spec = caps[state.model]
-        if (!spec) return null
-        const [adv, setAdv] = useState(false)
-        const set = (patch) => setState((current) => ({ ...current, ...patch }))
-        const setResolution = (resolution) => {
-          const pair = pixelsFor(spec, resolution, state.ratio)
-          set({ resolution, ...(pair ? { width: pair[0], height: pair[1] } : {}) })
-        }
-        const setRatio = (ratio) => {
-          const pair = pixelsFor(spec, state.resolution, ratio)
-          set({ ratio, ...(pair ? { width: pair[0], height: pair[1] } : {}) })
-        }
-        return h(
-          'div',
-          { class: 'pform k-flat' },
-          h(ModelRow, {
-            caps,
-            served,
-            model: state.model,
-            kind: 'video',
-            onChange: (model) => setState((current) => resetForModel(model, current, caps)),
-          }),
-          spec.resolutions
-            ? h(ResolutionRow, { spec, state, onChange: setResolution })
-            : h(
-                Row,
-                { label: '尺寸' },
-                h(SizeGrid, {
-                  label: '尺寸',
-                  sizes: spec.sizes,
-                  count: spec.sizes.length,
-                  value: state,
-                  onChange: (width, height) => set({ width, height }),
-                }),
-              ),
-          spec.ratios ? h(RatioRow, { spec, state, onChange: setRatio }) : null,
-          h(DurationRow, { spec, state, onChange: (duration) => set({ duration }) }),
-          h(
-            Row,
-            { label: '数量', className: 'k-group' },
-            h(Pills, {
-              label: '数量',
-              dense: true,
-              value: state.count,
-              options: range(spec.count.min, spec.count.max).map((n) => ({ value: n, label: String(n) })),
-              onChange: (count) => set({ count }),
-            }),
-            h(Value, null, '条'),
-          ),
-          ...AdvancedRows({ spec, state, set, adv, setAdv }),
-          h(ParamPreview, { kind: 'video', state }),
-        )
-      }
-
-      // ------------------------------------------------------------- result side
-
-      function phaseText(task) {
-        if (task.kind === 'film') return task.phase === 'downloading' ? '收尾中' : '合成中'
-        if (task.phase === 'queued') return '排队中'
-        if (task.phase === 'downloading') return '下载中'
-        return '生成中'
-      }
-
-      function ResultColumn({ title, state, work, error, onRetry, onCancel, kind, selected, onSelect, onOpen, workApi }) {
-        const active = state && ['queued', 'running', 'downloading'].includes(state.phase)
-        const failed = state && ['failed', 'cancelled', 'interrupted'].includes(state.phase)
-
-        return h(
-          'div',
-          { class: 'k-result' },
-          h(
-            'div',
-            { class: 'col-h' },
-            h('span', { class: 't' }, title),
-            h(
-              'span',
-              { class: 'h push' },
-              work
-                ? work.kind === 'film'
-                  ? `刚合成 · ${Math.max(1, Math.round(work.params?.duration ?? 0))} 秒`
-                  : `刚生成 · ${work.kind === 'video' ? '已就绪' : `${(work.files ?? []).filter((f) => f.role === 'main').length} 张`}`
-                : '',
-            ),
-          ),
-          // 结果体的高度是有限的：它只是「刚生成的那一次」，下方要给输入框留位置。
-          // 内容比上限高时在框内滚动，而不是把整页顶长。
-          h(
-            'div',
-            { class: 'k-result-body' },
-            active
-              ? h(
-                  'div',
-                  { class: 'k-progress' },
-                  h(
-                    'div',
-                    { class: 'ln' },
-                    h('span', null, `${phaseText(state)} ${Math.round((state.progress ?? 0) * 100)}%`),
-                    h('span', { class: 'push' }, secondsLeft(state.etaMs)),
-                    h('button', { class: 'btn', type: 'button', onClick: onCancel }, '取消'),
-                  ),
-                  h('div', { class: 'bar' }, h('span', { style: { width: `${Math.round((state.progress ?? 0) * 100)}%` } })),
-                )
-              : failed || error
-                ? h(
-                    'div',
-                    { class: 'k-error' },
-                    h('div', { class: 'm' }, error ?? state?.error ?? '生成失败'),
-                    h(
-                      'div',
-                      { class: 'row' },
-                      h('button', { class: 'btn', type: 'button', onClick: onRetry }, '重试'),
-                    ),
-                  )
-                : work
-                  ? h(ResultWork, { work, kind, selected, onSelect, onOpen, workApi })
-                  : h(
-                      'div',
-                      { class: 'result-empty' },
-                      h(Icon, { name: 'empty', size: 22 }),
-                      h('div', null, kind === 'cut' ? '合成后成片出现在这里' : '生成后出现在这里'),
-                    ),
-          ),
-        )
-      }
-
-      function ResultWork({ work, kind, selected, onSelect, onOpen, workApi }) {
-        if (kind === 'img') {
-          const files = (work.files ?? []).filter((file) => file.role === 'main')
-          const current = files[Math.min(selected, files.length - 1)] ?? files[0]
-          return frag([
-            h(
-              'div',
-              { class: 'imgrid' },
-              files.map((file, index) =>
-                h(
-                  'button',
-                  {
-                    key: file.rel,
-                    class: 'imgpick',
-                    type: 'button',
-                    'aria-selected': String(index === Math.min(selected, files.length - 1)),
-                    title: '点开放大',
-                    onClick: () => {
-                      onSelect(index)
-                      onOpen?.({ work, files, index })
-                    },
-                  },
-                  h('img', { src: file.url, alt: '' }),
-                  h('span', { class: 'k-pick-zoom', 'aria-hidden': 'true' }, h(Icon, { name: 'expand', size: 13 })),
-                  h('span', { class: 'pin' }, `第 ${index + 1} 张`),
-                ),
-              ),
-            ),
-            h(
-              'div',
-              { class: 'outacts' },
-              h(
-                'button',
-                {
-                  class: 'btn next',
-                  type: 'button',
-                  onClick: () =>
-                    workApi.seedBench({
-                      mode: 'vid',
-                      prompt: work.prompt,
-                      firstFrame: { value: work.id, url: work.poster?.url ?? work.files?.[0]?.url ?? '', name: work.prompt },
-                    }),
-                },
-                h(Icon, { name: 'motion', size: 13 }),
-                '用这张做视频',
-              ),
-              h(
-                'button',
-                {
-                  class: 'btn',
-                  type: 'button',
-                  onClick: () => workApi.seedBench({ mode: 'img', prompt: work.prompt, params: { ...work.params } }),
-                },
-                '重新生成',
-              ),
-              current
-                ? h('a', { class: 'btn icon', href: current.downloadUrl, download: true, 'aria-label': '下载' }, h(Icon, { name: 'down' }))
-                : null,
-            ),
-          ])
-        }
-
-        const file = (work.files ?? []).find((entry) => entry.role === 'main')
-        if (!file) return h('div', { class: 'result-empty' }, '文件已不在')
-        const poster = work.poster?.url
-
-        return frag([
-          h(
-            'div',
-            { class: 'frame' },
-            h(
-              'div',
-              { class: 'pic', style: { aspectRatio: `${work.params?.width || 16} / ${work.params?.height || 9}` } },
-              h('video', { src: file.url, poster, controls: true, playsInline: true, preload: 'metadata' }),
-              h(
-                'button',
-                {
-                  class: 'k-pic-open',
-                  type: 'button',
-                  'aria-label': '放大查看',
-                  title: '放大查看',
-                  onClick: () => onOpen?.({ work, files: [file], index: 0 }),
-                },
-                h(Icon, { name: 'expand', size: 13 }),
-              ),
-            ),
-          ),
-          h(
-            'div',
-            { class: 'outacts' },
-            kind === 'cut'
-              ? h(
-                  'button',
-                  { class: 'btn next', type: 'button', onClick: () => workApi.setTab('work') },
-                  h(Icon, { name: 'down', size: 13 }),
-                  '下载成片',
-                )
-              : h(
-                  'button',
-                  { class: 'btn next', type: 'button', onClick: () => workApi.addClip(work) },
-                  h(Icon, { name: 'plus', size: 13 }),
-                  '加入编排',
-                ),
-            h(
-              'button',
-              {
-                class: 'btn',
-                type: 'button',
-                onClick: () => workApi.seedBench({ mode: kind === 'cut' ? 'cut' : 'vid', prompt: work.prompt, params: { ...work.params } }),
-              },
-              kind === 'cut' ? '重新合成' : '再生成一条',
-            ),
-            h('a', { class: 'btn icon', href: file.downloadUrl, download: true, 'aria-label': '下载' }, h(Icon, { name: 'down' })),
-          ),
-        ])
-      }
-
-      function range(min, max) {
-        const out = []
-        for (let value = min; value <= max; value += 1) out.push(value)
-        return out
-      }
-
-      __exports__.makeImageState = makeImageState
-      __exports__.makeVideoState = makeVideoState
-      __exports__.BenchTab = BenchTab
-
-    })
-    __def__("panel/picker.js", function (__req__, __exports__) {
-      /**
-       * Asset picker: choose one of the produced works as a 编排 clip.
-       *
-       * 参考图 / 首帧 / 尾帧 不走这里了（0.2.40）：那三处点下去直接开系统的文件对话框，
-       * 见 `panel/local-file.js`。这里只剩「从作品里再挑一段」——它挑的是已经生成好的
-       * 视频片段，本来就该看见缩略图和时长再决定。
-       */
-      const { h } = __req__('panel/runtime.js')
-      const { Modal, Button, Empty } = __req__('panel/ui.js')
-      const { Thumb } = __req__('panel/cards.js')
-      const { badgeText, dayText } = __req__('panel/data.js')
-
-      function AssetPicker({ title, works, onPick, onClose }) {
-        return h(
-          Modal,
-          {
-            title,
-            onClose,
-            footer: [h(Button, { key: 'close', onClick: onClose }, '取消')],
-          },
-          works.length
-            ? works.map((work) =>
-                h(
-                  'button',
-                  {
-                    key: work.id,
-                    class: 'k-pick',
-                    type: 'button',
-                    onClick: () => onPick(work),
-                  },
-                  h(Thumb, { work, className: 'th' }),
-                  h('div', { class: 'nm' }, work.prompt || '（无提示词）'),
-                  h('div', { class: 'dd' }, `${badgeText(work)} · ${dayText(work.createdAt)}`),
-                ),
-              )
-            : h('div', { style: { gridColumn: '1 / -1' } }, h(Empty, { icon: 'empty', title: '没有可选的素材', hint: '先在工作台生成一个' })),
-        )
-      }
-
-      __exports__.AssetPicker = AssetPicker
-
-    })
-    __def__("panel/local-file.js", function (__req__, __exports__) {
-      /**
-       * 本机文件：点一下就开操作系统的文件对话框。
-       *
-       * 0.2.40：参考图 / 首帧 / 尾帧不再先弹一个「作品网格」再让用户去角落找「本机文件」
-       * ——直接在系统对话框里挑，和任何桌面软件一样。面板拿到的仍是 data URL：它跟着
-       * JSON 请求走，服务端不需要另开上传端点；`LOCAL_LIMIT_MB` 挡住那种顺手选了 40 MB
-       * 原片、再被网关拒掉的情况。
-       *
-       * 用隐藏的 `<input type="file">` 而不是 DSH 的某个服务：宿主没有把「系统文件对话框」
-       * 暴露给插件，而 file input 就是浏览器里唯一能调起它的东西（Electron 里弹的也是
-       * Windows 自己的打开对话框）。
-       */
-
-      const LOCAL_LIMIT_MB = 10
-      const LOCAL_LIMIT_BYTES = LOCAL_LIMIT_MB * 1024 * 1024
-
-      /** File → data URL；读不出来返回空串，由调用方给一句人话。 */
-      function readAsDataUrl(file) {
-        return new Promise((resolve) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(String(reader.result ?? ''))
-          reader.onerror = () => resolve('')
-          reader.readAsDataURL(file)
-        })
-      }
-
-      /**
-       * 选一张本机图片。
-       *
-       * resolve 三种结果：
-       *   null                  —— 用户取消了（什么都不该发生）
-       *   { error }             —— 选是选了，但这张用不了（太大 / 读不出来）
-       *   { asset: { value, url, name } } —— 成功；value 直接进请求体
-       */
-      function pickLocalImage({ accept = 'image/*' } = {}) {
-        return new Promise((resolve) => {
-          let settled = false
-          const input = document.createElement('input')
-          const finish = (value) => {
-            if (settled) return
-            settled = true
-            input.remove()
-            resolve(value)
-          }
-
-          input.type = 'file'
-          input.accept = accept
-          input.setAttribute('aria-hidden', 'true')
-          // 不 display:none：个别内核不给隐藏的 input 弹对话框。挪到视口外，尺寸压到 1px。
-          input.style.cssText = 'position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none'
-
-          input.addEventListener('change', async () => {
-            const file = input.files?.[0]
-            if (!file) return finish(null)
-            if (file.size > LOCAL_LIMIT_BYTES) {
-              const mb = (file.size / 1024 / 1024).toFixed(1)
-              return finish({ error: `${file.name} 是 ${mb} MB，超过 ${LOCAL_LIMIT_MB} MB 上限；请先压缩或裁切后再选` })
-            }
-            const dataUrl = await readAsDataUrl(file)
-            if (!dataUrl) return finish({ error: `读取 ${file.name} 失败，换一张试试` })
-            finish({ asset: { value: dataUrl, url: dataUrl, name: file.name } })
-          })
-
-          // Chromium 在「取消」时发 cancel；更老的内核不发，靠 change 永远不触发来兜底，
-          // input 留在 DOM 里也无害（同一时刻只会有一个）。
-          input.addEventListener('cancel', () => finish(null))
-
-          document.body.appendChild(input)
-          input.click()
-        })
-      }
-
-      __exports__.pickLocalImage = pickLocalImage
-      __exports__.LOCAL_LIMIT_MB = LOCAL_LIMIT_MB
-
-    })
-    __def__("panel/cut.js", function (__req__, __exports__) {
-      /**
-       * 编排 — clips, per-clip trim, transition, per-clip subtitles, sound, export size.
-       *
-       * Subtitle text is typed per clip, one row per clip, numbered like the clips and
-       * never folded: an empty row means that segment carries no subtitle (UI-SPEC §2,
-       * DEV-SPEC M8). Trim works the same way — one row per clip, blank means "use the
-       * whole clip", and each value is seconds inside that clip.
-       */
-      const { h, frag } = __req__('panel/runtime.js')
-      const { Icon, Pills, Row, SectionHead, Value } = __req__('panel/ui.js')
-      const { Thumb } = __req__('panel/cards.js')
-      const { durationText, sizeText } = __req__('panel/data.js')
-
-      const EXPORT_SIZES = [
-        { value: 'source', label: '跟原片' },
-        { value: '1920x1080', label: '1920×1080' },
-        { value: '1280x720', label: '1280×720' },
-      ]
-
-      /** A clip's own length in seconds (0 when the store has no probe yet). */
-      function clipSeconds(clip) {
-        return Number(clip.durationSec ?? clip.params?.duration ?? 0) || 0
-      }
-
-      /** `{ start, end }` with `null` meaning "not set". */
-      function trimOf(clip) {
-        const start = clip.in === null || clip.in === undefined || clip.in === '' ? null : Number(clip.in)
-        const end = clip.out === null || clip.out === undefined || clip.out === '' ? null : Number(clip.out)
-        return {
-          start: Number.isFinite(start) ? start : null,
-          end: Number.isFinite(end) ? end : null,
-        }
-      }
-
-      /**
-       * Why a trim is unusable, or an empty string. The same rule the service applies
-       * (out must be after in, inside the clip), caught here so 合成 can be disabled
-       * instead of failing after a long ffmpeg run.
-       */
-      function trimProblem(clip) {
-        const { start, end } = trimOf(clip)
-        const total = clipSeconds(clip)
-        if (start !== null && start < 0) return '起点不能是负数'
-        if (start !== null && end !== null && end <= start) return '终点必须大于起点'
-        if (end !== null && total && end > total + 0.05) return `终点超过片段长度（${total.toFixed(1)} 秒）`
-        if (start !== null && total && start >= total) return `起点超过片段长度（${total.toFixed(1)} 秒）`
-        return ''
-      }
-
-      function CutPanel({ state, setState, onSubmit, busy, onPickClip }) {
-        const set = (patch) => setState((current) => ({ ...current, ...patch }))
-        const clips = state.clips
-        const fade = state.transition === 'fade'
-        const subs = state.subtitle
-        const problems = clips.map(trimProblem)
-        const anyProblem = problems.some(Boolean)
-
-        const setText = (id, text) =>
-          setState((current) => ({
-            ...current,
-            subtitle: { ...current.subtitle, texts: { ...current.subtitle.texts, [id]: text } },
-          }))
-
-        const setTrim = (id, field, raw) =>
-          setState((current) => ({
-            ...current,
-            clips: current.clips.map((clip) => {
-              if (clip.id !== id) return clip
-              const value = raw === '' ? null : Math.max(0, Number(raw))
-              return { ...clip, [field]: Number.isFinite(value) ? value : null }
-            }),
-          }))
-
-        const removeClip = (id) =>
-          setState((current) => ({
-            ...current,
-            clips: current.clips.filter((clip) => clip.id !== id),
-            subtitle: { ...current.subtitle, texts: Object.fromEntries(Object.entries(current.subtitle.texts).filter(([key]) => key !== id)) },
-          }))
-
-        return h(
-          'div',
-          { class: 'pform' },
-          h(SectionHead, { style: { marginTop: 0 } }, '片段'),
-          h(
-            'div',
-            { class: 'cliplist' },
-            clips.length
-              ? clips.map((clip, index) =>
-                  h(
-                    'div',
-                    { class: 'clip', key: clip.id },
-                    h('span', { class: 'num' }, String(index + 1).padStart(2, '0')),
-                    h(Thumb, { work: clip, className: 'pic' }),
-                    h(
-                      'div',
-                      { class: 'cn' },
-                      h('span', { class: 'tt', title: clip.prompt }, clip.prompt || '（无提示词）'),
-                      h(
-                        'span',
-                        { class: 'dd' },
-                        [durationText(clip.durationSec ?? clip.params?.duration), sizeText(clip.params?.width, clip.params?.height)]
-                          .filter(Boolean)
-                          .join(' · '),
-                      ),
-                    ),
-                    h(
-                      'button',
-                      {
-                        class: 'x',
-                        type: 'button',
-                        'aria-label': `移出第 ${index + 1} 段`,
-                        onClick: () => removeClip(clip.id),
-                      },
-                      '×',
-                    ),
-                  ),
-                )
-              : h('div', { class: 'hint' }, '还没有片段'),
-          ),
-          h(
-            'button',
-            { class: 'addrow', type: 'button', onClick: onPickClip },
-            h(Icon, { name: 'plus', size: 14 }),
-            '从「作品」里再挑一段',
-          ),
-          h(SectionHead, null, '裁剪'),
-          clips.length
-            ? clips.map((clip, index) =>
-                h(
-                  Row,
-                  { key: clip.id, label: String(index + 1).padStart(2, '0') },
-                  h(
-                    'div',
-                    { style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } },
-                    h('input', {
-                      class: 'inp',
-                      type: 'number',
-                      min: 0,
-                      step: 0.1,
-                      style: { width: '84px' },
-                      value: trimOf(clip).start ?? '',
-                      placeholder: '0.0',
-                      'aria-label': `第 ${index + 1} 段起点（秒）`,
-                      onChange: (event) => setTrim(clip.id, 'in', event.target.value),
-                    }),
-                    h('span', { class: 'mini' }, '→'),
-                    h('input', {
-                      class: 'inp',
-                      type: 'number',
-                      min: 0,
-                      step: 0.1,
-                      style: { width: '84px' },
-                      value: trimOf(clip).end ?? '',
-                      placeholder: clipSeconds(clip) ? clipSeconds(clip).toFixed(1) : '结尾',
-                      'aria-label': `第 ${index + 1} 段终点（秒）`,
-                      onChange: (event) => setTrim(clip.id, 'out', event.target.value),
-                    }),
-                    h('span', { class: 'mini' }, clipSeconds(clip) ? `共 ${clipSeconds(clip).toFixed(1)} 秒` : '长度未知'),
-                    problems[index] ? h('span', { class: 'mini', style: { color: 'var(--danger, #cf222e)' } }, problems[index]) : null,
-                  ),
-                ),
-              )
-            : h(Row, { label: '—' }, h(Value, null, '先挑片段')),
-          h(SectionHead, null, '接缝'),
-          h(
-            Row,
-            { label: '过渡' },
-            h(Pills, {
-              label: '过渡',
-              value: state.transition,
-              options: [
-                { value: 'cut', label: '直接切' },
-                { value: 'fade', label: '淡入淡出' },
-              ],
-              onChange: (transition) => set({ transition }),
-            }),
-          ),
-          h(
-            Row,
-            { label: '过渡时长', off: !fade },
-            h(Pills, {
-              label: '过渡时长',
-              value: state.transitionSec,
-              disabled: !fade,
-              options: [
-                { value: 0.3, label: '0.3 秒' },
-                { value: 0.5, label: '0.5 秒' },
-                { value: 1, label: '1 秒' },
-              ],
-              onChange: (transitionSec) => set({ transitionSec }),
-            }),
-          ),
-          h(SectionHead, null, '字幕'),
-          h(
-            Row,
-            { label: '字幕' },
-            h(Pills, {
-              label: '字幕',
-              value: subs.enabled,
-              options: [
-                { value: false, label: '不加' },
-                { value: true, label: '加' },
-              ],
-              onChange: (enabled) => setState((current) => ({ ...current, subtitle: { ...current.subtitle, enabled } })),
-            }),
-          ),
-          h(
-            Row,
-            { label: '字号', off: !subs.enabled },
-            h(Pills, {
-              label: '字号',
-              value: subs.fontSize,
-              disabled: !subs.enabled,
-              options: [
-                { value: 'small', label: '小' },
-                { value: 'medium', label: '中' },
-                { value: 'large', label: '大' },
-              ],
-              onChange: (fontSize) => setState((current) => ({ ...current, subtitle: { ...current.subtitle, fontSize } })),
-            }),
-          ),
-          clips.length
-            ? clips.map((clip, index) =>
-                h(
-                  Row,
-                  { key: clip.id, label: String(index + 1).padStart(2, '0'), off: !subs.enabled },
-                  h('input', {
-                    class: 'inp',
-                    value: subs.texts[clip.id] ?? '',
-                    placeholder: '这一段不写字幕',
-                    'aria-label': `第 ${index + 1} 段字幕`,
-                    disabled: !subs.enabled,
-                    onChange: (event) => setText(clip.id, event.target.value),
-                  }),
-                ),
-              )
-            : h(Row, { label: '—' }, h(Value, null, '先挑片段')),
-          h(SectionHead, null, '声音'),
-          h(Row, { label: '配乐' }, h(Value, null, '无')),
-          h(
-            Row,
-            { label: '原声' },
-            h(Pills, {
-              label: '原声',
-              value: state.audio.keepOriginal,
-              options: [
-                { value: true, label: '保留' },
-                { value: false, label: '静音' },
-              ],
-              onChange: (keepOriginal) => setState((current) => ({ ...current, audio: { ...current.audio, keepOriginal } })),
-            }),
-          ),
-          h(SectionHead, null, '导出'),
-          h(
-            Row,
-            { label: '尺寸' },
-            h(
-              'div',
-              { class: 'sizes c3', role: 'group', 'aria-label': '导出尺寸' },
-              EXPORT_SIZES.map((option) =>
-                h(
-                  'button',
-                  {
-                    key: option.value,
-                    type: 'button',
-                    'aria-pressed': String(state.size === option.value),
-                    onClick: () => set({ size: option.value }),
-                  },
-                  option.label,
-                ),
-              ),
-            ),
-          ),
-          anyProblem
-            ? h(
-                Row,
-                { label: '检查' },
-                h('span', { class: 'hint', style: { color: 'var(--danger, #cf222e)' } }, '裁剪时间有误，先改上面的起点/终点'),
-              )
-            : null,
-          h(
-            'button',
-            {
-              class: 'btn primary gen',
-              type: 'button',
-              // 一段也能按：单段走的是「剪一条视频」（裁掉头尾、配乐、字幕、换尺寸），
-              // 不是拼接，所以没有「至少两段」这条门槛。
-              disabled: busy || clips.length < 1 || anyProblem,
-              onClick: onSubmit,
-            },
-            h(Icon, { name: 'stack' }),
-            // 一段是「剪」，多段才是「合成」：同一个按钮，两种说法，免得用户以为非要两段。
-            busy
-              ? clips.length > 1
-                ? '合成中…'
-                : '处理中…'
-              : clips.length > 1
-                ? '合成成片'
-                : '剪这条视频',
-          ),
-        )
-      }
-
-      __exports__.trimOf = trimOf
-      __exports__.trimProblem = trimProblem
-      __exports__.CutPanel = CutPanel
-
-    })
-    __def__("panel/ideas.js", function (__req__, __exports__) {
-      /**
-       * 灵感 — the built-in prompt fragments (lib/ideas.json).
-       * Chips filter by category, search matches title and body, 用这句 appends the
-       * body to the workbench prompt and offers one-step undo.
-       */
-      const { h, frag, useState, useEffect, useRef } = __req__('panel/runtime.js')
-      const { Icon, Empty } = __req__('panel/ui.js')
-
-      const CATEGORIES = [
-        { value: '', label: '全部' },
-        { value: 'camera', label: '镜头怎么走' },
-        { value: 'shot', label: '拍多远' },
-        { value: 'tempo', label: '快慢' },
-        { value: 'style', label: '风格' },
-      ]
-
-      const CATEGORY_NAME = { camera: '镜头怎么走', shot: '拍多远', tempo: '快慢', style: '风格' }
+      const CATEGORY_LABEL = { camera: '镜头', shot: '景别', tempo: '节奏', style: '风格' }
+      const IDEA_CATEGORIES = [{ value: '', label: '全部' }, { value: 'camera', label: '镜头' }, { value: 'shot', label: '景别' }, { value: 'tempo', label: '节奏' }, { value: 'style', label: '风格' }]
 
       function IdeasTab({ ws }) {
         const [category, setCategory] = useState('')
         const [query, setQuery] = useState('')
-        const [undo, setUndo] = useState(null)
-        const timer = useRef(null)
-
-        useEffect(() => () => timer.current && clearTimeout(timer.current), [])
-
         const ideas = ws.ideas ?? []
-        const counts = ideas.reduce((acc, idea) => {
-          acc[idea.category] = (acc[idea.category] ?? 0) + 1
-          return acc
-        }, {})
-
         const needle = query.trim().toLowerCase()
-        const visible = ideas.filter((idea) => {
-          if (category && idea.category !== category) return false
-          if (!needle) return true
-          return `${idea.title} ${idea.body}`.toLowerCase().includes(needle)
-        })
+        const visible = ideas.filter((idea) => (!category || idea.category === category) && (!needle || `${idea.title} ${idea.body}`.toLowerCase().includes(needle)))
 
-        const use = (idea) => {
-          const mode = idea.bestFor === 'image' ? 'img' : 'vid'
-          ws.seedBench({ mode, appendText: idea.body })
-          setUndo({ title: idea.title, body: idea.body })
-          if (timer.current) clearTimeout(timer.current)
-          timer.current = setTimeout(() => setUndo(null), 6000)
-        }
-
-        const undoLast = () => {
-          if (!undo) return
-          ws.seedBench({ mode: undefined, removeText: undo.body })
-          setUndo(null)
-          if (timer.current) clearTimeout(timer.current)
-        }
-
-        return frag([
-          h(
-            'div',
-            { class: 'filterbar' },
-            CATEGORIES.map((entry) => {
-              const count = entry.value ? counts[entry.value] ?? 0 : ideas.length
-              return h(
-                'button',
-                {
-                  key: entry.value || 'all',
-                  class: 'chip',
-                  type: 'button',
-                  'aria-pressed': String(category === entry.value),
-                  onClick: () => setCategory(entry.value),
-                },
-                `${entry.label} ${count}`,
-              )
-            }),
-            h('span', { class: 'push' }),
-            h(
-              'label',
-              { class: 'search' },
-              h(Icon, { name: 'search' }),
-              h('input', {
-                value: query,
-                placeholder: '搜关键词',
-                'aria-label': '搜关键词',
-                onChange: (event) => setQuery(event.target.value),
-              }),
-            ),
-          ),
-          undo
-            ? h(
-                'div',
-                { class: 'k-undo', role: 'status' },
-                h('span', null, `已把「${undo.title}」加进提示词`),
-                h(
-                  'button',
-                  { class: 'btn', type: 'button', onClick: undoLast },
-                  '撤销',
-                ),
-              )
-            : null,
+        return h('div', { className: 'page ideas-page' },
+          h('header', { className: 'page-head' }, h('div', null, h('h1', null, '灵感'), h('p', null, '现成的镜头、节奏与风格片段，挑一句放进提示词，再按你的想法修改。'))),
+          h('div', { className: 'toolbar' },
+            h(Pills, { label: '灵感分类', value: category, compact: true, options: IDEA_CATEGORIES.map((entry) => ({ ...entry, label: `${entry.label}${entry.value ? ` ${ideas.filter((idea) => idea.category === entry.value).length}` : ''}` })), onChange: setCategory }),
+            h('span', { className: 'push' }),
+            h(SearchInput, { value: query, onChange: setQuery, placeholder: '搜索关键词', label: '搜索灵感' })),
           visible.length
-            ? h(
-                'div',
-                { class: 'inp-grid' },
-                visible.map((idea) =>
-                  h(
-                    'article',
-                    { class: 'idea', key: idea.id },
-                    h('div', { class: 'k' }, idea.title),
-                    h('div', { class: 'v' }, idea.body),
-                    h(
-                      'div',
-                      { class: 'f' },
-                      `${CATEGORY_NAME[idea.category] ?? idea.category} · ${idea.duration ? `${idea.duration} 秒` : '通用'}`,
-                      h('button', { type: 'button', onClick: () => use(idea) }, '用这句'),
-                    ),
-                  ),
-                ),
-              )
-            : h(Empty, { icon: 'star', title: '没有匹配的灵感', hint: '换个关键词或分类' }),
-        ])
+            ? h('div', { className: 'idea-grid' }, visible.map((idea) => h('article', { key: idea.id, className: 'idea-card' },
+                h('div', { className: 'idea-head' }, h('h2', null, idea.title), h('span', { className: 'idea-meta' }, [CATEGORY_LABEL[idea.category] ?? idea.category, idea.bestFor === 'image' ? '图片' : '视频'].filter(Boolean).join(' · '))),
+                h('p', null, idea.body),
+                h('div', { className: 'idea-foot' }, h(Button, { variant: 'primary', icon: 'spark', onClick: () => ws.seedBench({ mode: idea.bestFor === 'image' ? 'img' : 'vid', appendText: idea.body }) }, '放进工作台')))))
+            : h(EmptyState, { icon: 'bulb', title: '没有匹配的灵感', hint: '换个关键词或分类再试。', action: h(Button, { onClick: () => { setCategory(''); setQuery('') } }, '清除筛选') }),
+        )
       }
 
-      __exports__.IdeasTab = IdeasTab
-
-    })
-    __def__("panel/favorites.js", function (__req__, __exports__) {
-      /**
-       * 收藏 — folders on the left, the stored clips / prompt works on the right.
-       * Read-only per UI-SPEC §1: a favorite never edits the work, it just links back
-       * to it (播放 / 加入编排 / 用这张做视频).
-       */
-      const { h, frag, useState, useEffect } = __req__('panel/runtime.js')
-      const { Icon, Empty, Button } = __req__('panel/ui.js')
-      const { WorkCard } = __req__('panel/cards.js')
-      const { PreviewPortal } = __req__('panel/overlay.js')
-
       function FavoritesTab({ ws }) {
-        const client = ws.api
+        const [kind, setKind] = useState('')
         const [folder, setFolder] = useState('')
-        const [kind, setKind] = useState('video')
-        const [playing, setPlaying] = useState(null)
-        const [newFolder, setNewFolder] = useState(null)
         const [items, setItems] = useState([])
         const [folders, setFolders] = useState([])
         const [loading, setLoading] = useState(true)
+        const [playing, setPlaying] = useState(null)
+        const [adding, setAdding] = useState(false)
+        const [newName, setNewName] = useState('')
+        const [error, setError] = useState('')
+        const [notice, setNotice] = useState('')
+        const [regen, setRegen] = useState(null)
 
-        const load = async (nextKind = kind) => {
+        const reload = async (nextKind = kind) => {
           setLoading(true)
+          setError('')
           try {
-            const body = await client.favorites({ kind: nextKind })
+            const body = await ws.api.favorites({ kind: nextKind })
             setItems(body.items ?? [])
             setFolders(body.folders ?? [])
-          } catch {
+          } catch (failure) {
+            setError(String(failure?.message ?? failure))
             setItems([])
           } finally {
             setLoading(false)
           }
         }
 
-        useEffect(() => {
-          load(kind)
-        }, [kind])
+        useEffect(() => { reload(kind) }, [kind, ws.favTick])
 
-        const visible = items.filter((work) => {
-          if (!folder) return true
-          if (folder === '__none') return !work.folder
-          return work.folder === folder
-        })
-
-        const createFolder = async (name) => {
-          const value = String(name ?? '').trim()
-          if (!value) {
-            setNewFolder(null)
-            return
+        const visible = items.filter((work) => !folder || (folder === '__none' ? !work.folder : work.folder === folder))
+        const addFolder = async () => {
+          const name = newName.trim()
+          if (!name) { setAdding(false); return }
+          try {
+            await ws.api.createFolder(name)
+            setNewName('')
+            setAdding(false)
+            await reload()
+          } catch (failure) {
+            setError(String(failure?.message ?? failure))
           }
-          await client.createFolder(value)
-          setNewFolder(null)
-          load()
         }
+        const favorite = (work) => ws.toggleFavorite(work).catch((failure) => setError(String(failure?.message ?? failure)))
+        const makeVideo = (work) => ws.seedBench({ mode: 'vid', prompt: work.prompt, firstFrame: { value: work.id, url: posterUrl(work), name: work.prompt } })
 
-        const folderButton = (label, value, iconName, current) =>
-          h(
-            'button',
-            {
-              key: value || 'all',
-              type: 'button',
-              'aria-current': String(current === value),
-              onClick: () => setFolder(value),
-            },
-            h(Icon, { name: iconName }),
-            label,
-          )
-
-        return frag([
-          h(
-            'div',
-            { class: 'fav' },
-            h(
-              'div',
-              { class: 'folders' },
-              folderButton('全部', '', 'star', folder),
-              folders
-                .filter((name) => name !== '未分组')
-                .map((name) => folderButton(name, name, 'folder', folder)),
-              folderButton('未分组', '__none', 'folder', folder),
-              newFolder === null
-                ? h(
-                    'button',
-                    { type: 'button', onClick: () => setNewFolder('') },
-                    h(Icon, { name: 'plus' }),
-                    '新建文件夹',
-                  )
-                : h(
-                    'div',
-                    { class: 'k-newfolder' },
-                    h('input', {
-                      class: 'inp',
-                      autoFocus: true,
-                      placeholder: '文件夹名',
-                      'aria-label': '文件夹名',
-                      value: newFolder,
-                      onChange: (event) => setNewFolder(event.target.value),
-                      onKeyDown: (event) => {
-                        if (event.key === 'Enter') createFolder(newFolder)
-                        if (event.key === 'Escape') setNewFolder(null)
-                      },
-                    }),
-                    h('button', { class: 'btn', type: 'button', onClick: () => createFolder(newFolder) }, '建'),
-                  ),
-            ),
-            h(
-              'div',
-              null,
-              h(
-                'div',
-                { class: 'row', style: { marginBottom: '10px' } },
-                h(
-                  'div',
-                  { class: 'seg', role: 'group', 'aria-label': '类型' },
-                  [
-                    { value: 'video', label: '视频' },
-                    { value: 'prompt', label: '提示词' },
-                  ].map((entry) =>
-                    h(
-                      'button',
-                      {
-                        key: entry.value,
-                        type: 'button',
-                        'aria-pressed': String(kind === entry.value),
-                        onClick: () => setKind(entry.value),
-                      },
-                      entry.label,
-                    ),
-                  ),
-                ),
-              ),
-              loading
-                ? h('div', { class: 'hint' }, '读取中…')
-                : visible.length === 0
-                  ? h(Empty, {
-                      icon: 'star',
-                      title: '这个文件夹还没有收藏',
-                      hint: folder === '__none' ? '在作品卡片上点星标即可收藏' : '',
-                      action: h(Button, { class: 'btn', onClick: () => ws.setTab('work') }, '去作品'),
-                    })
-                  : h(
-                      'div',
-                      { class: 'grid' },
-                      visible.map((work) =>
-                        h(WorkCard, {
-                          key: work.id,
-                          work,
-                          onPlay: setPlaying,
-                          onOpen: setPlaying,
-                          onAddClip: ws.addClip,
-                          onMakeVideo: (target) =>
-                            ws.seedBench({ mode: 'vid', prompt: target.prompt, firstFrame: target.id }),
-                          onRegen: (target) =>
-                            ws.seedBench({
-                              mode: target.kind === 'image' ? 'img' : 'vid',
-                              prompt: target.prompt,
-                              params: { ...target.params },
-                            }),
-                          onFavorite: (target) => {
-                            ws.toggleFavorite(target)
-                            load()
-                          },
-                        }),
-                      ),
-                    ),
-            ),
-          ),
+        return h('div', { className: 'page favorites-page' },
+          h('header', { className: 'page-head' }, h('div', null, h('h1', null, '收藏'), h('p', null, '按文件夹整理要复用的视频和图片。收藏只做标记，不会移动或复制文件。'))),
+          h('div', { className: 'fav-layout' },
+            h('aside', { className: 'folder-list', 'aria-label': '收藏文件夹' },
+              h('button', { type: 'button', className: 'folder-item', 'aria-pressed': String(folder === ''), onClick: () => setFolder('') }, h(Icon, { name: 'star', size: 15 }), '全部'),
+              folders.filter((name) => name !== '未分组').map((name) => h('button', { key: name, type: 'button', className: 'folder-item', 'aria-pressed': String(folder === name), onClick: () => setFolder(name) }, h(Icon, { name: 'folder', size: 15 }), name)),
+              h('button', { type: 'button', className: 'folder-item', 'aria-pressed': String(folder === '__none'), onClick: () => setFolder('__none') }, h(Icon, { name: 'folder', size: 15 }), '未分组'),
+              adding
+                ? h('div', { className: 'folder-new' }, h(Input, { label: '文件夹名', value: newName, placeholder: '文件夹名', autoFocus: true, onChange: setNewName, onKeyDown: (event) => { if (event.key === 'Enter') addFolder(); if (event.key === 'Escape') { setAdding(false); setNewName('') } } }), h(Button, { variant: 'primary', onClick: addFolder }, '创建'))
+                : h(Button, { variant: 'quiet', icon: 'plus', className: 'folder-add', onClick: () => setAdding(true) }, '新建文件夹')),
+            h('div', { className: 'fav-content' },
+              h('div', { className: 'toolbar' }, h(Pills, { label: '收藏类型', value: kind, compact: true, options: [{ value: '', label: '全部' }, { value: 'video', label: '视频' }, { value: 'prompt', label: '图片' }], onChange: setKind })),
+              error ? h(Notice, { tone: 'error' }, error) : null,
+              notice ? h(Notice, { tone: 'success' }, notice) : null,
+              loading ? h('div', { className: 'list-foot' }, h(Spinner, { label: '读取收藏' }), '正在读取…')
+                : visible.length
+                  ? h('div', { className: 'work-grid' }, visible.map((work) => h(WorkCard, {
+                      key: work.id, work, onPlay: setPlaying, onOpen: setPlaying, onAddClip: ws.addClip, onMakeVideo: makeVideo, onRegen: (work) => { setNotice(''); setRegen(work) }, onFavorite: favorite,
+                    })))
+                  : h(EmptyState, { icon: 'star', title: folder ? '这个文件夹还没有收藏' : '还没有收藏', hint: '在作品卡片上点星标，就能把它收进这里。', action: h(Button, { onClick: () => ws.setTab('work') }, '去作品') }))),
           playing ? h(PreviewPortal, { work: playing, onClose: () => setPlaying(null) }) : null,
-        ])
+          regen ? h(RegenerateDialog, {
+            key: regen.id, work: regen, caps: ws.caps?.models ?? {}, onClose: () => setRegen(null),
+            onSubmit: async (work, prompt) => {
+              await ws.generate(regeneratePayload(work, prompt))
+              setNotice('已提交重新生成任务，完成后会出现在作品里。')
+            },
+          }) : null,
+        )
       }
 
+      function AssetPicker({ works, onPick, onClose }) {
+        return h(Modal, { title: '添加片段', onClose, className: 'sheet-picker', footer: h(Button, { onClick: onClose }, '关闭') },
+          works.length
+            ? h('div', { className: 'pick-grid' }, works.map((work) => h('button', { key: work.id, type: 'button', className: 'pick-item', onClick: () => onPick(work) },
+                h(Thumb, { work }), h('span', { className: 'pick-title' }, work.prompt || '无提示词'), h('span', { className: 'pick-meta' }, `${durationText(work.durationSec ?? work.params?.duration) || '长度未知'} · ${dayText(work.createdAt)}`))))
+            : h(EmptyState, { icon: 'film', title: '还没有可用片段', hint: '先在工作台生成一段视频。' }))
+      }
+
+      __exports__.Thumb = Thumb
+      __exports__.WorkCard = WorkCard
+      __exports__.WorksTab = WorksTab
+      __exports__.IdeasTab = IdeasTab
       __exports__.FavoritesTab = FavoritesTab
+      __exports__.AssetPicker = AssetPicker
 
     })
-    __def__("panel/settings-tab.js", function (__req__, __exports__) {
-      /**
-       * 设置 tab: fetches, then mounts the shared `SettingsForm`.
-       * The same component renders on the plugin page's row, so both surfaces can
-       * never drift (DEV-SPEC M13).
-       *
-       * 0.2.59: 页头右上角不再显示版本号。更新入口只有标题栏左侧那颗胶囊；
-       * 设置页只负责设置本身，不重复报版本。
-       */
-      const { h, frag, useState, useEffect, api } = __req__('panel/runtime.js')
-      const { SettingsForm } = __req__('panel/settings.js')
+    __def__("panel/regenerate.js", function (__req__, __exports__) {
+      // Regenerate an existing image or video: review the prompt, optionally edit it, then submit.
+      const { h, useEffect, useRef, useState } = __req__('panel/runtime.js')
+      const { Button, Icon, Modal, Spinner } = __req__('panel/ui.js')
+      const { sizeText } = __req__('panel/data.js')
 
-      function SettingsTab({ ws }) {
-        const client = api()
+      function regeneratePayload(work, prompt = work?.prompt ?? '') {
+        if (!work || (work.kind !== 'image' && work.kind !== 'video')) return null
+        const p = work.params ?? {}
+        const base = {
+          kind: work.kind, model: work.model, prompt: String(prompt).trim(), count: p.count ?? 1,
+          watermark: p.watermark === true, source: 'bench',
+          ...(Number(p.width) > 0 && Number(p.height) > 0 ? { width: Number(p.width), height: Number(p.height) } : {}),
+          ...(p.seed !== undefined && p.seed !== null && p.seed !== '' ? { seed: p.seed } : {}),
+        }
+        if (work.kind === 'image') return { ...base, format: p.format ?? 'png', refs: [] }
+        return {
+          ...base,
+          ...(p.resolution ? { resolution: p.resolution } : {}),
+          ...(p.ratio ? { ratio: p.ratio } : {}),
+          ...(p.duration ? { duration: Number(p.duration) } : {}),
+        }
+      }
+
+      function regenerateSummary(work, caps = {}) {
+        const p = work?.params ?? {}
+        const model = caps?.models?.[work?.model] ?? caps?.[work?.model]
+        const parts = [model?.label ?? work?.model ?? (work?.kind === 'video' ? '视频' : '图片')]
+        if (work?.kind === 'video') {
+          if (p.resolution) parts.push(p.resolution)
+          if (p.ratio) parts.push(p.ratio)
+          if (!p.resolution && !p.ratio && p.width && p.height) parts.push(sizeText(p.width, p.height))
+          if (p.duration) parts.push(`${p.duration} 秒`)
+          parts.push(`${Number(p.count) || 1} 条`)
+        } else {
+          if (p.width && p.height) parts.push(sizeText(p.width, p.height))
+          if (p.format) parts.push(String(p.format).toUpperCase())
+          parts.push(`${Number(p.count) || 1} 张`)
+        }
+        return parts.join(' · ')
+      }
+
+      function RegenerateDialog({ work, caps, onSubmit, onClose }) {
+        const [prompt, setPrompt] = useState(work?.prompt ?? '')
+        const [need, setNeed] = useState(false)
+        const [busy, setBusy] = useState(false)
+        const [error, setError] = useState('')
+        const input = useRef(null)
+        useEffect(() => {
+          const node = input.current
+          if (!node) return
+          node.focus()
+          node.setSelectionRange?.(node.value.length, node.value.length)
+        }, [])
+
+        const submit = async () => {
+          if (busy) return
+          const text = prompt.trim()
+          if (!text) { setNeed(true); input.current?.focus(); return }
+          setBusy(true)
+          setError('')
+          try {
+            await onSubmit(work, text)
+            onClose()
+          } catch (failure) {
+            setError(String(failure?.message ?? failure))
+            setBusy(false)
+          }
+        }
+        const kind = work.kind === 'video' ? '视频' : '图片'
+        return h(Modal, {
+          title: `重新生成${kind}`, onClose: busy ? () => {} : onClose, className: 'sheet-regenerate',
+          footer: [
+            h(Button, { key: 'cancel', disabled: busy, onClick: onClose }, '取消'),
+            h(Button, { key: 'go', variant: 'primary', disabled: busy, onClick: submit }, busy ? [h(Spinner, { key: 'busy', label: '提交重新生成' }), '提交中…'] : '生成'),
+          ],
+        },
+        h('div', { className: 'regen-context' },
+          h('span', { className: 'regen-icon', 'aria-hidden': 'true' }, h(Icon, { name: work.kind === 'video' ? 'film' : 'image', size: 18 })),
+          h('div', { className: 'regen-context-copy' }, h('span', { className: 'regen-context-label' }, '沿用原设置'), h('strong', null, regenerateSummary(work, caps)))),
+        h('label', { className: 'regen-field' },
+          h('span', { className: 'regen-label' }, '提示词'),
+          h('textarea', {
+            ref: input, className: `regen-prompt${need ? ' invalid' : ''}`, value: prompt, rows: 5,
+            placeholder: '描述你想生成的画面…', 'aria-invalid': need ? 'true' : undefined,
+            onChange: (event) => { setNeed(false); setError(''); setPrompt(event.target.value) },
+            onKeyDown: (event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit() } },
+          })),
+        need ? h('div', { className: 'field-error', role: 'alert' }, '先写一句画面描述。') : null,
+        error ? h('div', { className: 'notice error', role: 'alert' }, error) : null,
+        )
+      }
+
+      __exports__.regeneratePayload = regeneratePayload
+      __exports__.regenerateSummary = regenerateSummary
+      __exports__.RegenerateDialog = RegenerateDialog
+
+    })
+    __def__("panel/settings.js", function (__req__, __exports__) {
+      // One settings implementation for both the panel tab and the DSH plugin config row.
+      const { h, useState, useEffect, useRef } = __req__('panel/runtime.js')
+      const { servedIds } = __req__('panel/data.js')
+      const { Button, Field, Input, Pills, Select, Spinner, Switch } = __req__('panel/ui.js')
+      const { confirmAction } = __req__('panel/overlay.js')
+      const { VersionChip } = __req__('panel/update.js')
+
+      const PROTOCOL = [
+        { value: 'kamente', label: '原厂' },
+        { value: 'openai', label: 'OpenAI' },
+      ]
+
+      function modelOptions(entries, served, current) {
+        const options = (entries ?? [])
+          .filter((entry) => !served || served.includes(entry.id) || entry.id === current)
+          .map((entry) => ({ value: entry.id, label: entry.label ?? entry.id }))
+        return options.length ? options : [{ value: current ?? '', label: current || '暂无可用模型' }]
+      }
+
+      function SettingsForm({
+        value: rawValue = {}, caps = {}, keyState = { configured: false }, ffmpeg = null, outputPath = '',
+        onChange = () => {}, onSave = async () => ({}), onTest = async () => ({ ok: false, message: '' }),
+        onRevealKey = async () => ({ key: '' }), onInstallFfmpeg = async () => ({}), onFfmpegStatus = async () => null,
+        onClearKey = async () => {}, onRefreshCaps = async () => ({}), onRevealOutput = async () => {},
+        onDeleteWorks = async () => ({}), busy = null, dirty = false, compact = false,
+      }) {
+        const value = rawValue ?? {}
+        const [apiKey, setApiKey] = useState('')
+        const [revealed, setRevealed] = useState(null)
+        const [keyFocus, setKeyFocus] = useState(false)
+        const [status, setStatus] = useState(null)
+        const [outputDraft, setOutputDraft] = useState(null)
+        const [deleting, setDeleting] = useState(false)
+        const [ff, setFf] = useState(ffmpeg)
+        const valueRef = useRef(value)
+        valueRef.current = value
+        const update = (patch) => {
+          setStatus(null)
+          onChange(patch)
+        }
+
+        useEffect(() => setFf(ffmpeg), [ffmpeg])
+
+        const protocol = value.protocol === 'openai' ? 'openai' : 'kamente'
+        const table = caps.protocols ?? {}
+        const chosen = table[protocol] ?? {}
+        const live = caps.protocol === protocol
+        const imageOptions = modelOptions(chosen.image, live ? servedIds(caps, 'image') : null, value.imageModel)
+        const videoOptions = modelOptions(chosen.video, live ? servedIds(caps, 'video') : null, value.videoModel)
+        const hasVideo = Boolean((chosen.video ?? []).length)
+        const watermarkSupported = caps.models?.[value.imageModel]?.watermark === true
+
+        const switchProtocol = (next) => {
+          if (next === protocol) return
+          const from = table[protocol] ?? {}
+          const to = table[next] ?? {}
+          const patch = { protocol: next }
+          if (!value.baseURL || (from.baseURL && value.baseURL === from.baseURL)) {
+            if (to.baseURL) patch.baseURL = to.baseURL
+          }
+          const firstImage = to.image?.[0]?.id
+          if (firstImage && firstImage !== value.imageModel) patch.imageModel = firstImage
+          const firstVideo = to.video?.[0]?.id
+          if (!firstVideo) patch.videoModel = ''
+          else if (firstVideo !== value.videoModel) patch.videoModel = firstVideo
+          update(patch)
+        }
+
+        const install = ff?.install ?? null
+        const installing = ['downloading', 'extracting', 'installing'].includes(install?.phase)
+        const pendingUpdate = ff?.update?.pending === true
+        const percent = installing && install.total > 0 ? Math.min(100, Math.round((install.received / install.total) * 100)) : 0
+        const installText = install?.phase === 'extracting' ? '解压中…' : percent ? `安装中 ${percent}%` : '安装中…'
+        const newer = ff?.update?.newer === true
+        const found = ff?.found === true
+        const canInstall = !ff?.platform || ff.platform === 'win32' || ff.platform === 'darwin'
+
+        useEffect(() => {
+          if (!installing && !pendingUpdate) return undefined
+          let alive = true
+          let left = 6
+          let previous = install?.phase
+          const tick = async () => {
+            let next = null
+            try { next = await onFfmpegStatus() } catch { return }
+            if (!alive || !next) return
+            setFf(next)
+            if (next.found && next.path && next.path !== valueRef.current.ffmpegPath) update({ ffmpegPath: next.path })
+            if (next.install?.phase !== previous) {
+              if (next.install?.phase === 'error') setStatus({ ok: false, message: next.install.message || 'ffmpeg 安装失败' })
+              if (next.install?.phase === 'done') setStatus({ ok: true, message: `ffmpeg 已安装${next.version ? ` ${next.version}` : ''}` })
+              previous = next.install?.phase
+            }
+          }
+          const id = setInterval(async () => {
+            if (!installing) { left -= 1; if (left <= 0) { clearInterval(id); return } }
+            await tick()
+          }, installing ? 700 : 1500)
+          return () => { alive = false; clearInterval(id) }
+        }, [installing, pendingUpdate])
+
+        const save = async () => {
+          if (busy !== null) return
+          if (!dirty && !apiKey) { setStatus({ ok: true, message: '没有需要保存的更改' }); return }
+          try {
+            const body = await onSave({ ...value, ...(apiKey ? { apiKey } : {}) })
+            setApiKey(''); setRevealed(null); setOutputDraft(null)
+            setStatus({ ok: true, message: body?.patch?.ok === false ? '已保存，重开 DSH 后与插件配置同步' : '设置已保存' })
+          } catch (error) {
+            setStatus({ ok: false, message: String(error?.message ?? error) })
+          }
+        }
+        const test = async () => {
+          setStatus({ ok: null, message: '正在测试连接…' })
+          try {
+            const result = await onTest({ baseURL: value.baseURL, ...(apiKey ? { apiKey } : { useSaved: true }) })
+            setStatus({ ok: Boolean(result?.ok), message: result?.message || (result?.ok ? '连接成功' : '连接失败') })
+          } catch (error) {
+            setStatus({ ok: false, message: String(error?.message ?? error) })
+          }
+        }
+        const clearKey = async () => {
+          try { await onClearKey(); setApiKey(''); setRevealed(null); setStatus({ ok: true, message: '已清除 API Key' }) }
+          catch (error) { setStatus({ ok: false, message: String(error?.message ?? error) }) }
+        }
+        const toggleReveal = async () => {
+          if (revealed !== null) { setRevealed(null); return }
+          try {
+            const body = await onRevealKey()
+            setRevealed(String(body?.key ?? ''))
+            if (!body?.key) setStatus({ ok: false, message: '还没有保存 API Key' })
+          } catch (error) {
+            setStatus({ ok: false, message: String(error?.message ?? error) })
+          }
+        }
+        const refreshModels = async () => {
+          setStatus({ ok: null, message: '正在查询可用模型…' })
+          try {
+            const result = await onRefreshCaps()
+            const known = (id) => Boolean(result?.models?.[id])
+            const image = (result?.available?.image ?? []).filter(known)
+            const video = (result?.available?.video ?? []).filter(known)
+            const patch = {}
+            if (image.length && !image.includes(value.imageModel)) patch.imageModel = image[0]
+            if (video.length && !video.includes(value.videoModel)) patch.videoModel = video[0]
+            if (Object.keys(patch).length) update(patch)
+            setStatus({ ok: true, message: `发现 ${image.length + video.length} 个可用模型` })
+          } catch (error) { setStatus({ ok: false, message: String(error?.message ?? error) }) }
+        }
+        const startInstall = async (options = {}) => {
+          setStatus({ ok: null, message: options.upgrade ? '正在准备更新 ffmpeg…' : '正在准备安装 ffmpeg…' })
+          try {
+            const body = await onInstallFfmpeg(options)
+            if (body?.install) setFf((current) => ({ ...(current ?? {}), install: body.install }))
+          } catch (error) { setStatus({ ok: false, message: String(error?.message ?? error) }) }
+        }
+        const recheck = async () => {
+          setStatus({ ok: null, message: '正在重新检测 ffmpeg…' })
+          try {
+            const next = await onFfmpegStatus()
+            if (next) setFf(next)
+            if (!next) setStatus({ ok: false, message: '检测没有返回结果' })
+            else setStatus({ ok: next.found, message: next.found ? `已检测到 ffmpeg${next.version ? ` ${next.version}` : ''}` : '仍未检测到 ffmpeg' })
+          } catch (error) { setStatus({ ok: false, message: String(error?.message ?? error) }) }
+        }
+        const deleteWorks = async () => {
+          const yes = await confirmAction({
+            title: '删除作品目录', danger: true, confirmLabel: '删除作品目录',
+            message: `将删除 ${outputPath || '作品目录'} 下的全部图片、视频和作品记录，不经过回收站，删除后无法恢复。\n\n卸载插件不会自动删除这个目录。`,
+          })
+          if (!yes) return
+          setDeleting(true)
+          try {
+            const result = await onDeleteWorks()
+            if (result?.ok === false) throw new Error(result.message ?? '删除失败')
+            setStatus({ ok: true, message: '作品目录已删除' })
+          } catch (error) { setStatus({ ok: false, message: String(error?.message ?? error) }) }
+          finally { setDeleting(false) }
+        }
+
+        const hint = keyState?.hint || ''
+        const shownKey = apiKey !== '' ? apiKey : revealed !== null ? revealed : keyFocus ? '' : hint
+        const shownOutput = outputDraft ?? (outputPath || value.outputDir || '')
+        const disabled = busy !== null
+        const hasChanges = dirty || apiKey !== ''
+        const ffTitle = found ? `正在使用 ${ff.path}${ff.version ? ` · ${ff.version}` : ''}` : '留空会自动探测 PATH 和常见安装位置'
+        const updateTitle = newer ? `更新到 ${ff.update.latest}` : pendingUpdate ? '正在检查新版本…' : `已是最新版本${ff?.update?.latest ? `（${ff.update.latest}）` : ''}`
+
+        return h('div', { className: `settings-form${compact ? ' compact' : ''}` },
+          h('section', { className: 'settings-section' },
+            h('div', { className: 'section-head' }, h('h2', null, '连接'),
+              h('div', { className: 'section-side' }, h('span', { className: `credential-state ${keyState.configured ? 'ok' : 'warn'}` }, h('span', { className: 'status-dot' }), keyState.configured ? '凭据已保存' : '尚未保存'))),
+            h('div', { className: 'field-grid' },
+              h(Field, { label: '接口协议' }, h(Pills, { label: '接口协议', value: protocol, options: PROTOCOL, onChange: switchProtocol })),
+              h(Field, { label: 'API 地址' }, h(Input, { label: 'API 地址', value: value.baseURL ?? '', mono: true, placeholder: protocol === 'openai' ? 'https://api.openai.com/v1' : 'https://www.kamente.com/api/v3', onChange: (text) => update({ baseURL: text }) })),
+              h(Field, { label: 'API Key' },
+                h('div', { className: 'key-line' },
+                  h('div', { className: 'key-wrap' },
+                    h(Input, { label: 'API Key', type: 'text', mono: true, value: shownKey, placeholder: keyState.configured ? '留空表示不修改' : '粘贴 API Key', autoComplete: 'off', onFocus: () => setKeyFocus(true), onBlur: () => setKeyFocus(false), onChange: (next) => { setStatus(null); setApiKey(next) } }),
+                    h(Button, { variant: 'quiet only-icon', icon: revealed !== null ? 'eye-off' : 'eye', 'aria-label': revealed !== null ? '隐藏完整 Key' : '显示完整 Key', title: revealed !== null ? '隐藏' : '显示完整 Key', disabled: !keyState.configured && revealed === null, onClick: toggleReveal })),
+                  h(Button, { disabled, onClick: test }, busy === 'test' ? [h(Spinner, { key: 's' }), '测试中'] : '测试连接'),
+                  keyState.configured ? h(Button, { variant: 'quiet', disabled, onClick: clearKey }, '清除') : null))),
+          ),
+          h('section', { className: 'settings-section' },
+            h('div', { className: 'section-head' }, h('h2', null, '默认模型'), h(Button, { variant: 'quiet', icon: 'redo', disabled, onClick: refreshModels }, busy === 'caps' ? '查询中…' : '查询可用模型')),
+            h('div', { className: 'field-grid' },
+              h(Field, { label: '图片模型' },
+                h('div', { className: 'model-line' },
+                  h(Select, { label: '图片模型', value: value.imageModel ?? '', options: imageOptions, onChange: (next) => update({ imageModel: next }) }),
+                  h(Switch, { label: '水印', checked: watermarkSupported && Boolean(value.watermark), disabled: !watermarkSupported, title: watermarkSupported ? '生成的图片带可见水印' : '当前模型不支持水印', onChange: (watermark) => update({ watermark }) }),
+                  h(Switch, { label: '对话显示', checked: Boolean(value.showImagePill), title: '在对话输入框右侧显示图片模型胶囊', onChange: (showImagePill) => update({ showImagePill }) }))),
+              h(Field, { label: '视频模型' },
+                h('div', { className: 'model-line' },
+                  h(Select, { label: '视频模型', value: value.videoModel ?? '', options: videoOptions, disabled: !hasVideo, onChange: (next) => update({ videoModel: next }) }),
+                  h(Switch, { label: '对话显示', checked: hasVideo && Boolean(value.showVideoPill), disabled: !hasVideo, title: '在对话输入框右侧显示视频模型胶囊', onChange: (showVideoPill) => update({ showVideoPill }) }))))),
+          h('section', { className: 'settings-section' },
+            h('div', { className: 'section-head' }, h('h2', null, '输出与工具'), h('span', { className: 'section-desc' }, '文件保存在本机')),
+            h('div', { className: 'field-grid' },
+              h(Field, { label: '输出目录' },
+                h('div', { className: 'line-with-action' },
+                  h(Input, { label: '输出目录', mono: true, value: shownOutput, placeholder: '留空则使用默认目录', title: shownOutput, onChange: (next) => { setOutputDraft(next); update({ outputDir: next }) } }),
+                  h(Button, { onClick: () => onRevealOutput() }, '打开'))),
+              h(Field, { label: 'ffmpeg', hint: ffTitle },
+                h('div', { className: 'line-with-action' },
+                  h(Input, { label: 'ffmpeg 路径', mono: true, value: value.ffmpegPath ?? '', placeholder: !ff ? '正在检测…' : found ? ff.path : '未检测到 ffmpeg', title: ffTitle, onChange: (next) => update({ ffmpegPath: next }) }),
+                  installing ? h(Button, { disabled: true }, [h(Spinner, { key: 's' }), installText])
+                    : found ? [h(Button, { key: 'update', disabled: disabled || !newer, title: updateTitle, onClick: () => startInstall({ upgrade: true }) }, '更新'), h(Button, { key: 'check', disabled, onClick: recheck }, '重新检测')]
+                      : canInstall ? h(Button, { disabled, onClick: () => startInstall() }, '安装')
+                        : h('span', { className: 'field-hint' }, '请用系统包管理器安装 ffmpeg'))))),
+          h('section', { className: 'settings-section danger-zone' },
+            h('div', { className: 'section-head' }, h('h2', null, '本机数据'), h('span', { className: 'section-desc' }, '作品目录默认保留，只有确认后才会删除')),
+            h('div', { className: 'danger-line' }, h(Button, { variant: 'danger', icon: 'trash', disabled: deleting || disabled, onClick: deleteWorks }, deleting ? '正在删除…' : '删除作品目录…'))),
+          h('div', { className: `save-bar${hasChanges ? ' dirty' : ''}` },
+            status
+              ? h('span', { className: `save-status ${status.ok === true ? 'ok' : status.ok === false ? 'err' : ''}`, role: status.ok === false ? 'alert' : 'status' }, status.message)
+              : h('span', { className: 'save-status muted' }, hasChanges ? '有未保存的更改' : '设置已同步'),
+            h(Button, { variant: 'primary', className: 'save-button', disabled, onClick: save }, busy === 'save' ? [h(Spinner, { key: 's' }), '保存中…'] : '保存设置')),
+        )
+      }
+
+      function SettingsTab({ ws, update = null }) {
         const [draft, setDraft] = useState(ws.config ?? {})
         const [busy, setBusy] = useState(null)
 
-        useEffect(() => {
-          setDraft(ws.config ?? {})
-        }, [ws.config])
-
-        const dirty = JSON.stringify(draft) !== JSON.stringify(ws.config ?? {})
+        useEffect(() => { setDraft(ws.config ?? {}) }, [ws.config])
 
         const save = async (payload) => {
           setBusy('save')
           try {
             const body = await ws.saveConfig(payload)
             setDraft(body.config)
-            // A protocol switch replaces the whole model surface; without this the
-            // form would keep offering the previous dialect's models.
             if (payload?.protocol !== undefined) await ws.reloadCaps().catch(() => null)
-            // A new channel (protocol or address) usually comes with a default model
-            // the endpoint has never heard of — gpt-image-1 on a relay that only runs
-            // Seedream, say. Ask the endpoint what it serves and follow it, so the
-            // first 生成 does not fail on a model id the user never chose.
             if (payload?.protocol !== undefined || payload?.baseURL !== undefined || payload?.apiKey !== undefined) {
               const caps = await ws.refreshCaps().catch(() => null)
-              const served = caps?.source === 'gateway' ? (caps.available?.image ?? []) : []
+              const served = caps?.source === 'gateway' ? caps.available?.image ?? [] : []
               if (served.length && !served.includes(body.config.imageModel)) {
                 const next = await ws.saveConfig({ imageModel: served[0] }).catch(() => null)
                 if (next?.config) setDraft(next.config)
@@ -5614,1106 +2871,147 @@ window.__ModuleLoader__.load({
           }
         }
 
-        return frag([
-          h(SettingsForm, {
-            value: draft,
-            caps: ws.caps,
-            keyState: ws.key,
-            ffmpeg: ws.ffmpeg,
-            outputPath: ws.outputPath,
-            busy,
-            dirty,
-            heading: '设置',
+        const dirty = JSON.stringify(draft) !== JSON.stringify(ws.config ?? {})
+        return h('div', { className: 'page settings-page' },
+          h('header', { className: 'page-head' },
+            h('div', null, h('h1', null, '设置'), h('p', null, '连接网关、指定默认模型，并管理本机的输出位置与 ffmpeg。')),
+            update ? h('div', { className: 'settings-version' }, h('span', { className: 'settings-version-label' }, '当前版本'), h(VersionChip, { update, onOpen: () => update.setOpen(true) })) : null),
+          h('div', { className: 'settings-wrap' }, h(SettingsForm, {
+            value: draft, caps: ws.caps, keyState: ws.key, ffmpeg: ws.ffmpeg, outputPath: ws.outputPath, busy, dirty,
             onChange: (patch) => setDraft((current) => ({ ...current, ...patch })),
             onSave: save,
-            onTest: async (payload) => client.test(payload),
-            onRevealKey: async () => ws.revealKey(),
-            onInstallFfmpeg: async (options) => {
-              setBusy('install')
-              try {
-                return await ws.installFfmpeg(options)
-              } finally {
-                setBusy(null)
-              }
-            },
-            onFfmpegStatus: async () => ws.ffmpegStatus(),
-            onClearKey: async () => {
-              setBusy('clear')
-              try {
-                await ws.clearKey()
-              } finally {
-                setBusy(null)
-              }
-            },
-            onRefreshCaps: async () => {
-              setBusy('caps')
-              try {
-                return await ws.refreshCaps()
-              } finally {
-                setBusy(null)
-              }
-            },
-            onRevealOutput: () => client.revealOutput(),
-            onDeleteWorks: async () => client.deleteOutputDir(),
-          }),
-        ])
-      }
-
-      __exports__.SettingsTab = SettingsTab
-
-    })
-    __def__("panel/settings.js", function (__req__, __exports__) {
-      /**
-       * `SettingsForm` — the one settings implementation (DEV-SPEC M13).
-       *
-       * It is pure: `value` in, `onChange`/`onSave`/`onTest` out. Two mounts use it:
-       * the plugin page's `plugins.row.config` row and the panel's 设置 tab, and each
-       * mount owns its fetch. Fields, wording and state dots follow UI-SPEC §7/§8.
-       *
-       * 0.2.37 换成**一行一项的参数表**：一行 = 一个设置项（标签 / 控件 / 右侧状态或动作），
-       * 节与节之间只用一条发丝线分开，不再往卡片里套卡片。0.2.24 那版是四张卡片、字段竖排，
-       * 整页 929px；这一版同一份内容 496px。两条硬规矩：
-       *
-       *   1. 说明只跟标题**同一行**，任何说明都不许自己占一行（用户反复要求的那一条）；
-       *   2. 右侧动作贴在同一个右边缘上，形成一列 —— 状态点、测试、安装、打开都在那儿。
-       *
-       * 三处交互在这一版里是新加的：
-       *
-       *   - **API Key 掩码**：默认显示真 key 的头尾各 4 位（`sk-demo*******abcd`），输入框
-       *     右内侧一枚眼睛；点一下才向本地服务要明文（`GET /api/config/key`），再点一次
-       *     只清回掩码。聚焦即清空掩码，按「留空表示不修改」处理。
-       *   - **ffmpeg 一键安装**：找不到时轨道里是「安装」，点下去在服务端后台跑（Windows
-       *     下载静态包；macOS 先 `brew install ffmpeg`，没有 Homebrew 就下单文件静态构建），
-       *     面板轮询 `GET /api/ffmpeg` 的 `install.phase/received/total` 把按钮文案变成
-       *     「安装中 42%」；装好之后按钮变「重新检测」。输入框占满整列：**装了就把检测到
-       *     的路径写进占位符，没装就是「未检测到ffmpeg」**，不再在旁边写「已找到 ffmpeg 9.0.2」。
-       *   - **更新按钮**：服务端顺带问一次 ffmpeg.org 的最新版本（6 小时缓存，失败不报错），
-       *     装着的比它旧时「更新」可点，否则是灰的 —— 灰代表「没有可更新的版本」，不是坏了。
-       *   - **重新检测每次都真探测**：服务端不吃缓存，自动检测取版本最高的那一个，所以
-       *     装完新版点一下就能看到新版号，不用重开窗口。
-       *   - **输出目录显示完全路径**：`/api/config` 给的 `outputPath` 是 resolve 过的绝对
-       *     路径，字段用它起步（配置里存的相对值不动，除非用户真的改了它）。
-       *
-       * 0.2.48 把「结果」搬回产生它的那一行：页脚左下角那条常驻的结果提示删掉了 ——
-       * 测试结果落在「测试」按钮左边，保存结果落在「保存设置」左边，更新模型的结果跟在
-       * 链接后面，ffmpeg 的失败落在「输出」节头。同一版把 API地址 / API Key 两个输入框
-       * 收到控件列的 70%（556 → 389），输出目录的输入框与 ffmpeg 等宽（556）—— 省出来的
-       * 地方正好让「测试」按钮前面那句话放得下，也让两列输入框的右沿各自对齐。
-       *
-       * 0.2.49 收干净了右沿：图片行的两颗开关换成「水印 → 对话显示」，视频行也排成满宽行，
-       * 两颗开关整组贴到表单右沿 —— 于是两颗「对话显示」上下对齐成列，右沿和通道 / 输出
-       * 两节的「测试」「清除」「安装」同一条竖线；输出目录的「打开」也不再跟在输入框尾巴上，
-       * 而是贴右沿，和上下两行的按钮对齐。
-       *
-       * 0.2.52 把「结果」又收回页脚一处：测试、更新模型、安装 / 重新检测、保存说的话都落在
-       * 「保存」左边那一格，行内不再各自占位。同时修掉「点重新检测没有任何反馈」——先给一句
-       * 「正在重新检测…」，再报这次真探测的结果（已检测到 ffmpeg 9.0.2 / 仍未检测到 ffmpeg）。
-       * 保存按钮从「保存设置」缩成「保存」，宽度和它上面那颗「重新检测」一样（76）。
-       */
-      const { h, useState, useEffect, useRef } = __req__('panel/runtime.js')
-      const { servedIds } = __req__('panel/data.js')
-      const { confirmAction } = __req__('panel/overlay.js')
-      const { Button, Icon, Pills, Select, Spinner, TextInput } = __req__('panel/ui.js')
-
-      /** 一节：标题 + 同一行的说明 + 右侧轨道，下面的行不再套卡片。 */
-      function Section({ title, desc, rail, children }) {
-        const body = Array.isArray(children) ? children : [children]
-        return h(
-          'section',
-          { class: 'kset-sec' },
-          h(
-            'div',
-            { class: 'kset-sec-hd' },
-            h('span', { class: 'tt' }, title),
-            desc ? h('span', { class: 'ds', title: desc }, desc) : null,
-            rail ? h('span', { class: 'kset-rail' }, ...(Array.isArray(rail) ? rail : [rail])) : null,
-          ),
-          ...body,
-        )
-      }
-
-      /**
-       * 一行 = 一个设置项。`action` 落在固定 156px 的右轨道里；`wide` 行没有轨道。
-       * `narrow` 把控件列收到 389（API地址 / API Key）；`keyRow` 让右轨道按内容长，
-       * 结果文字才有地方停在「测试」按钮左边。
-       */
-      function Row({ label, control, action = null, wide = false, auto = false, narrow = false, keyRow = false }) {
-        const controlCells = Array.isArray(control) ? control : [control]
-        const actionCells = Array.isArray(action) ? action : action ? [action] : []
-        return h(
-          'div',
-          { class: `kset-row${wide ? ' wide' : ''}${keyRow ? ' keyrow' : ''}` },
-          h('span', { class: 'kset-lb' }, label),
-          h('span', { class: `kset-cv${auto ? ' auto' : ''}${narrow ? ' narrow' : ''}` }, ...controlCells),
-          wide ? null : h('span', { class: 'kset-act' }, ...actionCells),
-        )
-      }
-
-      const PROTOCOL_TITLE = [
-        '原厂：豆包 Seedream / Seedance 原厂协议 · 图片与视频',
-        'OpenAI：OpenAI Images 协议（gpt-image-1 / DALL·E）· 仅图片',
-      ].join('\n')
-
-      function SettingsForm({
-        value = {},
-        caps = { models: {}, available: { image: [], video: [] } },
-        keyState = { configured: false },
-        ffmpeg = null,
-        outputPath = '',
-        onChange = () => {},
-        onSave = async () => {},
-        onTest = async () => ({ ok: false, message: '' }),
-        onClearKey = async () => {},
-        onRefreshCaps = async () => {},
-        onRevealOutput = async () => {},
-        onRevealKey = async () => ({ key: '' }),
-        onInstallFfmpeg = async () => ({}),
-        onFfmpegStatus = async () => null,
-        onDeleteWorks = async () => ({}),
-        busy = null,
-        dirty = false,
-        heading = null,
-      }) {
-        const [apiKey, setApiKey] = useState('')
-        const [revealed, setRevealed] = useState(null)
-        const [keyFocus, setKeyFocus] = useState(false)
-        // `status` 带着 `where`：一句话只出现在产生它的那一行，不再有页脚那条常驻提示。
-        const [status, setStatus] = useState(null)
-        const [outputDraft, setOutputDraft] = useState(null)
-        const [deleting, setDeleting] = useState(false)
-        const [ffmpegView, setFfmpegView] = useState(ffmpeg)
-        // The poll below reads `value` from the tick, not from its own closure.
-        const valueRef = useRef(value)
-        valueRef.current = value
-
-        // ---- ffmpeg 安装：状态完全由服务端数据驱动 --------------------------
-        // 面板刷新之后下载可能还在跑，所以「正在安装」不是本地开关，而是 GET /api/ffmpeg
-        // 带回来的 phase —— 这样重开窗口也能接着看进度。
-        const install = ffmpegView?.install ?? null
-        const installingNow = install?.phase === 'downloading' || install?.phase === 'extracting' || install?.phase === 'installing'
-        const percent = installingNow && install.total > 0 ? Math.min(100, Math.round((install.received / install.total) * 100)) : 0
-        const installText = install?.phase === 'extracting' ? '解压中' : percent ? `安装中 ${percent}%` : '安装中'
-
-        // ffmpeg 行：占位符和「能不能点安装」都按服务端报的平台走。空字符串是旧服务，
-        // 那时只有 Windows 分支，就按 Windows 说。
-        const ffmpegPlatform = ffmpegView?.platform ?? ''
-        const ffmpegFound = ffmpegView?.found === true
-        const canInstallFfmpeg = ffmpegPlatform === '' || ffmpegPlatform === 'win32' || ffmpegPlatform === 'darwin'
-        // 装了就把**检测到的路径**写进占位符 —— 它只是「现在用的是哪个」，用户真填了值才算覆盖，
-        // 所以不代填、不弄脏草稿。没装就是「未检测到ffmpeg」。
-        const ffmpegPlaceholder = !ffmpegView ? '检测中…' : ffmpegFound ? ffmpegView.path : '未检测到ffmpeg'
-        const ffmpegHint = !ffmpegView
-          ? '正在检测 ffmpeg'
-          : ffmpegFound
-            ? `ffmpeg ${ffmpegView.version || ''}\n${ffmpegView.path}`.trim()
-            : canInstallFfmpeg
-              ? '未检测到 ffmpeg，点右侧「安装」下载一个'
-              : '未检测到 ffmpeg：用系统包管理器装好，再把路径填进来'
-        // 更新：服务端问过 ffmpeg.org 才知道有没有新版。pending 时先灰着，问到了再说。
-        const ffmpegUpdate = ffmpegView?.update ?? null
-        const ffmpegNewer = ffmpegUpdate?.newer === true
-        const ffmpegUpdateTitle = ffmpegNewer
-          ? `更新到 ${ffmpegUpdate.latest}（当前 ${ffmpegView?.version || '未知'}）`
-          : ffmpegUpdate?.pending
-            ? '正在检查新版本…'
-            : ffmpegUpdate?.latest
-              ? `已是最新版本（${ffmpegUpdate.latest}）`
-              : ffmpegUpdate?.error
-                ? `检查更新失败：${ffmpegUpdate.error}`
-                : '没有可更新的版本'
-
-        // Options follow the protocol being *edited*, not the one the service is
-        // currently running: otherwise switching the pill leaves an empty select
-        // until the next save round trip.
-        const protocol = value.protocol === 'openai' ? 'openai' : 'kamente'
-        const protocolTable = caps.protocols ?? {}
-        const chosen = protocolTable[protocol]
-        // Once 更新模型 has told us what the endpoint serves, offer only that — plus
-        // the id currently in the form, so the select never shows blank. Only valid
-        // while the caps on screen belong to the protocol being edited.
-        const live = caps.protocol === protocol
-        const servedImage = live ? servedIds(caps, 'image') : null
-        const servedVideo = live ? servedIds(caps, 'video') : null
-        const imageOptions = (chosen?.image ?? []).filter(
-          (entry) => !servedImage || servedImage.includes(entry.id) || entry.id === value.imageModel,
-        ).map((entry) => ({ value: entry.id, label: entry.label ?? entry.id }))
-        const videoOptions = (chosen?.video ?? []).filter(
-          (entry) => !servedVideo || servedVideo.includes(entry.id) || entry.id === value.videoModel,
-        ).map((entry) => ({ value: entry.id, label: entry.label ?? entry.id }))
-
-        // Switching also moves the model ids and (only while the address is still the
-        // untouched default) the endpoint. 模型自动匹配 —— 落到新协议列表的第一个模型上
-        // （服务端已把 OpenAI 原生模型排在最前）；尺寸/数量不再随协议保存，生成端缺省
-        // 时取模型自己的 defaults。
-        const switchProtocol = (next) => {
-          if (next === protocol) return
-          const from = protocolTable[protocol] ?? {}
-          const to = protocolTable[next] ?? {}
-          const patch = { protocol: next }
-          if (!value.baseURL || (from.baseURL && value.baseURL === from.baseURL)) {
-            if (to.baseURL) patch.baseURL = to.baseURL
-          }
-          const nextImage = to.image?.[0]
-          if (nextImage?.id && nextImage.id !== value.imageModel) patch.imageModel = nextImage.id
-          // OpenAI 协议没有视频模型：显式清空，保存后这一行会显示「（无）」。
-          const nextVideo = to.video?.[0]
-          if (!nextVideo?.id) patch.videoModel = ''
-          else if (nextVideo.id !== value.videoModel) patch.videoModel = nextVideo.id
-          update(patch)
-        }
-        // Only a model we actually know about can promise a watermark switch.
-        const imageSpec = caps.models?.[value.imageModel]
-        const watermarkSupported = imageSpec?.watermark === true
-        const hasVideo = videoOptions.length > 0
-
-        useEffect(() => {
-          setFfmpegView(ffmpeg)
-        }, [ffmpeg])
-
-        // 安装期间每 700ms 问一次进度：下载在服务端后台跑，面板只负责把 phase 画成字。
-        useEffect(() => {
-          if (!installingNow) return undefined
-          let alive = true
-          const tick = async () => {
-            let next = null
-            try {
-              next = await onFfmpegStatus()
-            } catch {
-              return // 一次取不到不代表安装失败，继续等下一拍
-            }
-            if (!alive || !next) return
-            setFfmpegView(next)
-            // 服务端把找到的路径写进了配置；本地草稿也跟上，否则下一次「保存设置」
-            // 会用空值把刚装好的路径抹掉。
-            if (next.found && next.path && next.path !== valueRef.current.ffmpegPath) update({ ffmpegPath: next.path })
-            if (next.install?.phase === 'error') setStatus({ ok: false, message: next.install.message || '安装失败', where: 'ffmpeg' })
-            if (next.install?.phase === 'done')
-              setStatus({ ok: true, message: `已安装 ffmpeg${next.version ? ` ${next.version}` : ''}`, where: 'ffmpeg' })
-          }
-          const id = setInterval(tick, 700)
-          return () => {
-            alive = false
-            clearInterval(id)
-          }
-        }, [installingNow])
-
-        // 「有没有新版本」是服务端后台去问 ffmpeg.org 的：第一次 GET 只回 `pending`，
-        // 所以这里补几拍，问到了就把「更新」点亮（最多问 6 次，之后等下次打开设置）。
-        const updatePending = ffmpegView?.update?.pending === true
-        useEffect(() => {
-          if (!updatePending || installingNow) return undefined
-          let alive = true
-          let left = 6
-          const id = setInterval(async () => {
-            if (!alive) return
-            left -= 1
-            if (left <= 0) {
-              clearInterval(id)
-              return
-            }
-            let next = null
-            try {
-              next = await onFfmpegStatus()
-            } catch {
-              return
-            }
-            if (!alive || !next) return
-            setFfmpegView(next)
-          }, 1500)
-          return () => {
-            alive = false
-            clearInterval(id)
-          }
-        }, [updatePending, installingNow])
-
-        const update = (patch) => onChange(patch)
-
-        // 一句话只出现在一个地方：页脚「保存」按钮的左边（0.2.52 把各行的结果都收到这儿）。
-        // `where` 还留着 —— 用来判断某个动作是不是还在跑（比如保存中），不再决定画在哪。
-        // 三态：ok → 绿、false → 红、null → 中性灰（「正在…」这种进行中的话）。
-        const resultAt = (where) => (status && status.where === where ? status : null)
-        const resultText = (entry, key = 'r') =>
-          entry
-            ? h(
-                'span',
-                { key, class: `kset-res ${entry.ok === true ? 'ok' : entry.ok === false ? 'err' : ''}`, title: entry.message },
-                entry.message,
-              )
-            : null
-
-        const save = async () => {
-          if (busy !== null) return
-          // 保存按钮不再「没改动就灰着」：灰按钮既不说为什么，也把「我到底改了没有」
-          // 藏了起来。点一下给一句「没有改动」更清楚。
-          if (!dirty && !apiKey) {
-            setStatus({ ok: true, message: '没有改动', where: 'save' })
-            return
-          }
-          setStatus(null)
-          try {
-            const body = await onSave({ ...value, ...(apiKey ? { apiKey } : {}) })
-            setApiKey('')
-            setRevealed(null)
-            setOutputDraft(null)
-            // The local copy is what runs; the host mirror (cordis.patch.yml) can be
-            // refused by DSH after an in-place plugin reload, and saying "已保存" flat
-            // out would hide a setting that only survives until the next window start.
-            setStatus(
-              body?.patch?.ok === false
-                ? { ok: true, message: '已保存；插件配置要重开窗口后同步', where: 'save' }
-                : { ok: true, message: '已保存', where: 'save' },
-            )
-          } catch (error) {
-            setStatus({ ok: false, message: String(error?.message ?? error), where: 'save' })
-          }
-        }
-
-        const test = async () => {
-          setStatus(null)
-          try {
-            // 输入框空着时测的是已保存的 Key：服务端要求显式说 `useSaved`，免得一个
-            // 不带 key 的请求被当成「随便拿哪把钥匙都行」。
-            const result = await onTest({ baseURL: value.baseURL, ...(apiKey ? { apiKey } : { useSaved: true }) })
-            setStatus({
-              ok: !!result?.ok,
-              message: result?.message || (result?.ok ? '连接成功' : '测试失败'),
-              where: 'test',
-            })
-          } catch (error) {
-            setStatus({ ok: false, message: String(error?.message ?? error), where: 'test' })
-          }
-        }
-
-        const clearKey = async () => {
-          setStatus(null)
-          try {
-            await onClearKey()
-            setRevealed(null)
-            setApiKey('')
-            setStatus({ ok: true, message: '已清除', where: 'key' })
-          } catch (error) {
-            setStatus({ ok: false, message: String(error?.message ?? error), where: 'key' })
-          }
-        }
-
-        // 眼睛：一次点击换一次明文，不做缓存；再点一次只是清回掩码。
-        const toggleReveal = async () => {
-          if (revealed !== null) {
-            setRevealed(null)
-            return
-          }
-          setStatus(null)
-          try {
-            const body = await onRevealKey()
-            const key = String(body?.key ?? '')
-            setRevealed(key)
-            if (!key) setStatus({ ok: false, message: '没有读到已保存的 Key', where: 'key' })
-          } catch (error) {
-            setStatus({ ok: false, message: String(error?.message ?? error), where: 'key' })
-          }
-        }
-
-        const refreshModels = async () => {
-          setStatus(null)
-          try {
-            const result = await onRefreshCaps()
-            // Only models this plugin knows how to drive: the endpoint may list ids
-            // (chat models, a newer Seedream) with no size/count table here, and
-            // offering them would produce a request that cannot be built.
-            const known = (id) => Boolean(result?.models?.[id])
-            const image = (result?.available?.image ?? []).filter(known)
-            const video = (result?.available?.video ?? []).filter(known)
-            // The endpoint decides what it can serve. If the chosen ids are missing
-            // from that list, follow the list — otherwise the save sticks a model the
-            // very next request answers 404 for.
-            const patch = {}
-            if (image.length && !image.includes(value.imageModel)) patch.imageModel = image[0]
-            if (video.length && !video.includes(value.videoModel)) patch.videoModel = video[0]
-            if (Object.keys(patch).length) update(patch)
-            setStatus({ ok: true, message: `共 ${image.length + video.length} 个`, where: 'models' })
-          } catch (error) {
-            setStatus({ ok: false, message: String(error?.message ?? error), where: 'models' })
-          }
-        }
-
-        // 安装与更新是同一条后台作业，区别只在 `upgrade`：更新会强制重新下载（Windows）
-        // 或在 Homebrew 上走 `brew upgrade`，而不是遇到已安装就直接返回。
-        const startInstall = async (options = {}) => {
-          setStatus(null)
-          try {
-            const body = await onInstallFfmpeg(options)
-            // 返回的 install 里已经有 phase，`installingNow` 会跟着变成 true，轮询随即接上。
-            if (body?.install) setFfmpegView((current) => ({ ...(current ?? {}), install: body.install }))
-          } catch (error) {
-            setStatus({ ok: false, message: String(error?.message ?? error), where: 'ffmpeg' })
-          }
-        }
-
-        // 重新检测：先给一句「正在…」，再把这次真探测的结果说出来 —— 以前成功时什么都没变，
-        // 看起来就像按钮坏了。
-        const recheck = async () => {
-          setStatus({ ok: null, message: '正在重新检测…', where: 'ffmpeg' })
-          try {
-            const next = await onFfmpegStatus()
-            if (next) setFfmpegView(next)
-            if (!next) setStatus({ ok: false, message: '检测没有返回结果', where: 'ffmpeg' })
-            else if (next.found)
-              setStatus({ ok: true, message: `已检测到 ffmpeg${next.version ? ` ${next.version}` : ''}`, where: 'ffmpeg' })
-            else setStatus({ ok: false, message: '仍未检测到 ffmpeg', where: 'ffmpeg' })
-          } catch (error) {
-            setStatus({ ok: false, message: String(error?.message ?? error), where: 'ffmpeg' })
-          }
-        }
-
-        // 删除作品目录：卸载默认保留它，所以这是唯一会删作品的入口，必须先确认。
-        const deleteWorks = async () => {
-          const yes = await confirmAction({
-            title: '删除作品目录',
-            message: `将删除 ${outputPath || '作品目录'} 下的全部图片、视频和作品记录，不经过回收站，删除后无法恢复。\n\n卸载插件不会自动删除这个目录；只有在这里确认才会删。`,
-            confirmLabel: '删除作品目录',
-            danger: true,
-          })
-          if (!yes) return
-          setDeleting(true)
-          try {
-            const result = await onDeleteWorks()
-            if (result?.ok === false) throw new Error(result.message ?? '删除失败')
-            setStatus({ ok: true, message: '作品目录已删除', where: 'works' })
-          } catch (error) {
-            setStatus({ ok: false, message: String(error?.message ?? error), where: 'works' })
-          } finally {
-            setDeleting(false)
-          }
-        }
-
-        // ---- Key 掩码：掩码 / 明文 / 用户正在输入的三态 ----------------
-        const hint = keyState?.hint || ''
-        const keyShown = apiKey !== '' ? apiKey : revealed !== null ? revealed : keyFocus ? '' : hint
-        const keyPlaceholder = keyState.configured ? '留空表示不修改' : '粘贴 API Key'
-
-        // ---- 输出目录：绝对路径起步，用户一改就以他改的为准 -------------
-        const shownOutput = outputDraft ?? (outputPath || value.outputDir || '')
-
-        /**
-         * 行内开关：一颗「小标题 + 关/开」贴在控件右侧。
-         * 「对话显示」和「水印」共用这一套结构 —— 挨着排在同一行时，
-         * 高度、标签宽度、间距才是同一套，不会一个高一脚一个低一脚。
-         */
-        const inlineSwitch = ({ key, text, aria, title, field, on = true }) =>
-          h(
-            'span',
-            { key, class: 'kset-pillsw', title },
-            h('span', { class: 'kset-note' }, text),
-            h(Pills, {
-              label: aria,
-              value: value[field] === on,
-              options: [
-                { value: false, label: '关' },
-                { value: true, label: '开' },
-              ],
-              onChange: (next) => update({ [field]: next }),
-            }),
-          )
-
-        /**
-         * 「对话显示」开关：图片、视频各一颗，挂在各自模型下拉的同一行右侧，
-         * 分别控制输入框里那一颗胶囊；关掉只是不渲染，不是变灰。
-         */
-        const showPillSwitch = (field, kindLabel) =>
-          inlineSwitch({
-            key: `show-${field}`,
-            text: '对话显示',
-            aria: `对话显示（${kindLabel}胶囊）`,
-            title: `在对话输入框右侧显示${kindLabel}模型胶囊，切换后立即生效`,
-            field,
-          })
-
-        /** 水印紧接「对话显示」，同一行连着读；不支持水印的图片通道不出这一颗。 */
-        const watermarkSwitch = watermarkSupported
-          ? inlineSwitch({
-              key: 'watermark',
-              text: '水印',
-              aria: '水印',
-              title: '生成的图片带可见水印',
-              field: 'watermark',
-            })
-          : null
-
-        return h(
-          'div',
-          { class: 'kset' },
-          heading
-            ? h(
-                'div',
-                { class: 'kset-hd' },
-                h('span', { class: 'kset-title' }, heading),
-              )
-            : null,
-
-          // -------- 通道：地址、协议、钥匙都在一起，「测试」和「更新模型」也属于这里
-          h(
-            Section,
-            {
-              title: '通道',
-              rail: [
-                keyState.configured
-                  ? h('span', { key: 's', class: 'kset-st ok' }, h('span', { class: 'd' }), '凭据已保存')
-                  : h('span', { key: 's', class: 'kset-st warn' }, h('span', { class: 'd' }), '尚未保存'),
-                h('span', { key: 'sep', 'aria-hidden': 'true', style: { color: 'var(--border)' } }, '|'),
-                h(
-                  'button',
-                  { key: 'a', type: 'button', class: 'kset-link', disabled: busy !== null, onClick: refreshModels },
-                  '更新模型',
-                ),
-              ],
-            },
-            h(Row, {
-              label: '接口协议',
-              auto: true,
-              control: h(
-                'span',
-                { title: PROTOCOL_TITLE },
-                h(Pills, {
-                  label: '接口协议',
-                  value: protocol,
-                  options: [
-                    { value: 'kamente', label: '原厂' },
-                    { value: 'openai', label: 'OpenAI' },
-                  ],
-                  onChange: switchProtocol,
-                }),
-              ),
-            }),
-            h(Row, {
-              label: 'API地址',
-              // 地址与 Key 两个输入框收到控件列的 70%（556 → 389）：整条 URL 依然一眼看得见，
-              // 另一半让给 Key 行「测试」按钮前面那句结果。
-              narrow: true,
-              control: h(TextInput, {
-                value: value.baseURL ?? '',
-                label: 'API地址',
-                mono: true,
-                placeholder: protocol === 'openai' ? 'https://api.openai.com/v1' : 'https://www.kamente.com/api/v3',
-                onChange: (next) => update({ baseURL: next }),
-              }),
-            }),
-            h(Row, {
-              label: 'API Key',
-              narrow: true,
-              // 这一行的轨道按内容长，结果文字才停得下、且停在「测试」按钮左边。
-              keyRow: true,
-              control: h(
-                'span',
-                { class: 'kset-key' },
-                h('input', {
-                  class: 'inp mono',
-                  type: 'text',
-                  value: keyShown,
-                  placeholder: keyPlaceholder,
-                  spellcheck: 'false',
-                  autocomplete: 'off',
-                  'aria-label': 'API Key',
-                  onFocus: () => setKeyFocus(true),
-                  onBlur: () => setKeyFocus(false),
-                  onChange: (event) => setApiKey(event.target.value),
-                }),
-                h(
-                  'button',
-                  {
-                    class: 'kset-eye',
-                    type: 'button',
-                    'aria-label': revealed !== null ? '隐藏完整 Key' : '显示完整 Key',
-                    'aria-pressed': String(revealed !== null),
-                    disabled: !keyState.configured && revealed === null,
-                    title: revealed !== null ? '隐藏' : '显示完整 Key',
-                    onClick: toggleReveal,
-                  },
-                  h(Icon, { name: revealed !== null ? 'eye-off' : 'eye' }),
-                ),
-              ),
-              action: [
-                // 结果统一在页脚：这一格只剩「测试」和「清除」，轨道不用再给一句话让位。
-                h(Button, {
-                  key: 'test',
-                  disabled: busy !== null,
-                  onClick: test,
-                  children: busy === 'test' ? [h(Spinner, { key: 's' }), '测试中'] : '测试',
-                }),
-                keyState.configured
-                  ? h('button', { key: 'clear', type: 'button', class: 'kset-link', disabled: busy !== null, onClick: clearKey }, '清除')
-                  : null,
-              ],
-            }),
-          ),
-
-          // -------- 默认模型
-          h(
-            Section,
-            { title: '默认模型', desc: '设置默认使用模型' },
-            h(Row, {
-              label: '图片模型',
-              // 下拉守左沿，两颗开关整体贴右沿（下拉 → 水印 → 对话显示）：右沿和「通道」
-              // 「输出」两节里的动作按钮落在同一条竖线上，两颗「对话显示」上下对齐成
-              // 一列。`wide` 让控件列吃掉右侧轨道那 156px，开关才够走到表单右沿。
-              wide: true,
-              control: [
-                h(Select, {
-                  key: 's',
-                  value: value.imageModel ?? '',
-                  options: imageOptions,
-                  label: '图片模型',
-                  onChange: (next) => update({ imageModel: next }),
-                }),
-                watermarkSwitch,
-                showPillSwitch('showImagePill', '图片'),
-              ],
-            }),
-            h(Row, {
-              label: '视频模型',
-              // 和图片行同一条右沿：`wide` 才有那 728 的控件列，开关走到表单右边。
-              wide: true,
-              control: [
-                h(Select, {
-                  key: 's',
-                  value: value.videoModel ?? '',
-                  options: videoOptions.length ? videoOptions : [{ value: '', label: '（无）' }],
-                  label: '视频模型',
-                  disabled: !hasVideo,
-                  onChange: (next) => update({ videoModel: next }),
-                }),
-                showPillSwitch('showVideoPill', '视频'),
-              ],
-            }),
-          ),
-
-          // -------- 输出
-          h(
-            Section,
-            {
-              title: '输出',
-              desc: '设置素材保存目录',
-              // 节头不再挂一句结果：安装/重新检测的话也去页脚（统一在一处说）。
-            },
-            h(Row, {
-              label: '输出目录',
-              wide: true,
-              control: [
-                h(TextInput, {
-                  key: 'p',
-                  value: shownOutput,
-                  label: '输出目录',
-                  mono: true,
-                  placeholder: '留空则用默认目录',
-                  // 与下面 ffmpeg 那一行的输入框等宽（556）：两行的右沿在同一条线上；
-                  // 「打开」不再跟在输入框尾巴上，而是贴到表单右沿，和上下两行的
-                  // 「测试 / 安装」对齐（输入框因此不必拉成 728 的一片）。
-                  style: { flex: '0 1 556px', width: 556, minWidth: 0 },
-                  title: shownOutput,
-                  onChange: (next) => {
-                    setOutputDraft(next)
-                    update({ outputDir: next })
-                  },
-                }),
-                h(Button, { key: 'o', onClick: () => onRevealOutput(), children: '打开' }),
-              ],
-            }),
-            h(Row, {
-              label: 'ffmpeg',
-              control: h(
-                'span',
-                { class: 'kset-fw' },
-                h(TextInput, {
-                  value: value.ffmpegPath ?? '',
-                  label: 'ffmpeg 路径',
-                  mono: true,
-                  // 装了 → 显示检测到的路径；没装 → 「未检测到ffmpeg」。
-                  placeholder: ffmpegPlaceholder,
-                  title: ffmpegHint,
-                  onChange: (next) => update({ ffmpegPath: next }),
-                }),
-              ),
-              // 装了才有「更新 / 重新检测」两个动作；没装就只剩「安装」——检测按钮换成安装，
-              // 不用先点一下才知道该装。Linux 没有一键安装，给一句怎么装。
-              action: installingNow
-                ? h(Button, { key: 'b', disabled: true, children: [h(Spinner, { key: 's' }), installText] })
-                : ffmpegFound
-                  ? [
-                      h(Button, {
-                        key: 'u',
-                        disabled: busy !== null || !ffmpegNewer,
-                        title: ffmpegUpdateTitle,
-                        onClick: () => startInstall({ upgrade: true }),
-                        children: '更新',
-                      }),
-                      h(Button, { key: 'b', disabled: busy !== null, onClick: recheck, children: '重新检测' }),
-                    ]
-                  : canInstallFfmpeg
-                    ? h(Button, { key: 'b', disabled: busy !== null, onClick: () => startInstall(), children: '安装' })
-                    : h('span', { key: 'b', class: 'kset-note', title: '这个平台没有一键安装，请用系统包管理器安装' }, '用包管理器安装'),
-            }),
-          ),
-
-          // 卸载会清掉整个状态目录，只留作品；所以作品只能从这里显式确认删除。
-          h(
-            Section,
-            {
-              title: '本机数据',
-              desc: '卸载会删除整个 Kmedia 状态目录（配置、密钥、缓存、ffmpeg）；作品目录默认保留',
-            },
-            h(Row, {
-              label: '作品目录',
-              control: h('span', { class: 'kset-note', title: outputPath }, outputPath || '默认目录'),
-              action: h(Button, {
-                variant: 'danger',
-                disabled: deleting || busy !== null,
-                onClick: deleteWorks,
-                children: deleting ? '删除中…' : '删除作品目录…',
-              }),
-            }),
-          ),
-
-          // 页脚：一句话 + 一颗「保存」。所有动作的结果都落在按钮左边这一处 ——
-          // 测试、更新模型、安装/重新检测、保存自己说的话，都在同一个位置读。
-          h(
-            'div',
-            { class: 'kset-foot' },
-            h(
-              'span',
-              { class: 'kset-foot-end' },
-              resultText(status, 'status'),
-              h(Button, {
-                variant: 'primary',
-                disabled: busy !== null,
-                onClick: save,
-                className: 'save',
-                children: busy === 'save' ? [h(Spinner, { key: 's' }), '保存中'] : '保存',
-              }),
-            ),
-          ),
+            onTest: (payload) => ws.api.test(payload),
+            onRevealKey: () => ws.revealKey(),
+            onInstallFfmpeg: async (options) => { setBusy('install'); try { return await ws.installFfmpeg(options) } finally { setBusy(null) } },
+            onFfmpegStatus: () => ws.ffmpegStatus(),
+            onClearKey: async () => { setBusy('clear'); try { await ws.clearKey() } finally { setBusy(null) } },
+            onRefreshCaps: async () => { setBusy('caps'); try { return await ws.refreshCaps() } finally { setBusy(null) } },
+            onRevealOutput: () => ws.api.revealOutput(),
+            onDeleteWorks: () => ws.deleteOutputDir(),
+          })),
         )
       }
 
       __exports__.SettingsForm = SettingsForm
+      __exports__.SettingsTab = SettingsTab
 
     })
     __def__("panel/update.js", function (__req__, __exports__) {
-      /**
-       * 更新：一个状态机 + 两个展示块。
-       *
-       * 分工：清单来自静态 JSON，包下载后校验 size 与 sha256，然后交给 Host 的
-       * `pluginManager` 安装——插件改不了自己的 profile 条目，但那个服务可以。
-       * 安装会热重载本插件，所以结果是按「版本号有没有变」判断的，不是按返回值。
-       */
+      // Update state: check the static manifest, download a verified package, install via the host.
       const { h, useCallback, useEffect, useState } = __req__('panel/runtime.js')
-      const { Button, Modal, Spinner, StatusLine } = __req__('panel/ui.js')
+      const { Button, Modal, Spinner, Notice } = __req__('panel/ui.js')
 
-      function sizeText(bytes) {
-        const n = Number(bytes) || 0
-        if (n < 1024) return `${n} B`
-        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
-        return `${(n / 1024 / 1024).toFixed(1)} MB`
-      }
-
-      function shortTime(iso) {
-        const time = Date.parse(iso ?? '')
-        if (!Number.isFinite(time)) return '—'
-        const delta = Date.now() - time
-        if (delta < 60000) return '刚刚'
-        if (delta < 3600000) return `${Math.round(delta / 60000)} 分钟前`
-        if (delta < 86400000) return `${Math.round(delta / 3600000)} 小时前`
-        const date = new Date(time)
-        return `${date.getMonth() + 1} 月 ${date.getDate()} 日`
-      }
-
-      /** 清单可能来自主地址或镜像，弹窗里要说清是哪一条答的。 */
-      function hostOf(url) {
-        try {
-          return new URL(String(url ?? '')).host
-        } catch {
-          return String(url ?? '')
+      const compare = (left, right) => {
+        const a = String(left ?? '').split('.').map((part) => Number.parseInt(part, 10) || 0)
+        const b = String(right ?? '').split('.').map((part) => Number.parseInt(part, 10) || 0)
+        for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+          if ((a[index] ?? 0) !== (b[index] ?? 0)) return (a[index] ?? 0) > (b[index] ?? 0) ? 1 : -1
         }
+        return 0
       }
 
       function useUpdate(client) {
-        const [state, setState] = useState({ phase: 'idle', data: null, error: null, result: null, service: null, install: null })
+        const [state, setState] = useState({ phase: 'idle', data: null, error: null, service: null })
         const [open, setOpen] = useState(false)
 
-        const check = useCallback(
-          async (force = false) => {
-            setState((current) => ({ ...current, phase: 'checking', error: null }))
-            let service = null
-            try {
-              const health = await client.health()
-              service = health?.version ?? null
-            } catch {
-              /* 服务可能还没起来；版本提示只是附加信息 */
-            }
-            try {
-              const data = await client.checkUpdate(force)
-              setState({ phase: 'done', data, error: data?.ok === false ? data.message : null, result: null, service })
-            } catch (error) {
-              setState({ phase: 'done', data: null, error: String(error?.message ?? error), result: null, service })
-            }
-          },
-          [client],
-        )
+        const check = useCallback(async (force = false) => {
+          setState((current) => ({ ...current, phase: 'checking', error: null }))
+          let service = null
+          try { service = (await client.health())?.version ?? null } catch { /* optional */ }
+          try {
+            const data = await client.checkUpdate(force)
+            setState({ phase: 'done', data, error: data?.ok === false ? data.message : null, service })
+          } catch (error) {
+            setState({ phase: 'done', data: null, error: String(error?.message ?? error), service })
+          }
+        }, [client])
 
         const download = useCallback(async () => {
           setState((current) => ({ ...current, phase: 'downloading', error: null }))
           try {
             const result = await client.downloadUpdate()
-            setState((current) => ({
-              phase: 'done',
-              error: null,
-              service: current.service,
-              result,
-              data: { ...(current.data ?? {}), staged: { file: result.file, version: result.version } },
-            }))
+            setState((current) => ({ ...current, phase: 'done', error: null, data: current.data ? { ...current.data, staged: { file: result.file, version: result.version } } : current.data }))
           } catch (error) {
             setState((current) => ({ ...current, phase: 'done', error: String(error?.message ?? error) }))
           }
         }, [client])
 
-        /**
-         * 一键升级。
-         *
-         * 安装走的是 Host 的 `pluginManager`；Host 半侧要重开 DSH 才会加载新代码，
-         * 所以 `/update/check` 的 `current` 在重启前**不会变**。以前这里等它变，等到
-         * 超时就把一次成功的安装报成失败，更新卡还停在「一键升级」——这正是
-         * 「装好了却提示服务版本不对、按钮还在」的来源。现在按接口返回值收尾：
-         * 包交给 pluginManager 就算装好，剩下的只是重启。
-         */
         const install = useCallback(async () => {
           const target = state.data?.latest ?? null
-          setState((current) => ({ ...current, phase: 'installing', error: null, install: null }))
+          setState((current) => ({ ...current, phase: 'installing', error: null }))
           let started = null
-          try {
-            started = await client.installUpdate()
-          } catch {
-            /* 安装要换掉 Host 半侧，响应可能在换的时候断掉；断掉不代表没装上 */
-          }
+          try { started = await client.installUpdate() } catch { /* host reload may cut the response */ }
           if (started?.ok === false) {
-            setState((current) => ({
-              ...current,
-              phase: 'done',
-              install: started,
-              error: started.message ?? '安装没有开始',
-            }))
+            setState((current) => ({ ...current, phase: 'done', error: started.message ?? '安装没有开始' }))
             return
           }
-          const version = started?.version ?? target
-          setState((current) => ({
-            ...current,
-            phase: 'done',
-            error: null,
-            install: { ok: true, version },
-            data: current.data ? { ...current.data, installed: version, available: false } : current.data,
-          }))
+          const installed = started?.version ?? target
+          setState((current) => ({ ...current, phase: 'done', error: null, data: current.data ? { ...current.data, installed, available: false } : current.data }))
         }, [client, state.data])
 
-        // 启动读一次：Host 在 apply 时已经查过，这里通常直接命中 6 小时缓存。
-        useEffect(() => {
-          check(false)
-        }, [check])
+        useEffect(() => { check(false) }, [check])
 
-        const available = Boolean(state.data?.available)
-        const staged = state.data?.staged ?? (state.result ? { file: state.result.file, version: state.result.version } : null)
-        const installCommand = staged ? `plugin_manager install_bundle target=file:${staged.file}` : ''
-        const installing = state.phase === 'installing'
-        const currentVersion = state.data?.current ?? null
-        const installedVersion = state.data?.installed ?? null
-        // 文件已装好、但正在跑的 Host 还是旧的一半：这时「有新版本」是假象，显示待重启。
-        const pendingRestart = Boolean(
-          installedVersion && currentVersion && newerVersion(installedVersion, currentVersion),
-        )
-        const serviceStale =
-          Boolean(state.service && currentVersion && state.service !== currentVersion) && !pendingRestart
-
+        const data = state.data ?? {}
+        const current = data.current ?? null
+        const pending = Boolean(data.installed && current && compare(data.installed, current) > 0)
         return {
-          ...state,
-          available,
-          staged,
-          installCommand,
-          installing,
-          installed: installedVersion,
-          pendingRestart,
-          serviceStale,
-          open,
-          setOpen,
-          check,
-          download,
-          install,
+          ...state, data, open, setOpen, check, download, install, pending,
+          available: Boolean(data.available), staged: data.staged ?? null, installing: state.phase === 'installing',
+          installCommand: data.staged ? `plugin_manager install_bundle target=file:${data.staged.file}` : '',
+          serviceStale: Boolean(state.service && current && state.service !== current) && !pending,
         }
       }
 
-      /** 只比发布版本用的三段号：面板这边没有完整的 semver 依赖。 */
-      function newerVersion(left, right) {
-        const a = String(left ?? '').split('.').map((part) => Number.parseInt(part, 10) || 0)
-        const b = String(right ?? '').split('.').map((part) => Number.parseInt(part, 10) || 0)
-        for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
-          const x = a[index] ?? 0
-          const y = b[index] ?? 0
-          if (x !== y) return x > y
-        }
-        return false
+      function VersionChip({ update, onOpen }) {
+        const current = update.data?.current ?? update.service
+        const pending = Boolean(update.pending)
+        const available = Boolean(update.available)
+        const version = current ? `v${current}` : ''
+        const label = pending ? `v${update.data?.installed} · 待重启`
+          : available ? `${version ? `${version} · ` : ''}${update.staged ? '更新已就绪' : '有新版本'}`
+            : version || '检查更新'
+        const tone = pending || (available && update.staged) ? 'ready' : available ? 'new' : current ? 'current' : 'quiet'
+        const title = pending ? '已安装，重开 DSH 窗口后生效' : available ? `发现新版本 v${update.data?.latest ?? ''}，点击查看` : '当前版本，点击检查更新'
+        return h('button', { type: 'button', className: `version-chip ${tone}`, onClick: onOpen, title }, pending || available ? h('span', { className: 'status-dot', 'aria-hidden': 'true' }) : null, label)
       }
 
-      function CopyButton({ text, label = '复制指令' }) {
+      function CopyButton({ text, label = '复制安装命令' }) {
         const [copied, setCopied] = useState(false)
         const copy = async () => {
-          try {
-            await navigator.clipboard.writeText(text)
-            setCopied(true)
-          } catch {
-            setCopied(false)
-          }
+          try { await navigator.clipboard.writeText(text); setCopied(true) } catch { setCopied(false) }
         }
-        return h(Button, { onClick: copy, variant: 'next' }, copied ? '已复制' : label)
-      }
-
-      /**
-       * 版本胶囊：面板标题栏左侧那一小块，常驻。
-       *
-       * 没有更新时显示当前版本；有更新时换成「有新版本」；已经装好、只差重开 DSH
-       * 时显示「vX 待重启」——这一档以前没有，于是装完还会一直挂着「有新版本」。
-       */
-      function VersionChip({ update, onOpen }) {
-        const current = update.data?.current ?? update.service ?? null
-        const installed = update.installed ?? null
-        const pending = Boolean(update.pendingRestart)
-        const hasNew = Boolean(update.available)
-        const ready = hasNew && Boolean(update.staged)
-        if (!pending && !hasNew && !current) return null
-        const label = pending ? `v${installed} 待重启` : hasNew ? '有新版本' : `v${current}`
-        const tone = pending || ready ? 'is-ready' : hasNew ? 'is-new' : 'is-current'
-        const title = pending
-          ? `已安装 v${installed}，重开 DSH 窗口生效`
-          : hasNew
-            ? ready
-              ? `v${update.staged.version} 已下载并校验，点开升级`
-              : `新版本 v${update.data?.latest ?? ''}，点开查看`
-            : `当前版本 v${current}，点开检查更新`
-        return h(
-          'button',
-          {
-            class: `k-ver ${tone}`,
-            type: 'button',
-            onClick: onOpen,
-            title,
-          },
-          pending || hasNew ? h('span', { class: 'dot' }) : null,
-          label,
-        )
-      }
-
-      /** 更新卡的内容，弹窗和设置页共用一份，免得两处说法不一致。 */
-      function UpdateBody({ update }) {
-        const data = update.data ?? {}
-        const busy = update.phase === 'checking' || update.phase === 'downloading' || update.installing
-        const pending = Boolean(update.pendingRestart)
-        const doneVersion = update.installed ?? (update.install?.ok === true ? update.install.version : null)
-
-        return h(
-          'div',
-          { class: 'k-upd' },
-          h(
-            'div',
-            { class: 'k-upd-rows' },
-            h('div', null, h('span', { class: 'k' }, '当前版本'), h('span', null, `v${data.current ?? '…'}`)),
-            h(
-              'div',
-              null,
-              h('span', { class: 'k' }, '最新版本'),
-              h(
-                'span',
-                { class: update.available ? 'new' : '' },
-                data.latest ? `v${data.latest}` : update.phase === 'checking' ? '检查中…' : '—',
-              ),
-            ),
-            h('div', null, h('span', { class: 'k' }, '上次检查'), h('span', null, shortTime(data.checkedAt))),
-            data.source
-              ? h('div', null, h('span', { class: 'k' }, '清单来源'), h('span', null, hostOf(data.source)))
-              : null,
-            data.tarball
-              ? h('div', null, h('span', { class: 'k' }, '包体积'), h('span', null, sizeText(data.tarball.size)))
-              : null,
-          ),
-          update.available && !pending && data.notes?.length
-            ? h('ul', { class: 'k-upd-notes' }, data.notes.map((line, index) => h('li', { key: index }, line)))
-            : null,
-          update.available && !pending
-            ? h(
-                'div',
-                { class: 'k-upd-act' },
-                update.staged
-                  ? h(
-                      Button,
-                      { onClick: () => update.install(), disabled: busy, variant: 'next' },
-                      update.installing ? '安装中…' : '一键升级',
-                    )
-                  : h(CopyButton, { text: `请把 Kmedia 更新到 v${data.latest}`, label: '让助手下载' }),
-                update.staged ? h(CopyButton, { text: update.installCommand, label: '复制指令' }) : null,
-                update.staged
-                  ? null
-                  : h(
-                      Button,
-                      { onClick: () => update.download(), disabled: busy },
-                      update.phase === 'downloading' ? '下载中…' : '下载并校验',
-                    ),
-              )
-            : null,
-          update.staged && update.available && !pending
-            ? h('div', { class: 'k-upd-cmd' }, h('code', null, update.installCommand))
-            : null,
-          pending && doneVersion
-            ? h('div', { class: 'k-ok' }, `已安装 v${doneVersion}，重开 DSH 窗口生效`)
-            : null,
-          update.install && update.install.ok === false
-            ? h(StatusLine, { status: { ok: false, message: update.install.message ?? '安装失败' } })
-            : null,
-          update.staged && update.available && !pending
-            ? h('div', { class: 'k-hint' }, '装完请重开 DSH 窗口：Host 半侧代码已经在进程里，刷新面板换不掉。')
-            : null,
-          update.serviceStale
-            ? h(
-                'div',
-                { class: 'k-hint warn' },
-                `本地服务是 v${update.service}，插件是 v${data.current}；重开 DSH 后统一。`,
-              )
-            : null,
-          update.error ? h(StatusLine, { status: { ok: false, message: update.error } }) : null,
-          update.data?.ok === false && Array.isArray(update.data?.tried) && update.data.tried.length > 1
-            ? h(
-                'div',
-                { class: 'k-hint' },
-                `已尝试：${update.data.tried.map((entry) => hostOf(entry.source)).join('、')}`,
-              )
-            : null,
-          update.phase === 'checking' ? h('div', { class: 'k-stat' }, h(Spinner, { label: '检查更新' }), '检查中…') : null,
-        )
+        return h(Button, { variant: 'quiet', onClick: copy }, copied ? '已复制' : label)
       }
 
       function UpdateSheet({ update, onClose }) {
-        const busy = update.phase === 'checking' || update.phase === 'downloading' || update.installing
-        return h(
-          Modal,
-          {
-            title: 'Kmedia 更新',
-            onClose,
-            footer: h(
-              'div',
-              { class: 'k-upd-foot' },
-              h(Button, { onClick: () => update.check(true), disabled: busy }, busy ? '请稍候…' : '立即检查'),
-              h(Button, { onClick: onClose }, '关闭'),
-            ),
-          },
-          h(UpdateBody, { update }),
+        const data = update.data ?? {}
+        const busy = ['checking', 'downloading', 'installing'].includes(update.phase)
+        return h(Modal, {
+          title: '软件更新', onClose, className: 'sheet-update',
+          footer: [h(Button, { key: 'check', onClick: () => update.check(true), disabled: busy }, update.phase === 'checking' ? '检查中…' : '重新检查'), h(Button, { key: 'close', onClick: onClose }, '关闭')],
+        },
+          h('div', { className: 'update-body' },
+            h('div', { className: 'version-row' },
+              h('div', null, h('span', null, '当前版本'), h('strong', null, data.current ? `v${data.current}` : '—')),
+              h('span', { className: 'version-arrow', 'aria-hidden': 'true' }, '→'),
+              h('div', null, h('span', null, '最新版本'), h('strong', { className: update.available ? 'new' : '' }, data.latest ? `v${data.latest}` : '—'))),
+            update.available && !update.pending && data.notes?.length ? h('ul', { className: 'release-notes' }, data.notes.map((line, index) => h('li', { key: index }, line))) : null,
+            update.available && !update.pending ? h('div', { className: 'update-actions' },
+              update.staged
+                ? h(Button, { variant: 'primary', disabled: busy, onClick: () => update.install() }, update.installing ? '安装中…' : '安装并生效')
+                : h(Button, { variant: 'primary', disabled: busy, onClick: () => update.download() }, update.phase === 'downloading' ? '下载中…' : '下载更新')) : null,
+            update.staged && update.available && !update.pending ? h('div', { className: 'command-box' }, h('code', null, update.installCommand), h(CopyButton, { text: update.installCommand })) : null,
+            update.pending ? h(Notice, { tone: 'success' }, `已安装 v${data.installed}，请重开 DSH 窗口完成更新。`) : null,
+            update.serviceStale ? h(Notice, { tone: 'info' }, `本地服务仍是 v${update.service}，重开 DSH 后统一。`) : null,
+            update.error ? h(Notice, { tone: 'error' }, update.error) : null,
+            h('p', { className: 'sheet-lead' }, '更新包来自静态清单，下载后会校验大小与 SHA-256，再交给 DSH 插件管理器安装。'),
+            update.phase === 'checking' ? h('div', { className: 'modal-state' }, h(Spinner, { label: '检查更新' }), '正在检查新版本…') : null,
+          ),
         )
       }
 
       __exports__.useUpdate = useUpdate
       __exports__.VersionChip = VersionChip
-      __exports__.UpdateBody = UpdateBody
       __exports__.UpdateSheet = UpdateSheet
 
     })
